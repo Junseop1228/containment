@@ -4,15 +4,17 @@ This file is loaded into every Gemini Agent Mode prompt. Keep it short. Details 
 
 ## Project
 - CONTAINMENT is a sensor-driven SF mystery game for Android (SeoulTech Mobile Programming 2026-2, Team 8).
-- The player inspects a second-hand phone that holds the digital remnant of its previous owner (UNKNOWN). Puzzles P1–P4 restore records; the game ends with a physical final choice: reset (flip) or release (rotate).
+- The player inspects a second-hand phone that holds the digital remnant of its previous owner (UNKNOWN).
+- Flow: tutorial → phases → final choice. Each phase is one cycle: puzzle → record viewing → message from UNKNOWN in the in-game Messages app.
 - Kotlin, Jetpack Compose, Material 3, minSdk 30 (Android 11). Verified on real devices.
 - Specs in `docs/` are written in Korean. Write code, KDoc, and commit messages in English.
 
 ## Team ownership
 Edit only the packages that belong to your task's group. If another group's package must change, stop and describe the needed change instead of editing it.
-- A — content, story progression, save/restore: `content/`, `story/`, `save/`
-- B — app shell, navigation, screens, puzzle UI, endings: `ui/`, `navigation/`
-- C — sensor input, puzzle judgment, final-choice judgment, haptics/sound, QR: `sensor/`, `judge/`, `feedback/`, `qr/`
+- A — progression details: phase order, record access, message triggers, save/restore: `content/`, `story/`, `save/`
+- B — UI: app shell, navigation, every screen including the in-game Messages app and puzzle screens: `ui/`, `navigation/`
+- C — sensor logic up to success judgment for the tilt puzzle (P1) and the tutorial shake: `sensor/`, `judge/`
+- Unassigned: later puzzles, final choice, haptics/sound, QR (`feedback/`, `qr/`). Do not implement these without an assigned task card.
 - The base package is fixed by TASK-B1-01. Until then, packages above are relative names.
 
 ## Architecture rules
