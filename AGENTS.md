@@ -1,0 +1,59 @@
+# AGENTS.md — CONTAINMENT
+
+This file is loaded into every Gemini Agent Mode prompt. Keep it short. Details live in `docs/` and `.agents/skills/` and are read on demand.
+
+## Project
+- CONTAINMENT is a sensor-driven SF mystery game for Android (SeoulTech Mobile Programming 2026-2, Team 8).
+- The player inspects a second-hand phone that holds the digital remnant of its previous owner (UNKNOWN). Puzzles P1–P4 restore records; the game ends with a physical final choice: reset (flip) or release (rotate).
+- Kotlin, Jetpack Compose, Material 3, minSdk 30 (Android 11). Verified on real devices.
+- Specs in `docs/` are written in Korean. Write code, KDoc, and commit messages in English.
+
+## Team ownership
+Edit only the packages that belong to your task's group. If another group's package must change, stop and describe the needed change instead of editing it.
+- A — content, story progression, save/restore: `content/`, `story/`, `save/`
+- B — app shell, navigation, screens, puzzle UI, endings: `ui/`, `navigation/`
+- C — sensor input, puzzle judgment, final-choice judgment, haptics/sound, QR: `sensor/`, `judge/`, `feedback/`, `qr/`
+- The base package is fixed by TASK-B1-01. Until then, packages above are relative names.
+
+## Architecture rules
+1. Flow: sensor (C1) → judge (C2, C3) → judgment state + one-shot events → UI (B) and story (A2).
+2. `judge/` is pure Kotlin: no `android.*` imports, time comes from an injected clock, every threshold comes from one config object. Every judge must be unit-testable with fake input and a fake clock.
+3. A judge exposes an observable judgment state for UI and emits its success event exactly once. Animations (Lottie) never decide success.
+4. Sensors are registered only while a puzzle screen is resumed and are unregistered on pause or exit. Never register twice.
+5. Game progress changes only through confirmed events handled by A2. UI never mutates progress directly.
+6. Never fake support. If a required sensor or camera is missing, show the unsupported state; do not let the player continue as if it worked.
+7. Cross-group formats are defined in `docs/spec/contracts.md`. Changing a contract requires updating that file in the same change.
+
+## Workflow for every task
+1. Identify the task ID (for example TASK-C2-01) and read its card in `docs/tasks/<group>.md`.
+2. Read the linked spec section and its acceptance criteria (AC-*).
+3. Before editing, state a short plan: files to touch, tests to add, open questions.
+4. Implement inside the owning package only. One task per change; keep diffs small.
+5. Add or update unit tests that cover the AC. Run them and report the result.
+6. Report what changed, what was verified, and what still needs a real-device check.
+7. Remind the user to record the work with the `agent-log` skill.
+
+## Coding conventions
+- Official Kotlin style. Immutable data classes for state, sealed types for status and events, `StateFlow` for observable state.
+- Composables are stateless where possible; state is hoisted to a ViewModel. Add previews for screens.
+- Dependencies only through `gradle/libs.versions.toml`. A new library must also be listed in `DESIGN.md` (External libraries).
+- No hard-coded thresholds outside the config object. No string literals for event or route names; use the contract types.
+- Commit message format: `[TASK-C2-01] short summary`.
+
+## Branches and review
+- `main` is for integration only. Work on `feature/<task-id>-<slug>` and merge through a pull request reviewed by another member.
+- The user reviews every agent change before accepting it and must be able to explain any submitted code.
+
+## Safety
+- Never read, print, or commit secrets (`local.properties`, keystores, API keys, tokens). They are listed in `.aiexclude`.
+- Never access real personal data on the device (photos, contacts, messages). In-game apps are simulated. Real Android APIs used: sensors, camera (QR), notifications, vibration, local storage.
+- Do not delete or rewrite files outside the task scope.
+
+## Where things are
+- `docs/spec/overview.md` — scenario, puzzles, endings, real vs simulated features
+- `docs/spec/contracts.md` — routes, game events, sensor and judgment formats
+- `docs/spec/c-sensor-judge.md` — sensor and puzzle rules with thresholds
+- `docs/tasks/A.md`, `docs/tasks/B.md`, `docs/tasks/C.md` — task cards with AC
+- `docs/verification.md` — real-device verification records
+- `DESIGN.md` — screen flow, design system, external libraries
+- `.agents/skills/` — on-demand workflows: `agent-log`, `puzzle-judge`, `sensor-input`, `verify-ac`
