@@ -15,7 +15,7 @@ Edit only the packages that belong to your task's group. If another group's pack
 - B — UI: app shell, navigation, every screen including the in-game Messages app and puzzle screens: `ui/`, `navigation/`
 - C — sensor logic up to success judgment for the tilt puzzle (P1) and the tutorial shake: `sensor/`, `judge/`
 - Unassigned: later puzzles, final choice, haptics/sound, QR (`feedback/`, `qr/`). Do not implement these without an assigned task card.
-- The base package is fixed by TASK-B1-01. Until then, packages above are relative names.
+- Base package: `com.example.containment` (created in PR #3). Packages above are relative to it.
 
 ## Architecture rules
 1. Flow: sensor (C1) → judge (C2, C3) → judgment state + one-shot events → UI (B) and story (A2).
