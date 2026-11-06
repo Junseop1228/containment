@@ -1,10 +1,14 @@
 package com.example.containment.navigation
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -12,19 +16,19 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.containment.ui.screens.FirstContactScreen
-import com.example.containment.ui.screens.HomeScreen
+import com.example.containment.ui.screens.FirstMessageUiState
 import com.example.containment.ui.screens.IntroScreen
 import com.example.containment.ui.screens.MessagesScreen
 import com.example.containment.ui.screens.RecordDetailScreen
 import com.example.containment.ui.screens.ResetErrorScreen
 import com.example.containment.ui.screens.TutorialScreen
 import com.example.containment.ui.screens.puzzles.P1PuzzleScreen
+import kotlinx.coroutines.delay
 
 object Routes {
     const val INTRO = "intro"
     const val RESET_ERROR = "reset_error"
     const val TUTORIAL = "tutorial"
-    const val FIRST_CONTACT = "first_contact"
     const val MESSAGES = "messages"
     const val MESSAGES_PATTERN = "messages?conversationId={conversationId}"
     const val HOME = "home"
@@ -39,16 +43,28 @@ object Routes {
 fun AppNavigation(
     navController: NavHostController = rememberNavController()
 ) {
-    var isP1Unlocked by remember { mutableStateOf(false) }
-    var isNavigating by remember { mutableStateOf(false) }
+    var firstMessage by rememberSaveable(
+        stateSaver = listSaver<FirstMessageUiState, Any>(
+            save = { listOf(it.arrivedAtMillis ?: -1L, it.bannerDismissed, it.isRead) },
+            restore = {
+                FirstMessageUiState(
+                    arrivedAtMillis = (it[0] as Long).takeIf { time -> time >= 0L },
+                    bannerDismissed = it[1] as Boolean,
+                    isRead = it[2] as Boolean
+                )
+            }
+        )
+    ) { mutableStateOf(FirstMessageUiState()) }
 
-    // Helper debounce guard to prevent multi-tap rapid navigation
+    // Outgoing entries stop being RESUMED during the existing fade transition.
     fun safeNavigate(action: () -> Unit) {
-        if (!isNavigating) {
-            isNavigating = true
+        if (navController.currentBackStackEntry?.lifecycle?.currentState == Lifecycle.State.RESUMED) {
             action()
-            isNavigating = false
         }
+    }
+
+    fun returnHome() {
+        safeNavigate { navController.popBackStack(Routes.HOME, inclusive = false) }
     }
 
     NavHost(
@@ -83,20 +99,8 @@ fun AppNavigation(
             TutorialScreen(
                 onTutorialComplete = {
                     safeNavigate {
-                        navController.navigate(Routes.FIRST_CONTACT) {
+                        navController.navigate(Routes.HOME) {
                             popUpTo(Routes.TUTORIAL) { inclusive = true }
-                        }
-                    }
-                }
-            )
-        }
-
-        composable(Routes.FIRST_CONTACT) {
-            FirstContactScreen(
-                onOpenMessages = {
-                    safeNavigate {
-                        navController.navigate(Routes.messagesDetail("UNKNOWN")) {
-                            popUpTo(Routes.FIRST_CONTACT) { inclusive = true }
                         }
                     }
                 }
@@ -116,30 +120,45 @@ fun AppNavigation(
             val conversationId = backStackEntry.arguments?.getString("conversationId")
             MessagesScreen(
                 initialConversationId = conversationId,
-                onFirstMessageRead = {
-                    isP1Unlocked = true
-                },
-                onNavigateToHome = {
-                    safeNavigate {
-                        navController.navigate(Routes.HOME) {
-                            popUpTo(Routes.HOME) { inclusive = true }
-                        }
-                    }
-                }
+                hasUnreadMessage = firstMessage.hasUnreadMessage,
+                arrivalTimeMillis = firstMessage.arrivedAtMillis ?: 0L,
+                onFirstMessageRead = { firstMessage = firstMessage.read() },
+                onNavigateToHome = ::returnHome
             )
         }
 
-        composable(Routes.HOME) {
-            HomeScreen(
-                isP1Unlocked = isP1Unlocked,
+        composable(Routes.HOME) { homeEntry ->
+            LaunchedEffect(homeEntry) {
+                homeEntry.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                    if (firstMessage.arrivedAtMillis == null) {
+                        delay(300)
+                        firstMessage = firstMessage.arrive(System.currentTimeMillis())
+                    }
+                }
+            }
+            FirstContactScreen(
+                showNotification = firstMessage.showBanner,
+                hasUnreadMessage = firstMessage.hasUnreadMessage,
+                isP1Unlocked = firstMessage.isRead,
+                onDismissNotification = { firstMessage = firstMessage.dismissBanner() },
+                onOpenNotification = {
+                    safeNavigate {
+                        firstMessage = firstMessage.dismissBanner()
+                        navController.navigate(Routes.messagesDetail("UNKNOWN")) {
+                            launchSingleTop = true
+                        }
+                    }
+                },
                 onOpenMessages = {
                     safeNavigate {
-                        navController.navigate(Routes.MESSAGES)
+                        // If opened before the banner delay, delivery still occurs exactly once.
+                        firstMessage = firstMessage.arrive(System.currentTimeMillis()).dismissBanner()
+                        navController.navigate(Routes.MESSAGES) { launchSingleTop = true }
                     }
                 },
                 onOpenP1Puzzle = {
                     safeNavigate {
-                        navController.navigate(Routes.PUZZLE_P1)
+                        navController.navigate(Routes.PUZZLE_P1) { launchSingleTop = true }
                     }
                 }
             )
@@ -169,13 +188,7 @@ fun AppNavigation(
             val recordId = backStackEntry.arguments?.getString("recordId") ?: "CR-9092-B"
             RecordDetailScreen(
                 recordId = recordId,
-                onClose = {
-                    safeNavigate {
-                        navController.navigate(Routes.HOME) {
-                            popUpTo(Routes.HOME) { inclusive = true }
-                        }
-                    }
-                }
+                onClose = ::returnHome
             )
         }
     }

@@ -1,5 +1,6 @@
 package com.example.containment.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -26,9 +27,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,25 +66,40 @@ data class ConversationItem(
 @Composable
 fun MessagesScreen(
     initialConversationId: String? = "UNKNOWN",
+    hasUnreadMessage: Boolean = true,
+    arrivalTimeMillis: Long = 0L,
     onFirstMessageRead: () -> Unit,
     onNavigateToHome: () -> Unit
 ) {
-    var selectedConversationId by remember { mutableStateOf<String?>(initialConversationId) }
+    var selectedConversationId by rememberSaveable { mutableStateOf<String?>(initialConversationId) }
 
-    // Recorded message arrival time (held consistently in memory)
-    val arrivalTimeStr = remember {
-        val sdf = SimpleDateFormat("hh:mm a", Locale.US)
-        sdf.format(Date())
+    BackHandler {
+        if (selectedConversationId != null) {
+            selectedConversationId = null
+        } else {
+            onNavigateToHome()
+        }
     }
 
-    val conversations = remember(arrivalTimeStr) {
+    LaunchedEffect(selectedConversationId, hasUnreadMessage) {
+        if (selectedConversationId == "UNKNOWN" && hasUnreadMessage) {
+            onFirstMessageRead()
+        }
+    }
+
+    val arrivalTimeStr = remember(arrivalTimeMillis) {
+        val sdf = SimpleDateFormat("hh:mm a", Locale.US)
+        sdf.format(Date(arrivalTimeMillis))
+    }
+
+    val conversations = remember(arrivalTimeStr, hasUnreadMessage) {
         listOf(
             ConversationItem(
                 id = "UNKNOWN",
                 senderName = "UNKNOWN",
                 latestMessage = "Could you open the Containment app on the home screen?",
                 time = arrivalTimeStr,
-                unreadCount = 1,
+                unreadCount = if (hasUnreadMessage) 1 else 0,
                 isUnknown = true
             ),
             ConversationItem(
@@ -143,9 +161,6 @@ fun MessagesScreen(
                             item = item,
                             onClick = {
                                 selectedConversationId = item.id
-                                if (item.id == "UNKNOWN") {
-                                    onFirstMessageRead()
-                                }
                             }
                         )
                         HorizontalDivider(color = BorderDark.copy(alpha = 0.5f), thickness = 0.5.dp)

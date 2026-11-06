@@ -9,8 +9,13 @@
 
 ## 2. 확정된 구간
 1. 도입: 중고 폰 구매 및 미완료 초기화 탐색 → 초기화 진행 탭 → 초기화 오류 발생(ERROR CODE 07-114-C)
+<<<<<<< HEAD
 2. 튜토리얼(진단): 신호 정렬 진단(흔들기/기울기)으로 기기 복구 동작 연습 (C군 흔들기 판정 연동 예정)
 3. 첫 접속: UNKNOWN 신호 감지 ("Wait. I am still here.") → 상단 알림 배너 탭 → Messages 앱 진입
+=======
+2. 튜토리얼(진단): 신호 정렬 진단(기울기/흔들기)으로 기기 복구 동작 연습. 현재 UI 프로토타입은 센서 판정 없이 Next 버튼으로 넘기는 3단계 안내
+3. 첫 접속: 홈 위 UNKNOWN 첫 메시지 배너를 1회 표시 → Messages 앱 진입. 배너를 닫아도 읽지 않음 배지는 유지하며 홈 복귀로 알림을 반복하지 않음
+>>>>>>> fc9789c ([TASK-B1-03] Fix tutorial progression and first message navigation)
 4. 홈 탐색 & P1 해금: UNKNOWN 첫 메시지 열람 → 홈 화면 `Containment` 앱(P1) 해금 및 진입
 5. P1 기울기 신호 정렬: 3구간 신호 정렬 퍼즐 해결 → 해금된 기록(`SUBJECT-03 RECORD`) 자동 열람
 6. 홈 탐색: Messages·Settings·Device Info·Security·Storage·Device Care. 사진·메모·관리 기록은 Storage/Archive

@@ -1,5 +1,6 @@
 package com.example.containment.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
@@ -23,12 +24,8 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
@@ -43,31 +40,31 @@ import com.example.containment.ui.theme.CyanAccent
 import com.example.containment.ui.theme.PanelBackground
 import com.example.containment.ui.theme.TextMuted
 import com.example.containment.ui.theme.TextPrimary
-import kotlinx.coroutines.delay
 
 @Composable
 fun FirstContactScreen(
-    onOpenMessages: () -> Unit
+    showNotification: Boolean,
+    hasUnreadMessage: Boolean,
+    isP1Unlocked: Boolean,
+    onDismissNotification: () -> Unit,
+    onOpenNotification: () -> Unit,
+    onOpenMessages: () -> Unit,
+    onOpenP1Puzzle: () -> Unit
 ) {
-    var isNotificationVisible by remember { mutableStateOf(false) }
-
-    LaunchedEffect(Unit) {
-        delay(300)
-        isNotificationVisible = true
-    }
+    BackHandler(enabled = showNotification, onBack = onDismissNotification)
 
     Box(modifier = Modifier.fillMaxSize()) {
         // Underlying actual Game Home screen
         HomeScreen(
-            isP1Unlocked = false,
-            hasUnreadMessage = true,
+            isP1Unlocked = isP1Unlocked,
+            hasUnreadMessage = hasUnreadMessage,
             onOpenMessages = onOpenMessages,
-            onOpenP1Puzzle = {}
+            onOpenP1Puzzle = onOpenP1Puzzle
         )
 
         // Notification Overlay on top of actual Game Home
         AnimatedVisibility(
-            visible = isNotificationVisible,
+            visible = showNotification,
             enter = slideInVertically(initialOffsetY = { -it }),
             exit = slideOutVertically(targetOffsetY = { -it }),
             modifier = Modifier
@@ -81,7 +78,7 @@ fun FirstContactScreen(
                     .fillMaxWidth()
                     .background(PanelBackground, shape = RoundedCornerShape(20.dp))
                     .border(1.dp, BorderDark, shape = RoundedCornerShape(20.dp))
-                    .clickable { onOpenMessages() }
+                    .clickable { onOpenNotification() }
                     .padding(16.dp)
             ) {
                 // Notification Header Row
@@ -105,12 +102,9 @@ fun FirstContactScreen(
                             fontSize = 12.sp
                         )
                     }
-                    Text(
-                        text = "now",
-                        color = TextMuted,
-                        fontFamily = FontFamily.SansSerif,
-                        fontSize = 11.sp
-                    )
+                    TextButton(onClick = onDismissNotification) {
+                        Text(text = "Dismiss", color = TextMuted, fontSize = 11.sp)
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(8.dp))
@@ -139,6 +133,14 @@ fun FirstContactScreen(
 @Composable
 fun FirstContactScreenPreview() {
     ContainmentTheme {
-        FirstContactScreen(onOpenMessages = {})
+        FirstContactScreen(
+            showNotification = true,
+            hasUnreadMessage = true,
+            isP1Unlocked = false,
+            onDismissNotification = {},
+            onOpenNotification = {},
+            onOpenMessages = {},
+            onOpenP1Puzzle = {}
+        )
     }
 }

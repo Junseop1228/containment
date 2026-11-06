@@ -17,10 +17,10 @@ The UI separates everyday smartphone experience from SF mystery elements:
   - Uses the SF visual language (dark `#08080A` background, Cyan `#00E5FF` core signals, Monospace `#00E5FF` diagnostic numbers, Canvas signal rings).
 
 ## 3. Screen Structure & Navigation (owner: B1)
-Main flow: Intro (Second-hand phone narrative) → Reset Error (`07-114-C`) → Sensor Tutorial (Diagnostic) → First Contact (Top Notification Banner) → Messages (UNKNOWN Conversation) → Home Launcher → P1 (Sensor Alignment) → Restored Record Detail → Home / Apps / Puzzles (P2, P3, P4, QR) → Final Choice → Ending → New Game.
+Main flow: Intro (Second-hand phone narrative) → Reset Error (`07-114-C`) → Recovery Guide (manual Next) → Home Launcher with first-contact banner → Messages (UNKNOWN Conversation) → Home Launcher → P1 (Sensor Alignment) → Restored Record Detail → Home / Apps / Puzzles (P2, P3, P4, QR) → Final Choice → Ending → New Game.
 - Detailed routes, arguments, back-stack management, and puzzle-abort rules are specified in `docs/spec/contracts.md` section 1.
-- Tapping top notification banner opens `MessagesScreen` (`messages` route).
-- Multi-tap debounce guard (500ms cooldown) prevents duplicate navigation destinations.
+- Tapping the first notification banner opens `messages?conversationId=UNKNOWN`; the home entry remains underneath. Dismissing the banner never marks the message read or replays it on return.
+- Navigation accepts actions only from a RESUMED entry; home launches use launchSingleTop. Existing fade transitions are preserved.
 
 ## 4. Design System & One UI Guidelines (owner: B)
 

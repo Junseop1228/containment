@@ -17,7 +17,6 @@ class NavigationTest {
         assertEquals("intro", Routes.INTRO)
         assertEquals("reset_error", Routes.RESET_ERROR)
         assertEquals("tutorial", Routes.TUTORIAL)
-        assertEquals("first_contact", Routes.FIRST_CONTACT)
         assertEquals("messages", Routes.MESSAGES)
         assertEquals("home", Routes.HOME)
         assertEquals("puzzle/p1", Routes.PUZZLE_P1)
