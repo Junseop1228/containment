@@ -1,6 +1,6 @@
 ---
 name: puzzle-judge
-description: Implement or modify a puzzle or final-choice judge (P1 tilt, P2 shake, P3 ring rotation, final flip/rotate, QR payload check) in the judge package, with unit tests. Use for TASK-C1-04, C2-*, C3-* and any change to judgment rules or thresholds.
+description: Implement or modify a sensor judge (tilt puzzle P1, tutorial shake) in the judge package, with unit tests. Use for TASK-C1-04, C2-01 to C2-05 and any change to judgment rules or thresholds. Other judges (ring rotation, final choice, QR) only when their task is assigned.
 ---
 
 # Puzzle judge
