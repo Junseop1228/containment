@@ -27,6 +27,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -138,13 +140,21 @@ fun TutorialScreen(
                 }
             },
             enabled = !completed && lifecycleState == Lifecycle.State.RESUMED,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(52.dp),
+            shape = RoundedCornerShape(12.dp),
             colors = ButtonDefaults.buttonColors(
                 containerColor = CyanAccent,
                 contentColor = DarkBackground
             )
         ) {
-            Text(if (page < instructions.lastIndex) "Next" else "Continue to Home")
+            Text(
+                text = if (page < instructions.lastIndex) "Next" else "Continue to Home",
+                color = DarkBackground,
+                fontWeight = FontWeight.Bold,
+                fontSize = 15.sp
+            )
         }
         Text(text = "${page + 1} / ${instructions.size}", color = TextMuted, fontSize = 12.sp)
     }

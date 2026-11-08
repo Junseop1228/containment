@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.containment.BuildConfig
 import com.example.containment.sensor.rememberSensorState
 import com.example.containment.ui.components.PuzzleFrame
 import com.example.containment.ui.components.SignalRingsView
@@ -88,14 +89,20 @@ fun P1PuzzleScreen(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable {
-                    // Tap fallback for emulator testing
-                    if (stage < 3) {
-                        stage++
+                .then(
+                    if (BuildConfig.DEBUG) {
+                        Modifier.clickable {
+                            // Tap fallback for emulator / debug builds only
+                            if (stage < 3) {
+                                stage++
+                            } else {
+                                onPuzzleSuccess("CR-9092-B")
+                            }
+                        }
                     } else {
-                        onPuzzleSuccess("CR-9092-B")
+                        Modifier
                     }
-                },
+                ),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
         ) {
@@ -145,13 +152,14 @@ fun P1PuzzleScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
-
-            Text(
-                text = "TAP SCREEN IF ON EMULATOR TO SIMULATE ADVANCE",
-                color = TextMuted,
-                fontSize = 10.sp
-            )
+            if (BuildConfig.DEBUG) {
+                Spacer(modifier = Modifier.height(16.dp))
+                Text(
+                    text = "TAP SCREEN IF ON EMULATOR TO SIMULATE ADVANCE (DEBUG ONLY)",
+                    color = TextMuted,
+                    fontSize = 10.sp
+                )
+            }
         }
     }
 }

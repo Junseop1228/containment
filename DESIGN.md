@@ -108,7 +108,7 @@ Main flow: Intro (Second-hand phone narrative) → Reset Error (`07-114-C`) → 
 - Hardcoded duplicated status bar text (`03:17 NO SIM 82%`) and artificial home gesture bars are removed to prevent double status bars on real Android devices.
 
 ## 5. Architecture
-- Packages by group: A `content/ story/ save/`, B `ui/ navigation/`, C `sensor/ judge/ feedback/ qr/`.
+- Packages by group: A `content/ story/ save/`, B `ui/ navigation/`, C `sensor/ judge/`. Unassigned: `feedback/`, `qr/`, subsequent puzzles, and final choice.
 - Data flow: sensor → judge → judgment state (UI) and one-shot events (story) → saved progress.
 - `judge/` is pure Kotlin and unit-tested with fake input and a fake clock.
 - Contracts between groups: `docs/spec/contracts.md`.

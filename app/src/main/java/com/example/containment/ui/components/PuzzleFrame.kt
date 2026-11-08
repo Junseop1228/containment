@@ -39,20 +39,6 @@ fun PuzzleFrame(
             .background(DarkBackground)
             .padding(16.dp)
     ) {
-        // Status Bar Placeholder
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(text = "03:17", color = TextPrimary, fontSize = 12.sp)
-            Text(text = "NO SIM   82%", color = TextMuted, fontSize = 12.sp)
-        }
-
-        Spacer(modifier = Modifier.height(8.dp))
-
         // Puzzle Header Bar
         Row(
             modifier = Modifier
