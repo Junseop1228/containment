@@ -2,7 +2,7 @@
 
 - Member: Junseop1228
 - Period: 2026-11-08
-- Model(s) used: TODO(user) — Android Studio Agent Mode 모델 선택기에 표시된 모델명
+- Model(s) used: Gemini 3.6 Flash (Android Studio Agent Mode)
 
 ## TASK-C1-04 공통 유지 판정기 (MovingAverage, HoldJudge)
 
@@ -47,10 +47,13 @@
 - Device check: 실기기 검증 예정 (`docs/verification.md`).
 
 ### Errors and manual fixes
-- (에이전트 자체 수정) `JudgeConfig`의 `init` 블록 위치로 인한 초기화 순서 오류, 구간 전환 테스트의 타임스탬프 간격 조정 — TODO(user): Gemini 진행 기록에 실제로 있었는지 확인
+- (에이전트 자체 수정, Gradle 데몬 로그로 확인) `JudgeConfig`의 `init` 블록을 리스트 선언보다 앞에 둬서 컴파일 실패("Variable 'P1_STAGE_TARGET_ANGLES_DEG' must be initialized") → `init`을 선언 뒤로 이동
+- (에이전트 자체 수정, Gradle 데몬 로그로 확인) 3구간 전체 진행 테스트와 성공 후 재입력 테스트 2건 실패 → 직전 구간 샘플이 500ms 이동평균 창에 남아 다음 구간 진입이 늦어진 것이 원인, 구간 사이 샘플 간격을 600ms로 벌림
+- (에이전트 자체 수정, 보고 누락) 수정 지시 반영 중 `restartedSample_neverLowersTimestampFloor`, `realisticEdgeTest_alternating20And23` 2건이 실패했다가 에이전트가 고쳐 통과. 최종 보고에는 중간 실패가 언급되지 않아 Gradle 데몬 로그로 확인
 - (검토 → 지시) AC-C2-03 테스트에 흔들기 task인 `TASK-C2-03`을 붙임 → `TASK-C2-05`로 정정
 - (검토 → 지시) 경계 노이즈 테스트가 중앙값에 스파이크 하나를 넣는 형태라 경계를 검증하지 않음 → 20ms 교대 입력(18/21°, 20/23°) 테스트로 교체
 - (검토 → 지시) 무시한 샘플에 새 OUT_OF_TARGET 상태를 만들어 반환 → `lastEmittedState` 반환
 - (검토 → 지시) UNSUPPORTED가 유지 타이머를 초기화하지 않음 → 초기화 추가
 - (검토 → 지시) RESTARTED 시각이 기준 시각을 뒤로 밀 수 있음 → `maxOf` 적용
 - (보고 오류) 테스트 보고에 MovingAverageTest를 5개로 두 번 기재(실제 4개, 총 21개)
+- (검토, 후속 보완 필요) `restartedSample_neverLowersTimestampFloor`는 기준 시각이 올라가는 경우(2000 → 5000ms)만 검증함. 이름과 달리, 기준보다 이른 시각의 RESTARTED가 기준을 낮추지 못하는지는 검증하지 않음
