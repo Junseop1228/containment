@@ -60,6 +60,9 @@ data class JudgeState(
 sealed interface JudgeEvent {
     /** Emitted exactly once when a puzzle is solved. */
     data class PuzzleSolved(val puzzleId: String) : JudgeEvent
+
+    /** Emitted exactly once when tutorial shake is completed. Spec: docs/spec/contracts.md section 2 */
+    data object TutorialShakeDone : JudgeEvent
 }
 
 /**
