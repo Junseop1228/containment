@@ -1,7 +1,7 @@
 # Agent Log — Week 1
 
 - Member: Junseop1228
-- Period: 2026-11-08
+- Period: 2026-11-08 ~ 2026-11-09
 - Model(s) used: Gemini 3.6 Flash (Android Studio Agent Mode)
 
 ## TASK-C1-04 공통 유지 판정기 (MovingAverage, HoldJudge)
@@ -57,3 +57,52 @@
 - (검토 → 지시) RESTARTED 시각이 기준 시각을 뒤로 밀 수 있음 → `maxOf` 적용
 - (보고 오류) 테스트 보고에 MovingAverageTest를 5개로 두 번 기재(실제 4개, 총 21개)
 - (검토, 후속 보완 필요) `restartedSample_neverLowersTimestampFloor`는 기준 시각이 올라가는 경우(2000 → 5000ms)만 검증함. 이름과 달리, 기준보다 이른 시각의 RESTARTED가 기준을 낮추지 못하는지는 검증하지 않음
+
+## TASK-C1-02 센서 레이어 (SensorSampler, SensorSampleEffect, PostureMath)
+
+### Purpose of agent use
+가속도계 원값을 쓰고 리스너를 이중 등록하던 기존 `SensorHelper` 대신, 중력·선형가속도 센서로 `SensorSample`을 만들어 판정기에 넘기는 센서 레이어를 만들고 화면 수명주기에 연결. C1-01 실험용 `CNT_SENSOR` 로그 포함 (TASK-C1-03 자세 계산 포함).
+
+### Key prompts
+1. Build a new sensor layer in `sensor/` that produces `judge.SensorSample`: pure `PostureMath`, `SensorSampler` (gravity sensor or low-pass fallback, linear acceleration or fallback, register once, ns→ms, RESTARTED after start, UNSUPPORTED), `SensorSampleEffect` tied to the lifecycle only, debug-only `CNT_SENSOR` logging, and `PostureMath` unit tests.
+2. Fix: emit samples from one source only, register the accelerometer only when needed, compute linear acceleration from the gravity sensor when linear acceleration is missing, use the sensor clock for UNSUPPORTED, make upright portrait 0° rotation, and drop the untested AC-C1-02 labels.
+
+### What the agent changed and verified
+- Files:
+  - `app/src/main/java/com/example/containment/sensor/SensorConfig.kt`
+  - `app/src/main/java/com/example/containment/sensor/PostureMath.kt`
+  - `app/src/main/java/com/example/containment/sensor/SensorSampler.kt`
+  - `app/src/main/java/com/example/containment/sensor/SensorSampleEffect.kt`
+  - `app/src/test/java/com/example/containment/sensor/PostureMathTest.kt`
+- Tests: `./gradlew :app:testDebugUnitTest :app:assembleDebug` (36 passed, build success). Gradle 데몬 로그상 중간 실패 없음. Covered `TASK-C1-03`.
+- Device check: 미실시. C1-01 실험과 AC-C1-01 확인은 `docs/verification.md`의 TODO 행으로 대기.
+
+### Errors and manual fixes
+- (검토 → 지시) 중력 센서가 있어도 가속도계를 등록하고 두 센서 이벤트 모두에서 샘플을 내보냄 → 한 소스에서만 내보내도록 수정
+- (검토 → 지시) 회전각을 `atan2(gx, -gy)`로 계산해 세운 자세가 0°가 아니라 180°(±180° 경계)였음 → `atan2(gx, gy)`, 세운 자세 0° 테스트 추가
+- (검토 → 지시) UNSUPPORTED 샘플만 벽시계(`currentTimeMillis`) 사용 → `elapsedRealtimeNanos` 기준으로 통일
+- (검토 → 지시) 결정성을 검증하지 않는 `PostureMathTest`에 AC-C1-02 라벨 → TASK-C1-03만 표기
+- (검토) "오른쪽으로 기울이면 +"라는 보고는 실기기 확인 전 추정이며, 중력 벡터 정의상 반대일 가능성이 있음 → `TILT_SIGN_FACTOR`는 C1-01 실기기 실험에서 확정
+- (보고 오류, 반복) 테스트 보고에 MovingAverageTest를 5개로 기재 (실제 4개)
+
+## TASK-C2-02 P1 화면 연결 (P1PuzzleScreen)
+
+### Purpose of agent use
+`P1PuzzleScreen`의 placeholder 판정(`LaunchedEffect` + `delay`)을 걷어내고, 센서 레이어와 `P1TiltJudge`를 연결해 판정 상태를 화면에 그리고 성공 이벤트를 한 번만 넘기도록 함.
+
+### Key prompts
+1. Rewire `P1PuzzleScreen` to `SensorSampleEffect` and `P1TiltJudge`, render from `JudgeState`, call `onPuzzleSuccess` once on `PuzzleSolved`, keep a debug-only tap that calls it directly, and delete `SensorHelper.kt`.
+2. Fix: initialize the displayed stage count, guard success delivery with one flag shared by the judge event and the debug tap, and update the displayed tilt only from OK or RESTARTED samples.
+
+### What the agent changed and verified
+- Files:
+  - `app/src/main/java/com/example/containment/ui/screens/puzzles/P1PuzzleScreen.kt`
+  - `app/src/main/java/com/example/containment/sensor/SensorHelper.kt` (삭제)
+- Tests: `./gradlew :app:testDebugUnitTest :app:assembleDebug` (36 passed, build success). Gradle 데몬 로그상 중간 실패 없음.
+- Device check: 미실시. AC-C2-01, AC-C2-03 실기기 확인은 `docs/verification.md`의 TODO 행으로 대기.
+
+### Errors and manual fixes
+- (검토 → 지시) 첫 샘플 전 `JudgeState()` 기본값 때문에 "STAGE 1/1"이 잠깐 보임 → 실제 구간 수로 초기화
+- (검토 → 지시) debug 탭마다 `onPuzzleSuccess`를 호출해 연타 시 중복 이동 가능 → 성공 전달 1회 플래그
+- (검토 → 지시) 유효하지 않은 샘플의 기울기도 화면에 표시 → OK·RESTARTED 샘플만 반영
+- (보고 오류) 안내 문구를 DESIGN.md에 따랐다고 보고했으나 DESIGN.md에 해당 문구가 없음 → PR에서 B 담당에게 문구 확인 요청
