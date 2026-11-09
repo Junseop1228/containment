@@ -27,11 +27,30 @@
 - 제외: 실제 이벤트 처리 객체, StateFlow 제공, 메시지 대기열, 로컬 저장, P2 이후 퍼즐, 실제 Android 알림, 엔딩.
 - A2-02에서 이벤트 중복 처리·순서 검증·상태 갱신과 해당 테스트를 구현한다. 기존 AC-A2-01의 메시지 1회 보장은 이번 타입 정의만으로 완료된 것이 아니다.
 
+### TASK-A2-02 WIP 이벤트 처리 완료 기준
+B·C군 리뷰 전 연결 제안을 유지하며, 기존 후반부 AC는 이번 WIP 범위와 별개로 남긴다.
+- AC-A2-02-WIP-01: 같은 Store에서 튜토리얼 → P1 → 첫 기록 확인 순서로 반영하고 Applied / IgnoredDuplicate / Rejected를 구분한다.
+- AC-A2-02-WIP-02: 선행 조건 없는 사건은 상태 변경 없이 거절하고 자동 재생하지 않는다.
+- AC-A2-02-WIP-03: 첫 기록 최초 확인 시만 메시지 표시 요청을 등록한다. 표시 완료 확인은 대기열만 제거하고 해금을 유지하며 중복 사건으로 재등록하지 않는다.
+- AC-A2-02-WIP-04: 동시 중복 입력도 한 번만 반영하고, 외부에는 읽기 전용 StateFlow와 수정 불가능한 대기열을 제공한다. 상태·대기열은 원자적으로 갱신한다.
+- AC-A2-02-WIP-05: 정상 순서·중복·잘못된 순서·표시 완료·동시 입력·외부 변경 차단·StateFlow 관찰 테스트 및 기존 WipAccessRulesTest를 실행하고 실제 결과를 기록한다.
+- 구현: `ProgressStore`, `ProgressSnapshot`, `ProgressEventResult`와 Store 단위 테스트 추가. A2-01 모델·ID·접근 규칙 재사용. 테스트 실행 결과는 같은 변경의 `docs/agent-log/callmeminji/agent-log-w1.md` TASK-A2-02 절에 기록한다.
+- 현재 검증 결과: Store 테스트 11개 작성. 기존 WipAccessRulesTest 5개와 함께 실행을 시도했으나 JDK 25 자동 다운로드 HEAD 요청이 HTTP 504로 실패하여 컴파일·테스트가 시작되지 않았다. 이번 실행의 16개 테스트는 미실행이며 통과로 처리하지 않는다. 환경 해결 후 재검증 필요.
+- 후속 연결: 같은 Store 인스턴스 주입, C 성공 이벤트 전달, B 수명주기 기반 관찰·단일 표시 담당·확인 응답. 앱 종료 후 복구는 A3다.
+- 제외: UI·센서·MainActivity·로컬 저장·후반부 퍼즐·실제 Android 알림.
+
 ## A3 저장·복구·새 게임
 - TASK-A3-01 저장 정책 / A3-02 저장·불러오기 / A3-03 이어하기 분기 / A3-04 새 게임·엔딩 복원 / A3-05 검증
 - AC-A3-01 종료·재실행 후 확정 상태 동일
 - AC-A3-02 유지 타이머는 복원하지 않음
 - AC-A3-03 새 게임은 게임 진행만 초기화, 기기 데이터 무관
+
+### TASK-A3-01 / TASK-A3-02 WIP 로컬 저장 및 복원 완료 기준
+- AC-A3-WIP-01: DataStore Preferences 및 Mutex 단일 순차 경로 기반으로 진행 상태(`ProgressState`)와 대기열(`pendingMessages`)을 단일 원자적 스냅샷으로 저장 및 복원한다.
+- AC-A3-WIP-02: `InitializationState` (`Loading`, `Ready`, `RecoveredFromCorruption`, `Error`) 및 `SaveStatus` (`Idle`, `Saving`, `Saved`, `SaveFailed`) 상태를 노출하고 준비 전 요청 거절과 실패 시 `retryLastSave()`를 제공한다.
+- AC-A3-WIP-03: 데이터 부재 시 기본 초기화, 파일 손상 시 `RecoveredFromCorruption` 복구, 일반 I/O 읽기 실패 및 미지원 스키마 버전 시 덮어쓰기 방지 예외 처리를 수행한다.
+- AC-A3-WIP-04: 새 게임 초기화(`resetNewGame()`) 시 디스크 및 메모리를 순차 초기화하며, 실패 시 디스크 실패 결과를 반환하고 기존 메모리 상태를 보존한다.
+- AC-A3-WIP-05: 단위 테스트를 통해 복원, 대기열 제거, 최신 상태 순차 저장, 새 게임 덮어쓰기 방지, 손상 복구, 스키마 및 I/O 에러를 검증하고 기존 16개 story 단위 테스트 통과를 유지한다.
 
 ## 주차 목표
 - 2주차: 콘텐츠 목록·홈 골격, P1 후 메시지, 저장 모델 / 3주차: P2 조건, 잠금·손상, 이어하기 / 4주차: P3·P4·최종 진입, 엔딩 저장 / 5주차: 검증
