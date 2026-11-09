@@ -21,6 +21,7 @@ Main flow: Intro (Second-hand phone narrative) → Reset Error (`07-114-C`) → 
 - Detailed routes, arguments, back-stack management, and puzzle-abort rules are specified in `docs/spec/contracts.md` section 1.
 - Tapping the first notification banner opens `messages?conversationId=UNKNOWN`; the home entry remains underneath. Dismissing the banner never marks the message read or replays it on return.
 - Navigation accepts actions only from a RESUMED entry; home launches use launchSingleTop. Existing fade transitions are preserved.
+- TutorialScreen manual progression via Next button is restricted to `BuildConfig.DEBUG` builds as a debug fallback. In release builds, manual progression and auto-passing are blocked until C group sensor judgment integration.
 
 ## 4. Design System & One UI Guidelines (owner: B)
 

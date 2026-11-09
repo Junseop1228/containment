@@ -10,7 +10,7 @@
 | :--- | :--- | :--- | :--- |
 | `intro` | 도입 (중고폰 구매 스토리 & 초기화 진행) | 없음 | 시작 화면 |
 | `reset_error` | 초기화 오류 화면 (`S02 Reset Error`) | 없음 | 오류 코드 `07-114-C` 표시 |
-| `tutorial` | 센서 진단 튜토리얼 (`S03 Recovery Diagnostic`) | 없음 | 센서 정렬 상호작용 연습, 흔들기 판정(C) 연결 예정 |
+| `tutorial` | 센서 진단 튜토리얼 (`S03 Recovery Diagnostic`) | 없음 | 센서 정렬 상호작용 연습, `BuildConfig.DEBUG` 전용 수동 진행 지원 (release는 C군 흔들기 판정 연동 전까지 진행 차단) |
 | `first_contact` | 첫 접속 신호 감지 (`S04 First Contact`) | 없음 | UNKNOWN 첫 메시지 도착 |
 | `messages` | 메시지 대화 목록 (`MessagesScreen`) | 없음 | 홈 메시지 앱 아이콘 진입 기본 경로 (대화 목록 표출) |
 | `messages?conversationId={conversationId}` | 메시지 특정 대화 상세 (`MessagesScreen`) | `conversationId` (선택, 예: `"UNKNOWN"`) | 푸시 알림 타격 시 직접 진입 경로 |
