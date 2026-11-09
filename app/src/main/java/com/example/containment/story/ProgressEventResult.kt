@@ -9,6 +9,7 @@ sealed interface ProgressEventResult {
     data class Rejected(val missingPrerequisite: Prerequisite) : ProgressEventResult
 
     enum class Prerequisite {
+        NOT_INITIALIZED,
         TUTORIAL_COMPLETED,
         P1_COMPLETED,
     }

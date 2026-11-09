@@ -59,3 +59,51 @@ A2-01 모델을 재사용해 진행 이벤트의 순서·중복 방지, 관찰 �
 - 이전 JDK 25 자동 다운로드 실패 (HTTP 504 Gateway Time-out): 안드로이드 스튜디오에 설치된 JBR 25.0.4(`C:\Program Files\Android\Android Studio1\jbr`)를 `$env:JAVA_HOME`으로 직접 지정하여 자동 다운로드 오버헤드 및 네트워크 오류 해소.
 - 코드/테스트 수정 사항: 기존 작성된 `ProgressStore.kt` 및 `ProgressStoreTest.kt` 코드가 정상 동작함을 확인하였으며, 코드/테스트 수정 없이 16개 테스트 전원 통과함.
 - A2-01과 마찬가지로 초기 구현 시 Codex(6.1 Sol / Low) 사용은 README의 Gemini-only 규칙과 달랐으며, 후속 검증 작업은 Built-in Agent (Gemini 3.6 Flash)로 진행함. README는 수정하지 않음.
+
+## TASK-A3-01 & TASK-A3-02 WIP local save policy and DataStore persistence
+
+### Purpose of agent use
+진행 상태 및 메시지 대기열의 로컬 저장·복원·새 게임 초기화·오류 처리(DataStore Preferences 기반)를 순차 Mutex 트랜잭션 경로로 안전하게 구현하고 단위 테스트로 검증하기 위해 사용했다.
+
+### Key prompts
+1. [Built-in Agent / Gemini 3.6 Flash] TASK-A3-01 로컬 저장 설계 진행: 저장 상태, 제외 항목, DataStore 선정 이유, 순서 보장, 복원 대기(Barrier), 손상 처리, 새 게임 초기화, 에러 전달 설계 및 feature/TASK-A3-01-local-save 브랜치 생성.
+2. [Built-in Agent / Gemini 3.6 Flash] TASK-A3-01 & A3-02 구현 및 검증: DataStore Preferences 의존성 추가, `ProgressData`, `ProgressStorage`, `ProgressRepository`, `InitializationState`, `SaveStatus`, `ProgressResetResult` 및 단위 테스트 작성/실행, 문서 계약 및 에이전트 로그 기록.
+
+### What the agent changed and verified
+- Agent: Built-in Agent / Gemini 3.6 Flash. (기존 TASK-A2-01 및 TASK-A2-02 Codex 이력 보존).
+- Files:
+  - `gradle/libs.versions.toml`, `app/build.gradle.kts`: `androidx.datastore:datastore-preferences:1.1.2` 의존성 추가.
+  - `DESIGN.md`: DataStore Preferences 외부 라이브러리 추가 사유 명시.
+  - `docs/spec/contracts.md`: A3-01/A3-02 로컬 저장 연결 규약 (타입 키 저장, 복원 대기 Barrier, Legacy JSON 감지, SaveStatus, 새 게임, 메시지 1회 표시 경계 상황 제한) 작성.
+  - `docs/tasks/A.md`: TASK-A3-01 / A3-02 WIP 완료 기준 추가.
+  - `app/src/main/java/com/example/containment/story/`:
+    - `InitializationState.kt`: `Loading`, `Ready`, `RecoveredFromCorruption`, `Error` 상태 노출.
+    - `SaveStatus.kt`: `Idle`, `Saving`, `Saved`, `SaveFailed` 상태 노출.
+    - `ProgressResetResult.kt`: `Success`, `DiskFailed`, `NotInitialized` 결과 노출.
+    - `ProgressData.kt`: 스키마 버전(`SCHEMA_VERSION = 1`), 타입 키 래핑, 엄격한 진행 모순 검증(`InvalidProgressDataException`), 알 수 없는 메시지 ID 무시.
+    - `ProgressStorage.kt`: DataStore Preferences 타입 키(`schema_version`, `tutorial_completed`, `p1_completed`, `first_record_viewed`, `pending_messages`) 및 구형 JSON 키(`progress_data`) 감지(`LegacyDataFormatException`). 단일 `dataStore.edit` 원자적 저장.
+    - `ProgressRepository.kt`: Mutex 단일 순차 경로 기반 load/dispatch/acknowledge/resetNewGame/retryLastSave 구현.
+    - `ProgressStore.kt`, `ProgressEventResult.kt`: initialSnapshot 및 resetTo 메서드 지원, `NOT_INITIALIZED` 원인 추가.
+  - `app/src/test/java/com/example/containment/story/ProgressRepositoryTest.kt`: 로컬 저장소 단위 테스트 14개 신규 추가.
+- Behavior:
+  - `Mutex` 단일 순차 제어로 dispatch, acknowledge, resetNewGame, retry 간 경쟁 조건 차단.
+  - 초기 복원 완료 전 요청 시 `NOT_INITIALIZED` 거절.
+  - 모순 데이터, 구형 JSON 감지, I/O 에러 및 미지원 버전 시 덮어쓰기 방지 에러 처리 및 `resetNewGame()` 복구 경로 제공.
+- Tests & Verification (Gemini 3.6 Flash):
+  - Environment: JBR 25.0.4 (`$env:JAVA_HOME="C:\Program Files\Android\Android Studio1\jbr"`)
+  - Test command: `.\gradlew.bat testDebugUnitTest --rerun-tasks`
+  - Results (실제 XML 검증 보고서 합산): **총 31개 단위 테스트 전원 통과 (Failures: 0, Errors: 0, Skipped: 0)**
+    - `ProgressRepositoryTest`: 14 tests, 0 failures, 0 errors, 0 skipped
+    - `ProgressStoreTest`: 11 tests, 0 failures, 0 errors, 0 skipped
+    - `WipAccessRulesTest`: 5 tests, 0 failures, 0 errors, 0 skipped
+    - `ExampleUnitTest`: 1 test, 0 failures, 0 errors, 0 skipped
+    - (이전 보고 시 14+11+5+1=31개의 합산 표기 오류(30개 표기)를 바로잡음)
+- Scope & Preserved:
+  - UI·센서·MainActivity 미수정.
+  - AGP·Kotlin·SDK 버전 및 미추적 `gradle/gradle-daemon-jvm.properties` 보존.
+  - commit, push, pull, merge 미실행.
+
+### Errors and manual fixes
+- 정규식 기반 JSON 파싱을 제거하고 DataStore Preferences의 타입이 있는 키(`schema_version`, Boolean 키 3종, 콤마 구분 `pending_messages` 키)로 전환하여 파싱 정규식 한계를 극복하고 단일 `dataStore.edit` 블록에서 원자적으로 저장함.
+- 미배포 WIP 단계의 구형 JSON 키(`progress_data`)가 존재할 경우 조용히 초기화하지 않고 `LegacyDataFormatException`으로 감지하여 `InitializationState.Error` 처리 후 새 게임 초기화 복구 경로 제공.
+- 실제 DataStore 파일 테스트에서 첫 번째 scope를 `cancel()` 후 `job.join()`으로 완전한 종료를 확인한 뒤 두 번째 DataStore/Repository 인스턴스를 생성하여 활성 인스턴스 중복을 방지함.
