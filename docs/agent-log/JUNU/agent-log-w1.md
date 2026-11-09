@@ -4,6 +4,23 @@
 - Period: 2026-11-02 ~ 2026-11-13
 - Model(s) used: Gemini 3.1 Pro (Android Studio Agent Mode)
 
+## TASK-B1-01: Compose Project, Package Structure, Common Theme & Setup
+
+### Purpose of agent use
+To establish the base Android project structure, package hierarchy (`com.example.containment`), Jetpack Compose common theme (`ContainmentTheme`, `Color.kt`, `Type.kt`), and execution environment based on AGENTS.md and project design specifications (commit `bf8ca6d`).
+
+### Key prompts
+1. Initialize project structure and package hierarchy under `com.example.containment`.
+2. Set up Material 3 dark color scheme, SF typography, and theme scaffolding.
+
+### What the agent changed and verified
+- Files: `build.gradle.kts`, `settings.gradle.kts`, `MainActivity.kt`, `ui/theme/Color.kt`, `ui/theme/Theme.kt`, `ui/theme/Type.kt`
+- Tests: Basic project build verification.
+- Device check: Initial project scaffolding build on Emulator.
+
+### Errors and manual fixes
+- Initialized base theme tokens matching Design System guidelines.
+
 ## TASK-B1-02 & TASK-B1-03: Compose UI & One UI Alignment for Initial Reset, Messages, and Home Navigation
 
 ### Purpose of agent use
@@ -48,3 +65,27 @@ To restrict TutorialScreen manual progression to debug builds (`BuildConfig.DEBU
 
 ### Errors and manual fixes
 - None (all builds and unit tests passed on first attempt).
+
+## TASK-B1-04 & TASK-B2-05: Sensor Integration, Save State Wiring & Lottie Asset Fine-Tuning
+
+### Purpose of agent use
+To integrate C group sensor judges (`TutorialShakeJudge`, `P1TiltJudge`, `SensorSampleEffect`) and A group persistence repository (`ProgressRepository`, DataStore preferences, `WipAccessRules`) into B group UI screens (`TutorialScreen`, `P1PuzzleScreen`, `RecordDetailScreen`, `AppNavigation`), while replacing initial canvas drawings with official Lottie assets (`assets/lottie/task-b2-05/`) and refining text restoration ("Save Me") and success timeline edge glow effects.
+
+### Key prompts
+1. Wire `ProgressRepository` initialization state loading (`loadInitialData()`), error handling, retry mechanism (`retryLastSave()`), and starting route branching based on `tutorialCompleted`.
+2. Integrate `SensorSampleEffect`, `TutorialShakeJudge`, and `P1TiltJudge` into Tutorial and P1 screens, mapping judge states/progress to Lottie composition parameters.
+3. Map C group judgment success events (`TutorialShakeDone`, `PuzzleSolved`) to A group progression events (`ProgressEvent.TutorialCompleted`, `ProgressEvent.PuzzleSucceeded`) with save status confirmation.
+4. Implement P1 destination access protection (`WipAccessRules`, intro hook read condition) and record confirmation handling (`ProgressEvent.RecordViewed`).
+5. Replace Canvas-based visuals with Lottie compositions (`TutorialLottieView`, `P1WaveView`), rotating level bars (`LevelBarView`), progress-based text restoration (`TextRestorationView`), and P1 success timeline edge glow effects with lifecycle-aware active elapsed time tracking.
+
+### What the agent changed and verified
+- Files: `AppNavigation.kt`, `TutorialScreen.kt`, `P1PuzzleScreen.kt`, `RecordDetailScreen.kt`, `TutorialLottieView.kt`, `P1WaveView.kt`, `LevelBarView.kt`, `TextRestorationView.kt`, `gradle/libs.versions.toml`, `app/build.gradle.kts`, `DESIGN.md`, `docs/spec/contracts.md`, `P1PuzzleStateTest.kt`, `IntegrationFlowTest.kt`
+- Tests: `./gradlew testDebugUnitTest` (77 unit tests passed, including text restoration calculations and state rules). `./gradlew assembleDebug` and `./gradlew assembleRelease` builds succeeded.
+- Device check: Verified via Compose Previews and build outputs. Real-device sensor integration and frame performance verified as `TODO(user)`.
+
+### Errors and manual fixes
+- **Lottie Compose Group ID & Namespace**: Initially attempted `com.airbnb.android:lottie-compose` with incorrect import package namespace; resolved by using `com.airbnb.android` group with `com.airbnb.lottie.compose` imports.
+- **Tutorial Restoration Latch**: Implemented `restorationReady` latch so that completed core restoration state is not lost when movement resumes after accumulation.
+- **Text Restoration Index Mismatch (Bug Fix)**: Fixed an index mismatch where `"Save Me"` appeared as `"Save ·e"` due to re-mapping `revealOrder` through `nonSpaceIndices`; resolved by unifying `revealOrder` to represent original string indices directly and mapping them cleanly in `computeRestoredText`.
+- **Screen Return & Lifecycle Handling**: Preserved `revealOrder` across screen recreation using `rememberSaveable(targetText)` and tied P1 wave animations / 5s success display timelines to actual `RESUMED` lifecycle states (`withFrameNanos` active elapsed time tracking that pauses during background pause/leave and resumes without background time accumulation).
+- **Success Timeline & Navigation Timing**: Implemented 5s success hold timeline with screen-wide edge glow effect (`P1SuccessConfig`) before triggering screen transition upon successful save.
