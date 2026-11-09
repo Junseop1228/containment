@@ -1,27 +1,27 @@
-# Group B Tasks — UI (owner: Junu Kim)
+# B군 Task — UI (담당: 김준우)
 
-11/05 meeting: Junu owns the UI. A virtual Messages app screen is newly needed. Puzzle screens only display the judgment state they receive (`docs/spec/contracts.md` section 4).
-The summary below was moved from the Notion task document. The owner refines and updates it.
+11/05 미팅: 준우는 UI를 맡는다. 가상 Messages 앱 화면이 새로 필요하다. 퍼즐 화면은 판정 상태(`docs/spec/contracts.md` 4절)를 받아 표시만 한다.
+아래는 Notion Task 문서에서 옮긴 요약이다. 담당자가 구체화하며 갱신한다.
 
-## B1 App skeleton, intro and navigation
-- TASK-B1-01 Compose project, package structure, common theme and run instructions in the README (created at this repository root, next to `AGENTS.md`)
-- TASK-B1-02 Screen routes, arguments, back navigation and puzzle abort rules → `docs/spec/contracts.md` section 1
-- TASK-B1-03 Intro and temporary puzzle screens, first route with a fake success event / B1-04 real connection of the WIP route / B1-05 navigation and return verification
-- AC-B1-01 Another member can build and run the project they receive
-- AC-B1-02 Complete the WIP route from a new game with real sensors
-- AC-B1-03 No lock bypass or duplicate screens from repeated taps or back navigation
+## B1 앱 골격·도입·화면 이동
+- TASK-B1-01 Compose 프로젝트·패키지 구조·공통 테마·실행 README (이 레포 루트에 생성, `AGENTS.md`와 같은 위치)
+- TASK-B1-02 화면 경로·인수·뒤로가기·퍼즐 중단 규칙 → `docs/spec/contracts.md` 1절
+- TASK-B1-03 도입부·임시 퍼즐 화면, 가짜 성공 이벤트로 첫 경로 / B1-04 WIP 경로 실제 연결 / B1-05 이동·복귀 검증
+- AC-B1-01 다른 팀원이 받은 프로젝트를 빌드·실행
+- AC-B1-02 새 게임에서 실제 센서로 WIP 경로 완주
+- AC-B1-03 연속 탭·뒤로가기로 잠금 우회·중복 화면 없음
 
-## B2 Puzzle screens and Lottie
-- TASK-B2-01 Common puzzle frame / B2-02 P1 screen / B2-03 P2 and P3 screens / B2-04 P4 screen / B2-05 Lottie effects / B2-06 hint and fallback display verification
-- AC-B2-01 Matching display for each injected state; abort events forwarded
-- AC-B2-02 An animation ending alone never produces success
-- AC-B2-03 No-progress hint; sound and vibration distinguishable during face-down
+## B2 퍼즐 화면·Lottie
+- TASK-B2-01 공통 퍼즐 틀 / B2-02 P1 화면 / B2-03 P2·P3 화면 / B2-04 P4 화면 / B2-05 Lottie 연출 / B2-06 힌트·대체 표시 검증
+- AC-B2-01 상태 주입 시 대응 표시, 중단 이벤트 전달
+- AC-B2-02 애니메이션 종료만으로 성공 없음
+- AC-B2-03 무진전 힌트, 뒤집기 중 소리·진동 구별
 
-## B3 Final choice, endings and presentation
-- TASK-B3-01 Choice screen / B3-02 choice result wiring / B3-03 endings and new game / B3-04 WIP materials / B3-05 English presentation / B3-06 final submission check
-- AC-B3-01 Cancelling before confirmation continues exploration
-- AC-B3-02 After replaying an ending, the result matches the saved state
-- AC-B3-03 The presentation materials match the behavior of the submitted build
+## B3 최종 선택·엔딩·발표
+- TASK-B3-01 선택 화면 / B3-02 선택 결과 연결 / B3-03 엔딩·새 게임 / B3-04 WIP 자료 / B3-05 영어 발표 / B3-06 제출본 점검
+- AC-B3-01 확정 전 취소 시 탐색 계속
+- AC-B3-02 엔딩 재실행 후 저장 상태와 일치
+- AC-B3-03 발표 자료와 제출 빌드 동작 일치
 
-## Weekly goals
-- Week 2: real WIP route, P1 screen, WIP materials / Week 3: P2 and P3 screens, basic choice and ending screens / Week 4: P4 screen, two endings / Week 5: effects and verification / Week 6: presentation submitted 12/06
+## 주차 목표
+- 2주차: WIP 실제 경로, P1 화면, WIP 자료 / 3주차: P2·P3 화면, 선택·엔딩 기본 화면 / 4주차: P4 화면, 두 엔딩 / 5주차: 연출·검증 / 6주차: 발표 제출 12/06

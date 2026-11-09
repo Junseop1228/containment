@@ -1,40 +1,40 @@
-# Game Overview and Scenario
+# 게임 개요·시나리오
 
-Basis: the 11/05 meeting decisions and the Notion task document. If they differ, the original wins, and this file is updated with it.
+기준: 11/05 미팅 결정, Notion Task 문서. 원문과 다르면 원문이 우선이며, 이 파일을 함께 갱신한다.
 
-## 1. Progression structure
-- The game proceeds in phases: intro → tutorial → phase 1 → phase 2 … → final choice → ending
-- One phase is one cycle: puzzle → record view → UNKNOWN message received → next phase
-- Messages arrive in the in-game virtual Messages app. The screens belong to UI (Junu); the trigger conditions and order belong to progression (Minji)
+## 1. 진행 구조
+- 게임은 phase 순서로 진행한다: 도입 → 튜토리얼 → phase 1 → phase 2 … → 최종 선택 → 엔딩
+- phase 하나는 한 사이클이다: 퍼즐 → 기록 열람 → UNKNOWN 메시지 수신 → 다음 phase
+- 메시지는 게임 내 가상 Messages 앱으로 받는다. 화면은 UI(준우), 발생 조건과 순서는 진행(민지)
 
-## 2. Confirmed sections
-1. Intro: buy a used phone and explore its unfinished reset → tap to continue the reset → reset error (ERROR CODE 07-114-C)
-2. Tutorial (diagnostic): practice device recovery actions. The current UI prototype is a three-step guide advanced with a Next button and no sensor judgment; the Group C shake judgment will be connected
-3. First contact: show the UNKNOWN first-message banner over the home screen once → tapping it opens the UNKNOWN conversation in the Messages app. Dismissing the banner keeps the unread badge, and returning home does not show the banner again
-4. Home exploration and P1 unlock: reading the first UNKNOWN message unlocks the `Containment` app (P1) on the home screen, which can then be opened
-5. P1 tilt signal alignment: solve the three-stage signal alignment puzzle → the unlocked record (`SUBJECT-03 RECORD`) opens automatically
-6. Home exploration: Messages, Settings, Device Info, Security, Storage, Device Care. Photos, notes and management records are in Storage/Archive
+## 2. 확정된 구간
+1. 도입: 중고 폰 구매 및 미완료 초기화 탐색 → 초기화 진행 탭 → 초기화 오류 발생(ERROR CODE 07-114-C)
+2. 튜토리얼(진단): 기기 복구 동작 연습. 현재 UI 프로토타입은 센서 판정 없이 Next 버튼으로 넘기는 3단계 안내이며, C군 흔들기 판정 연동 예정
+3. 첫 접속: 홈 화면 위 UNKNOWN 첫 메시지 배너를 최초 1회 표시 → 탭 시 Messages 앱 UNKNOWN 대화 진입. 배너를 닫아도 읽지 않음 배지는 유지하며, 홈 복귀 시 배너를 반복 표시하지 않음
+4. 홈 탐색 & P1 해금: UNKNOWN 첫 메시지 열람 → 홈 화면 `Containment` 앱(P1) 해금 및 진입
+5. P1 기울기 신호 정렬: 3구간 신호 정렬 퍼즐 해결 → 해금된 기록(`SUBJECT-03 RECORD`) 자동 열람
+6. 홈 탐색: Messages·Settings·Device Info·Security·Storage·Device Care. 사진·메모·관리 기록은 Storage/Archive
 
-WIP required route: new game → intro (story/error) → tutorial → messages → home → P1 with real sensors → record unlocked
+WIP 필수 경로: 새 게임 → 도입(스토리/오류) → 튜토리얼 → 메시지 → 홈 → P1 실제 센서 → 기록 해금
 
-## 3. Undecided or unassigned (as of 11/05)
-- Puzzle set and order from phase 2 on (undecided proposals: P2/P3/P4 puzzles, QR record recovery)
-- Final choice (face down = reset, rotate = release) and the two endings
-- Owners for items from the professor's feedback (real notifications, QR)
-- When owners are assigned, update this section and `docs/tasks/` together
+## 3. 미정·미배정 (11/05 기준)
+- phase 2 이후 퍼즐 구성과 순서 (미정 설계안: P2/P3/P4 퍼즐, QR 기록 복구)
+- 최종 선택(뒤집기 = 초기화, 회전 = 해제)과 두 엔딩
+- 교수 피드백 대응 항목(실제 알림, QR)의 담당
+- 담당이 정해지면 이 절과 `docs/tasks/`를 함께 갱신한다
 
-## 4. Input summary
-- Tutorial shake: shake at the right intensity, then hold still (Group C connection pending)
-- P1 tilt: tilt left and right to match the signal to the target range and hold it, three stages
-- Unassigned proposals (P3 rotation, P4 sorting, final choice, QR): `docs/spec/c-sensor-judge.md`
+## 4. 입력 요약
+- 튜토리얼 흔들기: 적정 강도로 흔든 뒤 정지 (C군 연동 예정)
+- P1 기울기: 좌우 기울기로 신호를 목표 구간에 맞추고 유지, 3구간
+- 미배정 설계안(P3 회전, P4 분류, 최종 선택, QR): `docs/spec/c-sensor-judge.md`
 
-## 5. Real Android features vs simulated features
-- Real: sensors (gravity, linear acceleration), local storage, lifecycle handling. Vibration, camera (QR) and notifications have no owner yet
-- Simulated: the home screen, in-game apps such as Messages, and their content
-- The game never reads the real device's photos, contacts or messages
+## 5. 실제 Android 기능과 가상 기능
+- 실제: 센서(중력·선형 가속도), 로컬 저장, 수명주기 처리. 진동·카메라(QR)·알림은 담당 미정
+- 가상: 홈 화면, Messages 등 게임 내 앱과 그 콘텐츠
+- 실제 기기의 사진·연락처·메시지는 읽지 않는다
 
-## 6. Schedule
-- Week 2, 11/02–11/08: WIP demo route
-- WIP interviews 11/09–11/13: 1–2 page summary (Completed / Incomplete / Roles / Ongoing issues) + live demo or short video, everyone in person
-- Week 5, 11/23–11/29: verification, feature freeze / Week 6: defect fixes, presentation materials submitted 12/06
-- Personal agent logs: w1 11/13, w2 11/20, w3 11/27, w4 12/04
+## 6. 일정
+- 2주차 11/02~11/08: WIP 시연 경로
+- WIP 인터뷰 11/09~11/13: 요약 문서 1~2쪽(Completed / Incomplete / Roles / Ongoing issues) + 라이브 시연 또는 짧은 영상, 전원 대면
+- 5주차 11/23~11/29: 검증, 기능 동결 / 6주차: 결함 수정, 발표 자료 제출 12/06
+- 개인 Agent Log: w1 11/13, w2 11/20, w3 11/27, w4 12/04

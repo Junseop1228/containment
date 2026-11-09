@@ -1,41 +1,41 @@
-# Group C Tasks — Sensor Logic and Success Judgment (owner: Junseop Kim)
+# C군 Task — 센서 로직·성공 판정 (담당: 김준섭)
 
-11/05 meeting: Junseop owns everything from sensor logic to success judgment, for the P1 tilt puzzle and the tutorial shake. Screens belong to Junu; progression after success belongs to Minji.
-Spec: `docs/spec/c-sensor-judge.md` / Contracts: `docs/spec/contracts.md` sections 3 and 4
-Related skills: `sensor-input`, `puzzle-judge`, `verify-ac`
+11/05 미팅: 준섭은 센서 로직부터 성공 판정까지 맡는다. 대상은 P1 기울기와 튜토리얼 흔들기. 화면은 준우, 성공 이후 진행은 민지.
+명세: `docs/spec/c-sensor-judge.md` / 규약: `docs/spec/contracts.md` 3·4절
+관련 skill: `sensor-input`, `puzzle-judge`, `verify-ac`
 
-## Sensor input (C1)
-- TASK-C1-01 Sensor and posture experiment: measure axes, screen orientation, reference posture and noise on a real device and record them in `docs/verification.md`
-- TASK-C1-02 Sensor start/stop: registration, unregistration and lifecycle wiring
-- TASK-C1-03 Input correction and noise: posture calculation, moving average, validity
-- TASK-C1-04 Shared hold judge: entering and leaving the target range, hold time, cancel
-- TASK-C1-05 Input verification: tests with fake input and a fake clock for normal, boundary and abort sequences
-- AC-C1-01 No duplicate listeners after repeated entry and exit; no progress or success events while stopped
-- AC-C1-02 The same input and timestamp sequence gives the same judgment
-- AC-C1-03 Unsupported sensors, leaving the reference posture and stale input never succeed and report a notice state
+## 센서 입력 (C1)
+- TASK-C1-01 센서·자세 실험: 실기기에서 축·화면 방향·기준 자세·노이즈를 측정해 `docs/verification.md`에 기록
+- TASK-C1-02 센서 시작·정지: 등록/해제와 수명주기 연결
+- TASK-C1-03 입력 보정·노이즈: 자세 계산, 이동평균, 유효 상태 판단
+- TASK-C1-04 공통 유지 판정기: 목표 범위 진입/이탈, 유지 시간, 취소
+- TASK-C1-05 입력 검증: 가짜 입력·가짜 시계로 정상/경계/중단 시퀀스 테스트
+- AC-C1-01 진입/이탈 반복에도 리스너 중복 없음, 정지 중 진행·성공 이벤트 없음
+- AC-C1-02 같은 입력·시각 시퀀스는 같은 판정 결과
+- AC-C1-03 미지원·기준 자세 이탈·오래된 입력은 성공하지 않고 안내 상태 전달
 
-## P1 tilt
-- TASK-C2-01 P1 judgment (DEC-01)
-- TASK-C2-02 Send the progress state to the UI (Junu) and the success event to progression (Minji)
-- TASK-C2-05 Verification: just below and above the hold time, small noise, abort and resume
-- AC-C2-01 A hold that is too short fails, a full hold moves to the next stage, and leaving the next stage keeps the earlier completed stage
-- AC-C2-03 No extra success when the same input repeats after success; stale input after an abort is ignored
+## P1 기울기
+- TASK-C2-01 P1 판정 (DEC-01)
+- TASK-C2-02 진행 상태를 UI(준우)에, 성공 이벤트를 진행(민지)에 전달
+- TASK-C2-05 검증: 유지 시간 직전/직후, 미세 노이즈, 중단·복귀
+- AC-C2-01 시간 미달은 실패, 충족은 다음 구간, 다음 구간 이탈 후 이전 완료 구간 유지
+- AC-C2-03 성공 후 같은 입력 반복에도 추가 성공 없음, 중단 후 오래된 입력 무시
 
-## Tutorial shake
-- TASK-C2-03 Shake judgment (DEC-02, adjusted for the tutorial)
-- TASK-C2-04 Send the count, warning and stillness state to the UI and the completion event to progression
-- AC-C2-02 One shake counts once; not complete if the count or the stillness time falls short
-- AC-C2-03 No extra completion event after completion
+## 튜토리얼 흔들기
+- TASK-C2-03 흔들기 판정 (DEC-02, 튜토리얼용으로 조정)
+- TASK-C2-04 횟수·경고·정지 상태를 UI에, 완료 이벤트를 진행에 전달
+- AC-C2-02 한 번의 흔들기는 1회만 집계, 횟수·정지 시간 미달이면 미완료
+- AC-C2-03 완료 후 추가 완료 이벤트 없음
 
-## Weekly goals
-- Before WIP (~11/08): C1-01 to C1-04, P1 judgment working on a real device, shake judgment draft
-- Week 3 (~11/15): complete the shake and connect to the main app (tutorial → P1 → record view → messages)
-- After that: tuning and verification on real devices
+## 주차 목표
+- WIP 전 ~11/08: C1-01~04, P1 판정 실기기 동작, 흔들기 판정 초안
+- 3주차 ~11/15: 흔들기 완성, 메인 앱 연결 (튜토리얼 → P1 → 기록 열람 → 메시지)
+- 이후: 실기기 조정·검증
 
-## Dependencies and outputs
-- Needs: project skeleton, screen routes (Junu), event names (Minji)
-- Provides: judgment state (UI), success events (progression)
+## 선행·제공
+- 선행: 프로젝트 골격, 화면 경로(준우), 이벤트 이름(민지)
+- 제공: 판정 상태(UI), 성공 이벤트(진행)
 
-## No owner yet (formerly Group C scope)
-- P3 ring rotation judgment (C3-02), P4 sorting judgment (C3-03), final choice judgment (C3-04), sound and vibration (C3-05), late-stage verification (C3-06), QR (proposed C2-06)
-- Do not implement these until an owner is assigned
+## 담당 미정 (기존 C군 범위였던 항목)
+- P3 링 회전 판정(C3-02), P4 분류 판정(C3-03), 최종 선택 판정(C3-04), 소리·진동(C3-05), 후반 검증(C3-06), QR(C2-06 제안)
+- 담당이 정해지기 전에는 구현하지 않는다

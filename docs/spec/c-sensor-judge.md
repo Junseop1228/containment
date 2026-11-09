@@ -1,61 +1,61 @@
-# Sensor and Judgment Specification
+# 센서·판정 명세
 
-11/05 meeting: Junseop owns section 0, DEC-01 (P1 tilt), DEC-02 (tutorial shake) and DEC-06. DEC-03, 04, 05 and 08 have no owner yet, and their existing design proposals are kept.
+11/05 미팅: 준섭 담당은 0절, DEC-01(P1 기울기), DEC-02(튜토리얼 흔들기), DEC-06이다. DEC-03·04·05·08은 담당 미정이며 기존 설계안을 보존한다.
 
-The puzzle design values agreed on 10/17 take precedence. "Initial values" are values before the real-device experiment (TASK-C1-01); if one changes, update the config object and this file in the same change.
+10/17 퍼즐 설계 확정값을 우선한다. "초기값"은 실기기 실험(TASK-C1-01) 전 값이며, 바꾸면 설정 객체와 이 파일을 같은 변경에서 고친다.
 
-## 0. Common
-- Sensors: tilt, rotation and face-down use the gravity sensor (low-pass-filtered accelerometer if unsupported); shake and stillness use the linear acceleration sensor. No magnetic field sensor
-- Register only while a puzzle screen is active; unregister on abort, exit or background
-- A judge's result depends only on the input sequence and its timestamps (AC-C1-02)
-- All thresholds live in one config object
+## 0. 공통
+- 센서: 기울기·회전·뒤집기는 중력 센서(미지원 시 가속도계 저역 통과), 흔들기·정지는 선형 가속도 센서. 자기장 센서 미사용
+- 퍼즐 화면 활성 중에만 등록, 중단·이탈·백그라운드 시 해제
+- 판정기는 입력 시퀀스와 시각만으로 결과가 정해진다 (AC-C1-02)
+- 모든 임계값은 설정 객체 한 곳에 둔다
 
-## DEC-01 P1 tilt
-- Left/right tilt within ±30°, judged on a moving average of the last 0.5 s
-- Hold the target for 1.5 s × 3 stages, tolerance ±5° → ±4° → ±3°
-- Initial stage target angles: +15° / −20° / +8°
-- Leaving the target resets only the current stage timer; completed stages stay; no failure state
-- No progress: if the minimum error to the target has not improved in the last 15 s, show a direction hint
+## DEC-01 P1 기울기
+- 좌우 기울기 ±30° 범위, 최근 0.5초 이동평균으로 판정
+- 목표 구간 1.5초 유지 × 3구간, 허용 오차 ±5° → ±4° → ±3°
+- 구간 목표각 초기값: +15° / −20° / +8°
+- 이탈 시 현재 구간 타이머만 초기화, 완료 구간 유지, 실패 상태 없음
+- 무진전: 최근 15초 동안 목표 대비 최소 오차가 갱신되지 않으면 방향 힌트
 - AC: AC-C2-01, AC-C2-03
 
-## DEC-02 Tutorial shake (converted from the former P2 rules)
-- As a tutorial, the count and stillness time may be reduced. Still to decide: count only after a start action?
-- Former values: complete after 8 valid shakes followed by 2 s of stillness
-- Initial intensity values: a linear acceleration peak of 10–25 m/s² is valid, above 25 is excessive, below 10 is ignored
-- Excessive input does not advance progress and shows a warning; the count never decreases
-- Initial re-count guard: ignore further peaks for 400 ms after a valid shake
-- Initial stillness: below 1.0 m/s² held for 2 s. Stillness before 8 shakes does not count
+## DEC-02 튜토리얼 흔들기 (기존 P2 규칙에서 전환)
+- 튜토리얼용이라 횟수·정지 시간은 줄일 수 있다. 시작 동작 이후에만 집계할지 결정 필요
+- 기존 값: 유효 흔들기 8회 후 2초 정지로 완료
+- 강도 초기값: 선형 가속도 피크 10~25 m/s² 유효, 25 초과 과도, 10 미만 무시
+- 과도 입력은 진행 미반영 + 경고, 누적 감소 없음
+- 재집계 방지 초기값: 유효 1회 후 400ms 동안 추가 피크 무시
+- 정지 초기값: 1.0 m/s² 미만 2초 유지. 8회 미달 상태의 정지는 무효
 - AC: AC-C2-02, AC-C2-03
 
-## DEC-03 P3 rotation and rings (no owner)
-- Rotate the screen plane with the device upright; the angle comes from the gravity vector
-- Reference posture: valid only when the screen is within about 40° of vertical; otherwise progress stops and a notice is shown
-- Hold three rings in order within ±5° of the target for 1 s each
-- Leaving a ring keeps completed rings and resets only the current ring timer
-- Target angles are not shown; vibration intensifies when close; a direction hint after leaving the same ring 3 times
+## DEC-03 P3 회전·링 (담당 미정)
+- 기기를 세운 채 화면 평면 회전, 중력 벡터로 각도 계산
+- 기준 자세: 화면이 수직에서 약 40° 이내일 때만 유효, 이탈 시 진행 정지 + 안내
+- 링 3개를 순서대로 목표 ±5° 이내 1초 유지
+- 링 이탈 시 완료 링 유지, 현재 링 타이머만 초기화
+- 목표 각도 비표시, 근접 시 진동 강화, 동일 링 3회 이탈 시 방향 힌트
 - AC: AC-C3-01
 
-## DEC-04 P4 touch sorting (no owner)
-- 3 cards → 3 slots (creation record, containment record, handling method); the evidence is timestamps and item names
-- Judge all cards at once after all 3 are placed; return only misclassified cards
-- After passing, confirm by holding the phone face down for 3 s (proposal). Face-down input comes from C1
+## DEC-04 P4 터치 분류 (담당 미정)
+- 카드 3장 → 슬롯 3개(생성 기록·격리 기록·처리 방식), 근거는 타임스탬프·항목명
+- 3장 배치 후 일괄 판정, 오분류 카드만 반환
+- 통과 후 뒤집어 3초 유지로 확정 (제안). 뒤집기 입력은 C1
 - AC: AC-C3-02
 
-## DEC-05 Final choice (no owner)
-- Only input after "Start action" counts
-- Reset: hold the screen facing the floor (within about 35° of horizontal) for 3 s, vibrate every 1 s, long vibration on completion
-- Release: with the device upright, rotate the screen plane 90° ±10° clockwise and hold for 3 s
-- Leaving the posture before 3 s cancels, and no ending is triggered. A way back to exploration is always available
-- Stop computing the rotation angle while face down. Accept only the first confirmation
+## DEC-05 최종 선택 (담당 미정)
+- '조치 시작' 이후 입력만 유효
+- 초기화: 화면이 바닥을 향한 상태(수평 기준 약 35° 이내) 3초 유지, 1초 간격 진동, 완료 장진동
+- 해제: 세운 상태에서 화면 평면 시계 방향 90° ±10° 회전 후 3초 유지
+- 3초 전 자세 이탈 시 취소, 엔딩 미발생. 탐색 복귀 수단 상시 제공
+- 뒤집힘 중에는 회전각 계산 중단. 최초 확정 1회만 수용
 - AC: AC-C3-03
 
-## DEC-06 Unsupported sensors and resume
-- Check the sensors on puzzle entry; if unsupported, show a notice only
-- On app resume, discard the running hold timer and restart the current stage (AC-A3-02)
-- If vibration is unsupported, use an on-screen indication instead
+## DEC-06 미지원·복귀
+- 퍼즐 진입 시 센서 확인, 미지원이면 안내만 표시
+- 앱 복귀 시 진행 중이던 유지 타이머 폐기, 현재 구간 처음부터 (AC-A3-02)
+- 진동 미지원 시 화면 표시로 대체
 
-## DEC-08 QR record recovery (new proposal, no owner)
-- Scan with Google Code Scanner, then validate the result string
-- Unlock event only for the game's own format (prefix + record ID); a mismatch or cancel leaves the state unchanged
-- Re-scanning an already unlocked record gives no event
-- If the camera or Play services are unsupported, show a notice only
+## DEC-08 QR 기록 복구 (신규 제안, 담당 미정)
+- Google Code Scanner로 스캔 후 결과 문자열 검증
+- 게임 전용 형식(접두어 + 기록 ID)일 때만 해제 이벤트, 불일치·취소는 상태 불변
+- 이미 해제된 기록 재스캔은 이벤트 없음
+- 카메라·Play 서비스 미지원 시 안내만 표시
