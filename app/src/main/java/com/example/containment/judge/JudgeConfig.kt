@@ -1,0 +1,50 @@
+package com.example.containment.judge
+
+/**
+ * Configuration constants and thresholds for puzzle judgment.
+ * All thresholds from spec docs/spec/c-sensor-judge.md.
+ */
+object JudgeConfig {
+
+    /** Maximum allowed tilt angle magnitude in Float degrees (±30.0°). Spec: docs/spec/c-sensor-judge.md DEC-01 */
+    const val P1_TILT_MAX_DEG: Float = 30.0f
+
+    /** Moving-average window duration in Long milliseconds (0.5s = 500ms). Spec: docs/spec/c-sensor-judge.md DEC-01 */
+    const val P1_MOVING_AVERAGE_WINDOW_MS: Long = 500L
+
+    /** Required hold duration for each stage in Long milliseconds (1.5s = 1500ms). Spec: docs/spec/c-sensor-judge.md DEC-01 */
+    const val P1_HOLD_DURATION_MS: Long = 1500L
+
+    /** Per-stage tolerance angles in Float degrees (±5°, ±4°, ±3°). Spec: docs/spec/c-sensor-judge.md DEC-01 */
+    val P1_STAGE_TOLERANCES_DEG: List<Float> = listOf(5.0f, 4.0f, 3.0f)
+
+    /** Per-stage target tilt angles in Float degrees (+15°, -20°, +8°). Spec: docs/spec/c-sensor-judge.md DEC-01 */
+    val P1_STAGE_TARGET_ANGLES_DEG: List<Float> = listOf(15.0f, -20.0f, 8.0f)
+
+    /** Timeout duration without minimum error improvement before giving a direction hint (15s = 15000ms). Spec: docs/spec/c-sensor-judge.md DEC-01 */
+    const val P1_HINT_TIMEOUT_MS: Long = 15000L
+
+    /** Minimum valid linear acceleration peak for tutorial shake in m/s² (10.0 m/s²). Spec: docs/spec/c-sensor-judge.md DEC-02 */
+    const val SHAKE_MIN_ACCEL: Float = 10.0f
+
+    /** Maximum valid linear acceleration peak before excessive warning in m/s² (25.0 m/s²). Spec: docs/spec/c-sensor-judge.md DEC-02 */
+    const val SHAKE_MAX_ACCEL: Float = 25.0f
+
+    /** Refractory window duration after a valid shake peak in ms (400ms). Spec: docs/spec/c-sensor-judge.md DEC-02 */
+    const val SHAKE_REFRACTORY_WINDOW_MS: Long = 400L
+
+    /** Stillness threshold for linear acceleration in m/s² (1.0 m/s²). Spec: docs/spec/c-sensor-judge.md DEC-02 */
+    const val SHAKE_STILLNESS_THRESHOLD_MS2: Float = 1.0f
+
+    /** Required stillness hold duration after shake count reached in ms (2000ms). Spec: docs/spec/c-sensor-judge.md DEC-02 */
+    const val SHAKE_STILLNESS_DURATION_MS: Long = 2000L
+
+    /** Required shake count for tutorial completion (8 shakes). Adjustable for tutorial tuning per DEC-02. Spec: docs/spec/c-sensor-judge.md DEC-02 */
+    const val SHAKE_TARGET_COUNT: Int = 8
+
+    init {
+        require(P1_STAGE_TARGET_ANGLES_DEG.size == P1_STAGE_TOLERANCES_DEG.size) {
+            "P1_STAGE_TARGET_ANGLES_DEG and P1_STAGE_TOLERANCES_DEG must have the same size."
+        }
+    }
+}
