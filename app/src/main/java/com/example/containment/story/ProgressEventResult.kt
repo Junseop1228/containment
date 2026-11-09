@@ -1,0 +1,15 @@
+package com.example.containment.story
+
+/** Outcome of dispatching an event to the in-memory WIP store. */
+sealed interface ProgressEventResult {
+    data object Applied : ProgressEventResult
+
+    data object IgnoredDuplicate : ProgressEventResult
+
+    data class Rejected(val missingPrerequisite: Prerequisite) : ProgressEventResult
+
+    enum class Prerequisite {
+        TUTORIAL_COMPLETED,
+        P1_COMPLETED,
+    }
+}

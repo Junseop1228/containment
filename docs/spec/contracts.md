@@ -37,10 +37,43 @@ C군 판정 상태 값이나 애니메이션 종료로 진행을 변경하지 �
 - 완료한 콘텐츠의 접근 권한은 유지한다. 재도전·화면 이동 정책을 정하는 것은 아니다.
 - 메시지 해금은 계산 결과이며 메시지 발송·읽음·알림 표시를 의미하지 않는다.
 
-A2-01은 타입과 순수 접근 계산만 제공한다. 실제 이벤트 처리 객체, 중복 방지, 순서 검증, 상태 갱신, StateFlow 제공, 메시지 대기열은 A2-02 이후에 구현한다.
-UI는 진행을 직접 변경하지 않으며, 향후 A2가 제공하는 읽기 전용 상태를 표시한다.
-로컬 저장은 A3에서 구현하고 센서 유지 타이머는 저장 모델에 포함하지 않는다.
+A2-01의 타입·순수 접근 계산을 A2-02의 메모리 내 이벤트 처리에서 재사용한다.
 P2 이후 퍼즐, QR, 실제 Android 알림, 최종 선택·엔딩은 이번 WIP 모델 범위에서 제외한다.
+
+### A2-02 Store 연결 제안 — B·C군 리뷰 전
+- 모든 이벤트 생산자(C, B/A1)와 B의 관찰·표시 담당은 **같은 `ProgressStore` 인스턴스**를 공유한다. 화면마다 새 Store를 만들면 진행이 분리된다. 앱 범위의 인스턴스 생성·주입은 후속 통합 작업이다.
+- `dispatch(event): ProgressEventResult`가 유일한 진행 이벤트 진입점이다. `Applied`는 신규 반영, `IgnoredDuplicate`는 이미 반영한 사건, `Rejected(missingPrerequisite)`는 선행 조건 불충족이다.
+- 선행 조건은 튜토리얼 → P1 → 기록 확인 순서다. 거절한 이벤트는 보관·자동 재생하지 않는다. 조건을 충족한 뒤 새로 전달해야 한다.
+- `state: StateFlow<ProgressSnapshot>`는 읽기 전용이다. `snapshot.progress`는 기존 `ProgressState`, `snapshot.pendingMessages`는 외부 수정 불가능한 메시지 ID 목록이다.
+- 조건 확인·진행 변경·최초 기록 확인의 대기열 추가를 원자적 비교·교체(CAS)로 함께 확정한다. 동시 중복 입력에서도 한 번만 반영한다. 별도 Store 잠금, UI 콜백, I/O는 없다.
+- 첫 기록의 최초 확인만 `FIRST_UNKNOWN_MESSAGE` 표시 요청을 추가한다. 메시지 해금은 계속 `WipAccessRules.canAccessMessage(snapshot.progress, messageId)`로 계산한다.
+- **메시지 표시 담당은 한 곳**이어야 한다. 다른 화면은 상태만 관찰하고 표시 요청을 별도로 소비하지 않는다.
+- 표시 담당은 대기열의 첫 ID를 표시한 뒤 `acknowledgeMessage(id)`를 호출한다. 일치하는 첫 항목을 제거하면 true, 빈 대기열·불일치이면 false다. 진행 사실·해금은 유지하며, 중복 기록 이벤트로 재등록하지 않는다.
+- StateFlow는 현재 상태 관찰용이며 빠른 변경의 모든 중간 상태 전달을 보장하지 않는다. 표시 요청은 확인 응답 전까지 상태 안에 남는다. 관찰 중단만으로 요청을 삭제하지 않는다.
+- 보장 범위는 같은 메모리 내 Store의 수명이다. **앱 종료 후 복구는 A3 범위**이며 이번에는 저장하지 않는다. 프로세스 종료를 넘는 표시 1회 보장도 이번 범위가 아니다. 센서 유지 타이머는 저장 모델에 포함하지 않는다.
+
+아래는 인터페이스 사용 예시이며 실제 UI·센서 연결 코드는 이번 변경에 포함하지 않는다.
+```kotlin
+// C: use the shared instance after confirmed judgment events.
+store.dispatch(ProgressEvent.TutorialCompleted)
+store.dispatch(ProgressEvent.PuzzleSucceeded(PuzzleId.P1_TILT))
+
+// B/A1: only when the proposed detail completion button is confirmed.
+store.dispatch(ProgressEvent.RecordViewed(RecordId.FIRST_WORKSHOP_RECORD))
+
+// B: collect from a lifecycle-managed scope; only one presenter handles the queue.
+store.state.collect { snapshot ->
+    val canOpenRecord = WipAccessRules.canAccessRecord(
+        snapshot.progress, RecordId.FIRST_WORKSHOP_RECORD,
+    )
+    // Render progress/access here. The single presenter displays the queue head.
+}
+```
+표시 완료 콜백 등 별도 진입점에서 아래 확인 응답을 호출한다. collect 종료 후에 실행하는 코드가 아니다.
+```kotlin
+store.acknowledgeMessage(MessageId.FIRST_UNKNOWN_MESSAGE)
+```
+UI는 진행 사실을 직접 변경하지 않는다. C군 판정 상태 값·애니메이션 종료는 성공 이벤트를 대체하지 않는다.
 
 ## 3. 센서 입력 형식 (C1 → C2·C3, 담당 C)
 샘플 하나가 담는 값:
