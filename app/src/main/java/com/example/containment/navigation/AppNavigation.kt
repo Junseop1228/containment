@@ -1,12 +1,35 @@
 package com.example.containment.navigation
 
+import android.content.Context
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.preferencesDataStore
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.NavHostController
@@ -15,6 +38,14 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.example.containment.story.DataStoreProgressStorage
+import com.example.containment.story.InitializationState
+import com.example.containment.story.MessageId
+import com.example.containment.story.ProgressRepository
+import com.example.containment.story.ProgressSnapshot
+import com.example.containment.story.PuzzleId
+import com.example.containment.story.RecordId
+import com.example.containment.story.WipAccessRules
 import com.example.containment.ui.screens.FirstContactScreen
 import com.example.containment.ui.screens.FirstMessageUiState
 import com.example.containment.ui.screens.IntroScreen
@@ -23,7 +54,25 @@ import com.example.containment.ui.screens.RecordDetailScreen
 import com.example.containment.ui.screens.ResetErrorScreen
 import com.example.containment.ui.screens.TutorialScreen
 import com.example.containment.ui.screens.puzzles.P1PuzzleScreen
+import com.example.containment.ui.theme.AlertRed
+import com.example.containment.ui.theme.CyanAccent
+import com.example.containment.ui.theme.DarkBackground
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "progress_data")
+
+object AppContainer {
+    private var repositoryInstance: ProgressRepository? = null
+
+    fun getRepository(context: Context): ProgressRepository {
+        return repositoryInstance ?: synchronized(this) {
+            repositoryInstance ?: ProgressRepository(
+                DataStoreProgressStorage(context.applicationContext.dataStore)
+            ).also { repositoryInstance = it }
+        }
+    }
+}
 
 object Routes {
     const val INTRO = "intro"
@@ -42,6 +91,76 @@ object Routes {
 @Composable
 fun AppNavigation(
     navController: NavHostController = rememberNavController()
+) {
+    val context = LocalContext.current
+    val repository = remember { AppContainer.getRepository(context) }
+    val initializationState by repository.initializationState.collectAsState()
+    val snapshot by repository.snapshot.collectAsState()
+    val scope = rememberCoroutineScope()
+
+    LaunchedEffect(Unit) {
+        repository.loadInitialData()
+    }
+
+    when (val state = initializationState) {
+        is InitializationState.Loading -> {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(DarkBackground),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "LOADING SYSTEM MEMORY...",
+                    color = CyanAccent,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 14.sp
+                )
+            }
+        }
+        is InitializationState.Error -> {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(DarkBackground)
+                    .padding(24.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = "SYSTEM ERROR:\n${state.cause.localizedMessage}",
+                        color = AlertRed,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 13.sp
+                    )
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Button(
+                        onClick = { scope.launch { repository.loadInitialData() } },
+                        colors = ButtonDefaults.buttonColors(containerColor = CyanAccent, contentColor = DarkBackground)
+                    ) {
+                        Text("Retry Last Save")
+                    }
+                }
+            }
+        }
+        is InitializationState.Ready, is InitializationState.RecoveredFromCorruption -> {
+            val startDestination = if (snapshot.progress.tutorialCompleted) Routes.HOME else Routes.INTRO
+            ActualNavHost(
+                navController = navController,
+                repository = repository,
+                snapshot = snapshot,
+                startDestination = startDestination
+            )
+        }
+    }
+}
+
+@Composable
+private fun ActualNavHost(
+    navController: NavHostController,
+    repository: ProgressRepository,
+    snapshot: ProgressSnapshot,
+    startDestination: String
 ) {
     var firstMessage by rememberSaveable(
         stateSaver = listSaver<FirstMessageUiState, Any>(
@@ -69,7 +188,7 @@ fun AppNavigation(
 
     NavHost(
         navController = navController,
-        startDestination = Routes.INTRO
+        startDestination = startDestination
     ) {
         composable(Routes.INTRO) {
             IntroScreen(
@@ -97,6 +216,7 @@ fun AppNavigation(
 
         composable(Routes.TUTORIAL) {
             TutorialScreen(
+                repository = repository,
                 onTutorialComplete = {
                     safeNavigate {
                         navController.navigate(Routes.HOME) {
@@ -118,11 +238,17 @@ fun AppNavigation(
             )
         ) { backStackEntry ->
             val conversationId = backStackEntry.arguments?.getString("conversationId")
+            val hasPostP1Message = snapshot.pendingMessages.contains(MessageId.FIRST_UNKNOWN_MESSAGE)
+
             MessagesScreen(
                 initialConversationId = conversationId,
-                hasUnreadMessage = firstMessage.hasUnreadMessage,
+                hasUnreadMessage = firstMessage.hasUnreadMessage || hasPostP1Message,
                 arrivalTimeMillis = firstMessage.arrivedAtMillis ?: 0L,
-                onFirstMessageRead = { firstMessage = firstMessage.read() },
+                onFirstMessageRead = {
+                    firstMessage = firstMessage.read()
+                    // NOTE: Post-P1 message body content is currently missing/unspecified.
+                    // Therefore, do NOT acknowledge MessageId.FIRST_UNKNOWN_MESSAGE automatically until content is provided.
+                },
                 onNavigateToHome = ::returnHome
             )
         }
@@ -136,10 +262,12 @@ fun AppNavigation(
                     }
                 }
             }
+            val isP1Unlocked = snapshot.progress.tutorialCompleted && firstMessage.isRead
+
             FirstContactScreen(
                 showNotification = firstMessage.showBanner,
-                hasUnreadMessage = firstMessage.hasUnreadMessage,
-                isP1Unlocked = firstMessage.isRead,
+                hasUnreadMessage = firstMessage.hasUnreadMessage || snapshot.pendingMessages.isNotEmpty(),
+                isP1Unlocked = isP1Unlocked,
                 onDismissNotification = { firstMessage = firstMessage.dismissBanner() },
                 onOpenNotification = {
                     safeNavigate {
@@ -151,34 +279,44 @@ fun AppNavigation(
                 },
                 onOpenMessages = {
                     safeNavigate {
-                        // If opened before the banner delay, delivery still occurs exactly once.
                         firstMessage = firstMessage.arrive(System.currentTimeMillis()).dismissBanner()
                         navController.navigate(Routes.MESSAGES) { launchSingleTop = true }
                     }
                 },
                 onOpenP1Puzzle = {
-                    safeNavigate {
-                        navController.navigate(Routes.PUZZLE_P1) { launchSingleTop = true }
+                    val canAccess = snapshot.progress.tutorialCompleted && firstMessage.isRead && WipAccessRules.canAccessPuzzle(snapshot.progress, PuzzleId.P1_TILT)
+                    if (canAccess) {
+                        safeNavigate {
+                            navController.navigate(Routes.PUZZLE_P1) { launchSingleTop = true }
+                        }
                     }
                 }
             )
         }
 
         composable(Routes.PUZZLE_P1) {
-            P1PuzzleScreen(
-                onAbort = {
-                    safeNavigate {
-                        navController.popBackStack()
-                    }
-                },
-                onPuzzleSuccess = { recordId ->
-                    safeNavigate {
-                        navController.navigate(Routes.recordDetail(recordId)) {
-                            popUpTo(Routes.PUZZLE_P1) { inclusive = true }
+            val canAccess = snapshot.progress.tutorialCompleted && firstMessage.isRead && WipAccessRules.canAccessPuzzle(snapshot.progress, PuzzleId.P1_TILT)
+            if (canAccess) {
+                P1PuzzleScreen(
+                    repository = repository,
+                    onAbort = {
+                        safeNavigate {
+                            navController.popBackStack()
+                        }
+                    },
+                    onPuzzleSuccess = { recordId ->
+                        safeNavigate {
+                            navController.navigate(Routes.recordDetail(recordId)) {
+                                popUpTo(Routes.PUZZLE_P1) { inclusive = true }
+                            }
                         }
                     }
+                )
+            } else {
+                LaunchedEffect(Unit) {
+                    navController.popBackStack(Routes.HOME, inclusive = false)
                 }
-            )
+            }
         }
 
         composable(
@@ -186,10 +324,22 @@ fun AppNavigation(
             arguments = listOf(navArgument("recordId") { type = NavType.StringType })
         ) { backStackEntry ->
             val recordId = backStackEntry.arguments?.getString("recordId") ?: "CR-9092-B"
-            RecordDetailScreen(
-                recordId = recordId,
-                onClose = ::returnHome
-            )
+            val canAccess = WipAccessRules.canAccessRecord(snapshot.progress, RecordId.FIRST_WORKSHOP_RECORD)
+            if (canAccess && recordId == "CR-9092-B") {
+                RecordDetailScreen(
+                    repository = repository,
+                    recordId = recordId,
+                    onClose = {
+                        safeNavigate {
+                            navController.popBackStack(Routes.HOME, inclusive = false)
+                        }
+                    }
+                )
+            } else {
+                LaunchedEffect(Unit) {
+                    navController.popBackStack(Routes.HOME, inclusive = false)
+                }
+            }
         }
     }
 }
