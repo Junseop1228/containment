@@ -1,6 +1,6 @@
 ---
 name: agent-log
-description: Write or update the member's weekly agent log after a task is finished. Use when the user says "log this", "agent log", "에이전트 로그", or when a task from docs/tasks is completed.
+description: Write or update the member's weekly agent log after a task is finished. Use when the user says "log this" or "agent log", or when a task from docs/tasks is completed.
 ---
 
 # Agent log entry

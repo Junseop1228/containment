@@ -14,9 +14,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -26,7 +25,12 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.containment.BuildConfig
-import com.example.containment.sensor.rememberSensorState
+import com.example.containment.judge.JudgeConfig
+import com.example.containment.judge.JudgeEvent
+import com.example.containment.judge.JudgeState
+import com.example.containment.judge.P1TiltJudge
+import com.example.containment.judge.SensorSample
+import com.example.containment.sensor.SensorSampleEffect
 import com.example.containment.ui.components.PuzzleFrame
 import com.example.containment.ui.components.SignalRingsView
 import com.example.containment.ui.theme.BorderDark
@@ -35,55 +39,58 @@ import com.example.containment.ui.theme.CyanAccent
 import com.example.containment.ui.theme.PanelBackground
 import com.example.containment.ui.theme.TextMuted
 import com.example.containment.ui.theme.TextPrimary
-import kotlinx.coroutines.delay
-import kotlin.math.abs
 
 @Composable
 fun P1PuzzleScreen(
     onAbort: () -> Unit,
     onPuzzleSuccess: (String) -> Unit
 ) {
-    val sensorState = rememberSensorState()
-    var stage by remember { mutableIntStateOf(1) } // 1, 2, 3
-    var targetInstruction by remember { mutableStateOf("TILT LEFT (-20°)") }
-    var holdCount by remember { mutableIntStateOf(0) }
+    val defaultTotalStages = JudgeConfig.P1_STAGE_TARGET_ANGLES_DEG.size
+    val judge = remember { P1TiltJudge() }
+    var judgeState by remember { mutableStateOf(JudgeState(totalStages = defaultTotalStages)) }
+    var latestTiltDeg by remember { mutableFloatStateOf(0.0f) }
+    var hasDeliveredSuccess by remember { mutableStateOf(false) }
 
-    // Sensor driven progression logic
-    LaunchedEffect(sensorState.tiltDegrees, stage) {
-        val currentTilt = sensorState.tiltDegrees
-
-        val isTargetMet = when (stage) {
-            1 -> currentTilt < -12f // Tilt Left
-            2 -> currentTilt > 12f  // Tilt Right
-            else -> abs(currentTilt) < 8f // Center Hold
+    SensorSampleEffect { sample ->
+        if (sample.validity == SensorSample.Validity.OK || sample.validity == SensorSample.Validity.RESTARTED) {
+            latestTiltDeg = sample.tiltDeg
         }
-
-        targetInstruction = when (stage) {
-            1 -> "STAGE 1: TILT LEFT"
-            2 -> "STAGE 2: TILT RIGHT"
-            else -> "STAGE 3: HOLD CENTER"
+        val result = judge.onSample(sample)
+        judgeState = result.state
+        if (result.event is JudgeEvent.PuzzleSolved && !hasDeliveredSuccess) {
+            hasDeliveredSuccess = true
+            onPuzzleSuccess("CR-9092-B")
         }
+    }
 
-        if (isTargetMet) {
-            delay(300)
-            holdCount++
-            if (holdCount >= 3) {
-                holdCount = 0
-                if (stage < 3) {
-                    stage++
-                } else {
-                    onPuzzleSuccess("CR-9092-B")
-                }
-            }
-        } else {
-            holdCount = 0
+    val totalStages = judgeState.totalStages
+    val overallProgress = if (judgeState.status == JudgeState.Status.SUCCESS) {
+        1.0f
+    } else {
+        ((judgeState.currentStage - 1) + judgeState.progress) / totalStages.toFloat()
+    }.coerceIn(0.0f, 1.0f)
+
+    val instructionText = when (judgeState.status) {
+        JudgeState.Status.UNSUPPORTED -> "SENSOR UNSUPPORTED"
+        JudgeState.Status.SUCCESS -> "SIGNAL ALIGNED"
+        JudgeState.Status.HOLDING -> "HOLDING TARGET..."
+        else -> when (judgeState.hint) {
+            JudgeState.Hint.LEFT -> "STAGE ${judgeState.currentStage}: TILT LEFT ←"
+            JudgeState.Hint.RIGHT -> "STAGE ${judgeState.currentStage}: TILT RIGHT →"
+            JudgeState.Hint.NONE -> "STAGE ${judgeState.currentStage}: ALIGN SIGNAL"
         }
+    }
+
+    val statusDetailText = if (judgeState.status == JudgeState.Status.UNSUPPORTED) {
+        "Required sensor is not available on this device"
+    } else {
+        "Real-time tilt: ${latestTiltDeg.toInt()}° (Hold target to advance)"
     }
 
     PuzzleFrame(
         title = "SENSOR ALIGNMENT",
         containmentId = "07-114-C",
-        statusText = "STAGE $stage/3 — TILT: ${sensorState.tiltDegrees.toInt()}°",
+        statusText = "STAGE ${judgeState.currentStage}/$totalStages — TILT: ${latestTiltDeg.toInt()}°",
         onAbort = onAbort
     ) {
         Column(
@@ -93,9 +100,8 @@ fun P1PuzzleScreen(
                     if (BuildConfig.DEBUG) {
                         Modifier.clickable {
                             // Tap fallback for emulator / debug builds only
-                            if (stage < 3) {
-                                stage++
-                            } else {
+                            if (!hasDeliveredSuccess) {
+                                hasDeliveredSuccess = true
                                 onPuzzleSuccess("CR-9092-B")
                             }
                         }
@@ -110,7 +116,7 @@ fun P1PuzzleScreen(
 
             // Stage Progress Bar
             LinearProgressIndicator(
-                progress = { stage / 3f },
+                progress = { overallProgress },
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(6.dp),
@@ -122,8 +128,8 @@ fun P1PuzzleScreen(
 
             // Real-time Signal Rings Visualization
             SignalRingsView(
-                tiltDegrees = sensorState.tiltDegrees,
-                signalPercent = stage * 33
+                tiltDegrees = latestTiltDeg,
+                signalPercent = (overallProgress * 100).toInt()
             )
 
             Spacer(modifier = Modifier.height(28.dp))
@@ -139,13 +145,13 @@ fun P1PuzzleScreen(
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        text = targetInstruction,
+                        text = instructionText,
                         color = CyanAccent,
                         fontSize = 13.sp
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = "Real-time tilt: ${sensorState.tiltDegrees.toInt()}° (Hold target to advance)",
+                        text = statusDetailText,
                         color = TextPrimary,
                         fontSize = 11.sp
                     )

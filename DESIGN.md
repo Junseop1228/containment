@@ -29,13 +29,13 @@ Main flow: Intro (Second-hand phone narrative) → Reset Error (`07-114-C`) → 
 - **Screen Margins**: Horizontal margin 20dp across all OS screens (*One UI Guide p.12*).
 - **Content Grouping & Vertical Spacing**: Gap between major content groups 16dp; gap between list items 8dp–12dp (*One UI Guide p.7–8*).
 - **Corner Roundness**: Container cards and app icon boxes use 16dp rounded corners (`RoundedCornerShape(16.dp)`) (*One UI Guide p.64–66*).
-- **Home Launcher Layout** (*프로젝트 설계 결정*):
+- **Home Launcher Layout** (*project design decision*):
   - Top Area: Clock & Date Widget ("Monday, November 4", "03:17").
   - Main Grid Area: 3x2 App Grid with standardized 60dp x 60dp icon cells and 11sp app labels below.
   - Bottom Hotseat / Dock Area: Fixed bottom bar containing primary app shortcuts (Phone, Messages, Settings).
   - Single-page layout without unnecessary multi-page indicators or non-functional filler icons.
 
-### 4.2 Initial Reset Screen Structure (`IntroScreen.kt`) (*프로젝트 설계 결정*)
+### 4.2 Initial Reset Screen Structure (`IntroScreen.kt`) (*project design decision*)
 - **Layout Structure**:
   - Top Header: Clean, concise title (`Factory Reset` / `Reset Device`) in 22sp Bold (`FontFamily.SansSerif`).
   - Story Subtext: Narrative explaining the second-hand phone purchase displayed as secondary gray text directly on the dark background (14sp Regular, `FontFamily.SansSerif`). No decorative card containers or blank boxes.
@@ -51,9 +51,9 @@ Main flow: Intro (Second-hand phone narrative) → Reset Error (`07-114-C`) → 
   - Body Text / Chat Message: 14sp Regular (line height 20sp)
   - Secondary Caption / Timestamp: 11sp–12sp Regular
   - App Label: 11sp Medium below icon
-- **Monospace Font (`FontFamily.Monospace`)**: Strictly limited to system error codes (`07-114-C`), diagnostic sensor readouts, and SF containment log entries (*프로젝트 설계 결정*).
+- **Monospace Font (`FontFamily.Monospace`)**: Strictly limited to system error codes (`07-114-C`), diagnostic sensor readouts, and SF containment log entries (*project design decision*).
 
-### 4.4 App Icons & Alert Badges (*프로젝트 설계 결정*)
+### 4.4 App Icons & Alert Badges (*project design decision*)
 - **Icon Shapes**: Uses familiar, recognizable geometric shapes inside standardized 60dp x 60dp, 16dp rounded corner containers:
   - Messages: Chat speech bubble icon
   - Files: Folder icon
@@ -63,13 +63,13 @@ Main flow: Intro (Second-hand phone narrative) → Reset Error (`07-114-C`) → 
   - Containment: Minimal shield/core icon within the exact same size & corner radius system
 - **Alert Badges**: Red/Cyan dot badge shown ONLY for actual unread/unseen states (e.g. 1 unread message). Containment app uses natural lock/unlock icon states without artificial thick glowing selection borders on the home launcher.
 
-### 4.5 Conversation List & Messaging UI (*One UI Guide p.41–43 & 실제 문자 앱 기준*)
+### 4.5 Conversation List & Messaging UI (*One UI Guide p.41–43 & real messaging apps*)
 - **Conversation List**:
   - Continuous list layout with 8dp spacing and horizontal dividers (NOT separate floating card boxes per conversation row).
   - Row Structure: Left 44dp x 44dp avatar circle, Center Sender Name (15sp Medium) & Recent Message preview (13sp Regular), Right Timestamp (11sp) & Unread badge.
 - **Conversation Detail (Chat View)**:
   - Top App Bar: Left Back Arrow (`←`), Center Sender Name (`UNKNOWN`), Right In-Game Home Button (`⌂` / "Game Home"). Sub-status (`Active just now`) removed.
-  - Received Messages & Timestamp Alignment (*프로젝트 설계 결정*):
+  - Received Messages & Timestamp Alignment (*project design decision*):
     - Speech Bubble: Left-aligned speech bubble (`PanelBackground` / `#1E1E24`).
     - Timestamp Placement: Timestamp MUST be placed OUTSIDE the speech bubble on the RIGHT side, aligned to the BOTTOM of the bubble.
     - Layout Rule: Message row consists of `[Bubble] [4~6dp Gap] [Timestamp]`. Reserved single-line width for timestamp is allocated first so timestamp NEVER line-wraps or breaks vertically into single characters.
@@ -79,7 +79,7 @@ Main flow: Intro (Second-hand phone narrative) → Reset Error (`07-114-C`) → 
   - Removed artificial status panels (`ACTIVE SIGNAL`, `MSG / 01`) and glued bottom quest buttons.
   - Reply Footer: Small non-intrusive hint (`"This sender does not accept replies."`). No non-functional fake input boxes.
 
-### 4.6 In-Game Home Navigation Button & Entry Route Rules (*프로젝트 설계 결정*)
+### 4.6 In-Game Home Navigation Button & Entry Route Rules (*project design decision*)
 - **App Entry Route Distinction**:
   - **Tapping App Icon on Home Screen**: ALWAYS displays the app's First/Root Screen (e.g., Messages Conversation List). Automatic opening of conversation details is prohibited.
   - **Tapping Notification Banner**: Directly opens the target Conversation Detail (e.g., UNKNOWN chat detail).
@@ -98,7 +98,7 @@ Main flow: Intro (Second-hand phone narrative) → Reset Error (`07-114-C`) → 
     - Home Button (`⌂`) on any OS screen -> Directly returns to `HomeScreen` with `popUpTo(Routes.HOME)`.
   - **Exceptions**: Home button is NOT displayed on `HomeScreen` itself, nor on Puzzles (`P1PuzzleScreen`), Sensor Diagnostic (`TutorialScreen`), or Final Choice screens.
 
-### 4.7 Real-time Message Arrival Timestamp (*프로젝트 설계 결정*)
+### 4.7 Real-time Message Arrival Timestamp (*project design decision*)
 - Newly delivered in-game messages record the exact arrival timestamp (`System.currentTimeMillis()`) when first delivered.
 - Re-opening screens, orientation changes, or recompositions maintain the SAME recorded timestamp.
 - Formatted matching device locale (12/24 hour setting).
