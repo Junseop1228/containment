@@ -123,6 +123,26 @@ store.acknowledgeMessage(MessageId.FIRST_UNKNOWN_MESSAGE)
 ```
 UI는 진행 사실을 직접 변경하지 않는다. C군 판정 상태 값·애니메이션 종료는 성공 이벤트를 대체하지 않는다.
 
+### A3-01/A3-02 로컬 저장 연결 규약 — B·C군 공유
+- **단일 저장 파일 및 타비의 타입 키 저장**:
+  - 저장소 파일(`progress_data`)에 대해 앱 내 단일 `ProgressRepository` 인스턴스를 공유한다.
+  - 정규식 JSON 파싱을 제거하고 Preferences DataStore의 타입 키(`schema_version`, `tutorial_completed`, `p1_completed`, `first_record_viewed`, `pending_messages`)를 사용한다.
+  - 메시지 대기열은 콤마(`,`) 구분 문자열로 순서를 보존하며, 여러 키는 단일 `dataStore.edit` 블록에서 원자적으로 갱신한다.
+- **초기 복원 대기 (Ready Barrier)**:
+  - B군 UI 및 C군 센서는 `repository.initializationState`가 `InitializationState.Ready` 또는 `InitializationState.RecoveredFromCorruption`이 되기 전에는 퍼즐 조작 및 이벤트 발송(`dispatch`)을 시작해서는 안 된다.
+  - 준비 전 `dispatch` 호출 시 `ProgressEventResult.Rejected(Prerequisite.NOT_INITIALIZED)`를 반환하며, 이는 유실 방지가 아닌 호출자 상태 미준수 거부이다.
+- **미배포 WIP 구형 JSON 형식 감지 및 복구**:
+  - 미배포 WIP 단계의 구형 JSON 키(`progress_data`) 감지 시 `LegacyDataFormatException`을 발생시켜 `InitializationState.Error` 상태로 진입하며 원본을 자동 덮어쓰지 않는다.
+  - 사용자는 `resetNewGame()`을 호출하여 구형 키를 제거하고 새 게임으로 초기화하여 정상 복구할 수 있다.
+- **저장 상태 관찰 및 실패 처리**:
+  - `repository.saveStatus` (`Idle`, `Saving`, `Saved`, `SaveFailed`) 상태를 읽기 전용으로 제공한다.
+  - 저장 실패(`SaveFailed`) 시 UI/앱은 `repository.retryLastSave()`를 호출하여 최신 진행 상태 저장을 재시도할 수 있다 (자동 무한 재시도 금지).
+- **새 게임 초기화 (New Game)**:
+  - B군 새 게임 기능은 `repository.resetNewGame()`을 호출한다. 디스크 및 메모리를 순차 원자적으로 초기화하며 결과(`ProgressResetResult.Success` / `DiskFailed`)를 반환한다.
+- **메시지 확인 및 제한 사항**:
+  - `acknowledgeMessage`는 메시지가 UI 화면에 실제 표시 완료된 직후 호출해야 한다.
+  - 표시 직후 디스크 저장이 완료되기 전 프로세스가 강제 종료된 경우 재실행 시 메시지가 재표시될 수 있다 (앱 프로세스 종료를 넘어서는 대기열의 완벽한 1회 표시 보장은 제공하지 않으며, 누락 방지를 우선한다).
+
 ## 3. 센서 입력 형식 (C1 → C2·C3, 담당 C)
 샘플 하나가 담는 값:
 - 시각: 단조 증가 밀리초

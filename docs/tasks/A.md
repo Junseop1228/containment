@@ -45,5 +45,12 @@ B·C군 리뷰 전 연결 제안을 유지하며, 기존 후반부 AC는 이번 
 - AC-A3-02 유지 타이머는 복원하지 않음
 - AC-A3-03 새 게임은 게임 진행만 초기화, 기기 데이터 무관
 
+### TASK-A3-01 / TASK-A3-02 WIP 로컬 저장 및 복원 완료 기준
+- AC-A3-WIP-01: DataStore Preferences 및 Mutex 단일 순차 경로 기반으로 진행 상태(`ProgressState`)와 대기열(`pendingMessages`)을 단일 원자적 스냅샷으로 저장 및 복원한다.
+- AC-A3-WIP-02: `InitializationState` (`Loading`, `Ready`, `RecoveredFromCorruption`, `Error`) 및 `SaveStatus` (`Idle`, `Saving`, `Saved`, `SaveFailed`) 상태를 노출하고 준비 전 요청 거절과 실패 시 `retryLastSave()`를 제공한다.
+- AC-A3-WIP-03: 데이터 부재 시 기본 초기화, 파일 손상 시 `RecoveredFromCorruption` 복구, 일반 I/O 읽기 실패 및 미지원 스키마 버전 시 덮어쓰기 방지 예외 처리를 수행한다.
+- AC-A3-WIP-04: 새 게임 초기화(`resetNewGame()`) 시 디스크 및 메모리를 순차 초기화하며, 실패 시 디스크 실패 결과를 반환하고 기존 메모리 상태를 보존한다.
+- AC-A3-WIP-05: 단위 테스트를 통해 복원, 대기열 제거, 최신 상태 순차 저장, 새 게임 덮어쓰기 방지, 손상 복구, 스키마 및 I/O 에러를 검증하고 기존 16개 story 단위 테스트 통과를 유지한다.
+
 ## 주차 목표
 - 2주차: 콘텐츠 목록·홈 골격, P1 후 메시지, 저장 모델 / 3주차: P2 조건, 잠금·손상, 이어하기 / 4주차: P3·P4·최종 진입, 엔딩 저장 / 5주차: 검증

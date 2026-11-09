@@ -12,10 +12,16 @@ import kotlinx.coroutines.flow.asStateFlow
  * recalculation against the latest snapshot; it never queues a rejected event.
  * No UI callback, I/O, sensor work, or persistence runs here.
  */
-class ProgressStore {
-    private val mutableState = MutableStateFlow(ProgressSnapshot())
+class ProgressStore(
+    initialSnapshot: ProgressSnapshot = ProgressSnapshot(),
+) {
+    private val mutableState = MutableStateFlow(initialSnapshot)
 
     val state: StateFlow<ProgressSnapshot> = mutableState.asStateFlow()
+
+    fun resetTo(snapshot: ProgressSnapshot) {
+        mutableState.value = snapshot
+    }
 
     fun dispatch(event: ProgressEvent): ProgressEventResult {
         while (true) {
