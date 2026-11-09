@@ -30,6 +30,7 @@ import com.example.containment.ui.theme.BorderDark
 import com.example.containment.ui.theme.ContainmentTheme
 import com.example.containment.ui.theme.CyanAccent
 import kotlinx.coroutines.delay
+import kotlin.math.sqrt
 import kotlin.random.Random
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -59,7 +60,6 @@ fun FragmentedCoreView(
         PathParser.createPathFromPathData("M63 85H45M187 85h18M125 23V11M125 147v12").asComposePath()
     }
 
-    // Noise bitmap setup (250 / noiseCellSize by 170 / noiseCellSize)
     val width = (250 / noiseCellSize).coerceAtLeast(10)
     val height = (170 / noiseCellSize).coerceAtLeast(10)
 
@@ -72,14 +72,60 @@ fun FragmentedCoreView(
 
     var noiseTick by remember { mutableIntStateOf(0) }
 
-    // Noise animation ticker (~15fps / ~66ms interval for TV snow texture)
+    // Noise animation ticker (~15fps / ~66ms interval)
     LaunchedEffect(isResumed, noiseCellSize) {
         if (isResumed) {
             val random = Random(System.currentTimeMillis())
             while (true) {
-                for (i in pixels.indices) {
-                    val gray = random.nextInt(0, 256)
-                    pixels[i] = AndroidColor.rgb(gray, gray, gray)
+                val centerX = width / 2f
+                val centerY = height / 2f
+                val maxRadius = width.coerceAtMost(height) / 2f * 0.95f
+
+                for (y in 0 until height) {
+                    for (x in 0 until width) {
+                        val idx = y * width + x
+                        val dx = x - centerX
+                        val dy = y - centerY
+                        val dist = sqrt((dx * dx + dy * dy).toDouble()).toFloat()
+                        if (dist > maxRadius) {
+                            pixels[idx] = AndroidColor.TRANSPARENT
+                            continue
+                        }
+
+                        // Edge fade only at outer boundary (outer 20% ring)
+                        val normDist = (dist / maxRadius).coerceIn(0f, 1f)
+                        val edgeFactor = if (normDist > 0.8f) {
+                            (1f - (normDist - 0.8f) / 0.2f).coerceIn(0f, 1f)
+                        } else {
+                            1f
+                        }
+
+                        // Palette: Dark black/gray dominant, medium gray, visible light gray
+                        val roll = random.nextFloat()
+                        val (r, g, b) = when {
+                            roll < 0.70f -> {
+                                val v = random.nextInt(12, 28) // #0C0C12 ~ #1C1C24
+                                Triple(v, v, v + 2)
+                            }
+                            roll < 0.95f -> {
+                                val v = random.nextInt(45, 85) // #2D2D3D ~ #55556B
+                                Triple(v, v, v + 6)
+                            }
+                            else -> {
+                                Triple(160, 160, 166) // light gray #A0A0A6
+                            }
+                        }
+
+                        // Interpolate towards background (#08080A -> r=8, g=8, b=10) at outer edges
+                        val bgR = 8
+                        val bgG = 8
+                        val bgB = 10
+                        val finalR = (bgR + (r - bgR) * edgeFactor).toInt()
+                        val finalG = (bgG + (g - bgG) * edgeFactor).toInt()
+                        val finalB = (bgB + (b - bgB) * edgeFactor).toInt()
+
+                        pixels[idx] = AndroidColor.rgb(finalR, finalG, finalB)
+                    }
                 }
                 noiseBitmap.setPixels(pixels, 0, width, 0, 0, width, height)
                 noiseTick++
@@ -97,10 +143,9 @@ fun FragmentedCoreView(
             val scaleY = size.height / 170f
 
             scale(scaleX, scaleY, pivot = Offset.Zero) {
-                // Ensure noiseTick is referenced so redraw triggers on ticker update
                 val currentTick = noiseTick
                 if (currentTick < 0) {
-                    // no-op to satisfy compiler unused warning
+                    // no-op
                 }
 
                 // 1. Guide circles & grid (fixed position)
@@ -183,10 +228,10 @@ fun FragmentedCoreView(
                     )
                 }
 
-                // 8. Fine Monochrome B&W Pixel Noise Layer (TV Static Noise Bitmap)
-                // At restoreProgress == 0f, noiseAlpha is 1.0f (fully opaque, hiding core).
-                // At restoreProgress == 1f or success, noiseAlpha is 0f (completely gone).
-                val noiseAlpha = if (done) 0f else (1f - restoreProgress).coerceIn(0f, 1f)
+                // 8. Dark Monochrome Pixel Noise Layer
+                // Base noise layer opacity updated to 0.90f as requested, scaling with (1f - restoreProgress)
+                val baseNoiseOpacity = 0.90f
+                val noiseAlpha = if (done) 0f else (1f - restoreProgress).coerceIn(0f, 1f) * baseNoiseOpacity
                 if (noiseAlpha > 0.001f) {
                     drawImage(
                         image = noiseBitmap.asImageBitmap(),

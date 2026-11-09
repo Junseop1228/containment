@@ -121,8 +121,8 @@ Main flow: Intro (Second-hand phone narrative) → Reset Error (`07-114-C`) → 
 ## 7. External Libraries
 - kotlinx-coroutines-core 1.10.2 — StateFlow for observable WIP progress and atomic snapshot updates. The [1.10 line uses Kotlin 2.1](https://github.com/Kotlin/kotlinx.coroutines/releases/tag/1.10.0); [1.10.2 contains fixes](https://github.com/Kotlin/kotlinx.coroutines/releases/tag/1.10.2). Selected for the project's previously observed Kotlin 2.2.10 compiler without upgrading AGP/Kotlin/SDK. Current compilation verification is blocked by JDK 25 provisioning (HTTP 504), so compatibility is not yet verified by this build. No Android dispatcher or additional test library is required by the story store.
 - androidx.datastore:datastore-preferences 1.1.2 — Local persistence for game progress facts and pending message queue with Kotlin Coroutines/Flow integration, atomic updates, and corruption error handling.
+- com.airbnb.android:lottie-compose 6.7.1 — Vector Lottie animations for tutorial restoration, stabilization, noise, warning, and P1 wave/ripple signal rendering.
 - Jetpack Compose, Material 3
-- Lottie (animations)
 - ML Kit Google Code Scanner (QR) — proposed
 
 ## 8. Decisions
