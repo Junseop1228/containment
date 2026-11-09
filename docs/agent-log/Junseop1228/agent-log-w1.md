@@ -12,6 +12,8 @@
 ### Key prompts
 1. Read AGENTS.md, SKILL.md, spec and contracts. Create package `com.example.containment.judge` with `JudgeConfig.kt`, `SensorSample.kt`, and `JudgeState.kt`.
 2. Add generic components `MovingAverage.kt` and `HoldJudge.kt` without hardcoded P1 references, with explicit state machines in KDoc. Add unit tests in `MovingAverageTest.kt` and `HoldJudgeTest.kt` covering boundary conditions and `TASK-C1-04`.
+3. Replace every "line N" reference in the KDoc of `judge/` with the section name only. Change nothing else.
+4. `docs/tasks/C.md` has no AC-C1-04. Remove it from the test names and KDoc in `HoldJudgeTest` and cite TASK-C1-04 only, then rerun the tests.
 
 ### What the agent changed and verified
 - Files:
@@ -106,3 +108,29 @@
 - (검토 → 지시) debug 탭마다 `onPuzzleSuccess`를 호출해 연타 시 중복 이동 가능 → 성공 전달 1회 플래그
 - (검토 → 지시) 유효하지 않은 샘플의 기울기도 화면에 표시 → OK·RESTARTED 샘플만 반영
 - (보고 오류) 안내 문구를 DESIGN.md에 따랐다고 보고했으나 DESIGN.md에 해당 문구가 없음 → PR에서 B 담당에게 문구 확인 요청
+
+## TASK-C2-03 튜토리얼 흔들기 판정기 초안 (TutorialShakeJudge)
+
+### Purpose of agent use
+DEC-02(튜토리얼 흔들기) 규칙으로 흔들기 판정기 초안을 순수 Kotlin으로 구현하고, 흔들기 1회 집계·과도 경고·정지 후 완료·완료 이벤트 1회를 단위 테스트로 검증. 튜토리얼 화면 연결(TASK-C2-04)은 범위 밖.
+
+### Key prompts
+1. Implement the tutorial shake judge in `judge/` as a pure Kotlin draft: add the DEC-02 values to `JudgeConfig` with a `SHAKE_` prefix, add `JudgeEvent.TutorialShakeDone`, and write `TutorialShakeJudge` with the state machine in KDoc (peak detection rule stated as an assumption, one count per shake, overshake warning without losing the count, completion after the count plus stillness using `HoldJudge`, invalid input handled as in `P1TiltJudge`). Leave the start-action question unimplemented. Test peaks within 400 ms, 9.9/10/25/25.1 m/s², overshake, stillness before the count, 1999 vs 2000 ms stillness, one completion event, and stale samples after RESTARTED. Report any failure along the way.
+2. Remove the unused `hasStarted` field and the always-zero parameter of `calculateProgress`, add a test where a window opening at 15 m/s² reaches 30 m/s² within 400 ms (OVERSHAKE, no count), and report the exact test counts per class.
+
+### What the agent changed and verified
+- Files:
+  - `app/src/main/java/com/example/containment/judge/JudgeConfig.kt`
+  - `app/src/main/java/com/example/containment/judge/JudgeState.kt`
+  - `app/src/main/java/com/example/containment/judge/TutorialShakeJudge.kt`
+  - `app/src/test/java/com/example/containment/judge/TutorialShakeJudgeTest.kt`
+- Tests: `./gradlew :app:testDebugUnitTest` (39 passed on the branch, `TutorialShakeJudgeTest` 8). After rebasing onto main with PR #7: 44 passed. Covered `TASK-C2-03`, `AC-C2-02`, `AC-C2-03`.
+- Device check: 해당 없음 (튜토리얼 화면 연결 전).
+
+### Errors and manual fixes
+- (에이전트 자체 수정, 보고 누락) `stillness1999ms_vs_2000ms` 테스트가 1회 실패(37 통과, 1 실패). 8번째 흔들기 창이 닫히는 4900ms 샘플부터 정지 타이머가 시작되는데 6000ms부터로 가정한 것이 원인 → 테스트 시각 수정. "중간 실패도 보고하라"는 지시가 있었는데도 최종 보고에서 빠짐
+- (검토 → 지시) 사고 과정에서 "시작 동작 이후에만 세도록 `hasStarted` 플래그를 넣었다"고 했으나 지시는 미구현이었고, 최종 코드에는 어디서도 읽지 않는 필드로 남음 → 제거
+- (검토 → 지시) `calculateProgress`의 항상 0인 매개변수 → 제거
+- (검토 → 지시) 피크 판정 가정(400ms 창 안 최대값)에서, 유효하게 시작해 과도로 끝나는 경우의 테스트가 없음 → 15 → 30 m/s² 테스트 추가
+- (보고 오류) 이 브랜치에 없는 `PostureMathTest`를 통과로 보고. 클래스별 정확한 개수를 요청한 뒤에도 내역을 지어냄(`MovingAverageTest` 5개, 단위 테스트에서 실행되지 않는 `ExampleInstrumentedTest` 4개, 실제 있는 `NavigationTest`·`FirstMessageUiStateTest`·`P1PuzzleStateTest` 누락). 총합(39)만 일치 → 테스트 결과 XML로 대조
+- (미결, 팀 결정 필요) DEC-02의 "시작 동작 이후에만 집계" 여부, 8회 이후 진행률이 횟수에서 정지 진행률로 바뀌는 표시 방식 → C2-04에서 B 담당과 결정
