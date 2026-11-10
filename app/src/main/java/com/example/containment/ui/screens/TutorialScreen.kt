@@ -1,10 +1,12 @@
 package com.example.containment.ui.screens
 
+import android.util.Log
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,8 +23,9 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -35,7 +38,15 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
-import com.example.containment.ui.components.SignalRingsView
+import com.example.containment.judge.JudgeEvent
+import com.example.containment.judge.JudgeState
+import com.example.containment.judge.TutorialShakeJudge
+import com.example.containment.sensor.SensorSampleEffect
+import com.example.containment.story.ProgressEvent
+import com.example.containment.story.ProgressRepository
+import com.example.containment.story.SaveStatus
+import com.example.containment.ui.components.TutorialLottieView
+import com.example.containment.ui.theme.AlertRed
 import com.example.containment.ui.theme.BorderDark
 import com.example.containment.ui.theme.ContainmentTheme
 import com.example.containment.ui.theme.CyanAccent
@@ -43,20 +54,86 @@ import com.example.containment.ui.theme.DarkBackground
 import com.example.containment.ui.theme.PanelBackground
 import com.example.containment.ui.theme.TextMuted
 import com.example.containment.ui.theme.TextPrimary
+import kotlinx.coroutines.launch
 
 @Composable
 fun TutorialScreen(
+    repository: ProgressRepository?,
     onTutorialComplete: () -> Unit
 ) {
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
-    var page by rememberSaveable { mutableIntStateOf(0) }
+    val isResumed = lifecycleState == Lifecycle.State.RESUMED
+    val scope = rememberCoroutineScope()
+
+    val judge = remember { TutorialShakeJudge() }
+    var judgeState by remember { mutableStateOf(JudgeState()) }
     var completed by rememberSaveable { mutableStateOf(false) }
-    val instructions = listOf(
-        "Tilt the phone to align a signal.",
-        "Gently shake the phone to restore damaged data.",
-        "Watch for messages from the previous owner."
-    )
-    val alignmentProgress = (page + 1).toFloat() / instructions.size
+    var isSaving by remember { mutableStateOf(false) }
+    var saveFailedError by remember { mutableStateOf<Throwable?>(null) }
+
+    // Restoration Ready latch to prevent restored core from resetting when moving after accumulation
+    var restorationReady by rememberSaveable { mutableStateOf(false) }
+
+    // Real sensor integration via SensorSampleEffect
+    SensorSampleEffect { sample ->
+        if (!completed && isResumed) {
+            val result = judge.onSample(sample)
+            judgeState = result.state
+            Log.d("TutorialScreen", "Sensor sample: accel=${sample.linearAccel}, status=${judgeState.status}, progress=${judgeState.progress}, stage=${judgeState.currentStage}/${judgeState.totalStages}")
+
+            if (judgeState.currentStage >= judgeState.totalStages || judgeState.status == JudgeState.Status.HOLDING || judgeState.status == JudgeState.Status.SUCCESS) {
+                restorationReady = true
+            }
+
+            if (result.event is JudgeEvent.TutorialShakeDone && !completed) {
+                completed = true
+                isSaving = true
+                scope.launch {
+                    repository?.dispatch(ProgressEvent.TutorialCompleted)
+                    isSaving = false
+                    val status = repository?.saveStatus?.value
+                    Log.d("TutorialScreen", "TutorialCompleted dispatched, saveStatus=$status")
+                    if (status is SaveStatus.SaveFailed) {
+                        saveFailedError = status.cause
+                    } else {
+                        onTutorialComplete()
+                    }
+                }
+            }
+        }
+    }
+
+    val effectiveState = when (judgeState.status) {
+        JudgeState.Status.IDLE -> 0
+        JudgeState.Status.IN_PROGRESS -> if (restorationReady) 2 else 1
+        JudgeState.Status.HOLDING -> 2
+        JudgeState.Status.SUCCESS -> 3
+        JudgeState.Status.OUT_OF_TARGET -> 1
+        JudgeState.Status.ABORTED -> 0
+        JudgeState.Status.UNSUPPORTED -> 0
+    }
+
+    val effectiveRestore = when {
+        restorationReady -> 1.0f
+        judgeState.status == JudgeState.Status.HOLDING || judgeState.status == JudgeState.Status.SUCCESS -> 1.0f
+        else -> judgeState.progress
+    }
+
+    val effectiveStabilize = when (judgeState.status) {
+        JudgeState.Status.HOLDING -> judgeState.progress
+        JudgeState.Status.SUCCESS -> 1.0f
+        else -> 0f
+    }
+
+    val effectiveImpact = (judgeState.warning == JudgeState.Warning.OVERSHAKE)
+
+    // Guide text mapped to current visualization state
+    val guideText = when (effectiveState) {
+        0 -> "Gently shake the phone to restore damaged data."
+        1 -> "Restoring fragmented core... Keep shaking."
+        2 -> "Stop and stabilize the device to lock signal."
+        else -> "Core restored successfully. Data recovery complete."
+    }
 
     Column(
         modifier = Modifier
@@ -69,30 +146,33 @@ fun TutorialScreen(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.SpaceBetween
     ) {
-        // Header & Target Illustration
+        // Header & Lottie Visual Stage
         Column(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.Start) {
-                Text(text = "RECOVERY DIAGNOSTIC", color = TextMuted, fontSize = 11.sp)
+                Text(text = "RECOVERY DIAGNOSTIC · FRAGMENTED CORE", color = TextMuted, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
                 Spacer(modifier = Modifier.height(8.dp))
-                Text(text = "Recovery Guide", color = TextPrimary, fontSize = 20.sp)
+                Text(text = "Signal Restoration", color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             }
 
-            Spacer(modifier = Modifier.height(28.dp))
+            Spacer(modifier = Modifier.height(20.dp))
 
-            // Static illustration; the guide does not run a sensor or judge.
-            SignalRingsView(
-                tiltDegrees = 0f,
-                signalPercent = (alignmentProgress * 100).toInt()
+            // Tutorial Lottie View (Overlaying 9 assets per README contract)
+            TutorialLottieView(
+                restoreProgress = effectiveRestore,
+                stabilizeProgress = effectiveStabilize,
+                impact = effectiveImpact,
+                state = effectiveState,
+                isResumed = isResumed
             )
 
-            Spacer(modifier = Modifier.height(28.dp))
+            Spacer(modifier = Modifier.height(20.dp))
 
-            // Alignment Progress Bar
+            // Combined Progress Indicator
             LinearProgressIndicator(
-                progress = { alignmentProgress },
+                progress = { if (effectiveState == 2) effectiveStabilize else effectiveRestore },
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(6.dp),
@@ -100,9 +180,9 @@ fun TutorialScreen(
                 trackColor = BorderDark
             )
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
-            // Manual guide page
+            // Guide State Box
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -113,50 +193,80 @@ fun TutorialScreen(
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        text = instructions[page],
-                        color = CyanAccent,
-                        fontSize = 12.sp
+                        text = if (judgeState.status == JudgeState.Status.UNSUPPORTED) "SENSOR UNSUPPORTED" else guideText,
+                        color = if (judgeState.status == JudgeState.Status.UNSUPPORTED) AlertRed else CyanAccent,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium
                     )
-                    Spacer(modifier = Modifier.height(6.dp))
+                    Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "Guide only - sensor practice is not available yet.",
+                        text = "Status: ${judgeState.status} | Restore: ${(effectiveRestore * 100).toInt()}% | Stabilize: ${(effectiveStabilize * 100).toInt()}%",
                         color = TextMuted,
-                        fontSize = 11.sp
+                        fontSize = 11.sp,
+                        fontFamily = FontFamily.Monospace
                     )
+                }
+            }
+
+            // Save Failed Alert Banner & Retry Button
+            if (saveFailedError != null) {
+                Spacer(modifier = Modifier.height(12.dp))
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(AlertRed.copy(alpha = 0.2f), shape = RoundedCornerShape(8.dp))
+                        .border(1.dp, AlertRed, shape = RoundedCornerShape(8.dp))
+                        .padding(12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = "Save Failed: ${saveFailedError?.localizedMessage}",
+                        color = AlertRed,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Button(
+                        onClick = {
+                            scope.launch {
+                                isSaving = true
+                                val success = repository?.retryLastSave() ?: false
+                                isSaving = false
+                                if (success) {
+                                    saveFailedError = null
+                                    onTutorialComplete()
+                                }
+                            }
+                        },
+                        enabled = !isSaving,
+                        colors = ButtonDefaults.buttonColors(containerColor = AlertRed, contentColor = DarkBackground),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+                    ) {
+                        Text(if (isSaving) "Saving..." else "Retry Save", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
                 }
             }
         }
 
-        Spacer(modifier = Modifier.height(24.dp))
-        Button(
-            onClick = {
-                if (!completed && lifecycleState == Lifecycle.State.RESUMED) {
-                    if (page < instructions.lastIndex) {
-                        page++
-                    } else {
-                        completed = true
-                        onTutorialComplete()
-                    }
-                }
-            },
-            enabled = !completed && lifecycleState == Lifecycle.State.RESUMED,
+        Spacer(modifier = Modifier.height(20.dp))
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(52.dp),
-            shape = RoundedCornerShape(12.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = CyanAccent,
-                contentColor = DarkBackground
-            )
+                .background(PanelBackground, shape = RoundedCornerShape(12.dp))
+                .border(1.dp, BorderDark, shape = RoundedCornerShape(12.dp))
+                .padding(16.dp),
+            contentAlignment = Alignment.Center
         ) {
             Text(
-                text = if (page < instructions.lastIndex) "Next" else "Continue to Home",
-                color = DarkBackground,
-                fontWeight = FontWeight.Bold,
-                fontSize = 15.sp
+                text = if (judgeState.status == JudgeState.Status.UNSUPPORTED)
+                    "Sensor not supported on this device. Cannot proceed."
+                else
+                    "Perform physical shake & stabilization to complete tutorial.",
+                color = TextMuted,
+                fontSize = 12.sp,
+                fontFamily = FontFamily.Monospace
             )
         }
-        Text(text = "${page + 1} / ${instructions.size}", color = TextMuted, fontSize = 12.sp)
     }
 }
 
@@ -164,6 +274,9 @@ fun TutorialScreen(
 @Composable
 fun TutorialScreenPreview() {
     ContainmentTheme {
-        TutorialScreen(onTutorialComplete = {})
+        TutorialScreen(
+            repository = null,
+            onTutorialComplete = {}
+        )
     }
 }

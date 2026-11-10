@@ -1,55 +1,108 @@
 package com.example.containment.ui.screens.puzzles
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.containment.BuildConfig
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
 import com.example.containment.judge.JudgeConfig
 import com.example.containment.judge.JudgeEvent
 import com.example.containment.judge.JudgeState
 import com.example.containment.judge.P1TiltJudge
 import com.example.containment.judge.SensorSample
 import com.example.containment.sensor.SensorSampleEffect
+import com.example.containment.story.ProgressEvent
+import com.example.containment.story.ProgressRepository
+import com.example.containment.story.PuzzleId
+import com.example.containment.story.SaveStatus
+import com.example.containment.ui.components.LevelBarView
+import com.example.containment.ui.components.P1WaveView
 import com.example.containment.ui.components.PuzzleFrame
-import com.example.containment.ui.components.SignalRingsView
+import com.example.containment.ui.components.TextRestorationView
+import com.example.containment.ui.theme.AlertRed
 import com.example.containment.ui.theme.BorderDark
 import com.example.containment.ui.theme.ContainmentTheme
 import com.example.containment.ui.theme.CyanAccent
+import com.example.containment.ui.theme.DarkBackground
 import com.example.containment.ui.theme.PanelBackground
-import com.example.containment.ui.theme.TextMuted
 import com.example.containment.ui.theme.TextPrimary
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlin.math.sin
+import kotlin.random.Random
+import kotlin.time.Duration.Companion.milliseconds
+
+object P1SuccessConfig {
+    const val EDGE_GLOW_DURATION_MS = 1500L // t = 0 ~ 1.5s
+    const val TOTAL_SUCCESS_DISPLAY_MS = 5000L // t = 5s total display time
+    const val SUCCESS_RIPPLE_ALPHA = 0.15f // softer ripple after success
+}
 
 @Composable
 fun P1PuzzleScreen(
+    repository: ProgressRepository?,
     onAbort: () -> Unit,
     onPuzzleSuccess: (String) -> Unit
 ) {
+    val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    val isResumed = lifecycleState == Lifecycle.State.RESUMED
+
     val defaultTotalStages = JudgeConfig.P1_STAGE_TARGET_ANGLES_DEG.size
     val judge = remember { P1TiltJudge() }
+    val scope = rememberCoroutineScope()
     var judgeState by remember { mutableStateOf(JudgeState(totalStages = defaultTotalStages)) }
     var latestTiltDeg by remember { mutableFloatStateOf(0.0f) }
     var hasDeliveredSuccess by remember { mutableStateOf(false) }
+
+    // Success Timeline States (preserved across screen recreation)
+    var successStarted by rememberSaveable { mutableStateOf(false) }
+    var accumulatedSuccessMs by rememberSaveable { mutableLongStateOf(0L) }
+    var saveFailedError by remember { mutableStateOf<Throwable?>(null) }
+    var isSaving by remember { mutableStateOf(false) }
+
+    // Temporary session-stable text restoration order ("Save Me")
+    val targetText = "Save Me"
+    val nonSpaceIndices = remember(targetText) {
+        targetText.indices.filter { targetText[it] != ' ' }
+    }
+    val revealOrder = rememberSaveable(targetText) {
+        nonSpaceIndices.shuffled(Random(System.currentTimeMillis()))
+    }
 
     SensorSampleEffect { sample ->
         if (sample.validity == SensorSample.Validity.OK || sample.validity == SensorSample.Validity.RESTARTED) {
@@ -59,111 +112,184 @@ fun P1PuzzleScreen(
         judgeState = result.state
         if (result.event is JudgeEvent.PuzzleSolved && !hasDeliveredSuccess) {
             hasDeliveredSuccess = true
-            onPuzzleSuccess("CR-9092-B")
+            successStarted = true
+            scope.launch {
+                repository?.dispatch(ProgressEvent.PuzzleSucceeded(PuzzleId.P1_TILT))
+            }
+        }
+    }
+
+    // Active elapsed success time tracking in RESUMED state (t = 0 to 5s timeline)
+    LaunchedEffect(isResumed, successStarted) {
+        if (isResumed && successStarted) {
+            var lastNanos = System.nanoTime()
+            while (accumulatedSuccessMs < P1SuccessConfig.TOTAL_SUCCESS_DISPLAY_MS) {
+                withFrameNanos { nanos ->
+                    val delta = (nanos - lastNanos) / 1_000_000L
+                    lastNanos = nanos
+                    if (delta > 0 && delta < 200) {
+                        accumulatedSuccessMs += delta
+                    }
+                }
+                delay(16.milliseconds)
+            }
+            // After 5s display duration completed, check save status and navigate
+            val saveStatus = repository?.saveStatus?.value
+            if (saveStatus is SaveStatus.SaveFailed) {
+                saveFailedError = saveStatus.cause
+            } else {
+                onPuzzleSuccess("CR-9092-B")
+            }
         }
     }
 
     val totalStages = judgeState.totalStages
-    val overallProgress = if (judgeState.status == JudgeState.Status.SUCCESS) {
+    val overallProgress = if (successStarted || judgeState.status == JudgeState.Status.SUCCESS) {
         1.0f
     } else {
         ((judgeState.currentStage - 1) + judgeState.progress) / totalStages.toFloat()
     }.coerceIn(0.0f, 1.0f)
 
-    val instructionText = when (judgeState.status) {
-        JudgeState.Status.UNSUPPORTED -> "SENSOR UNSUPPORTED"
-        JudgeState.Status.SUCCESS -> "SIGNAL ALIGNED"
-        JudgeState.Status.HOLDING -> "HOLDING TARGET..."
+    val rippleAlphaTarget = when {
+        successStarted || judgeState.status == JudgeState.Status.SUCCESS -> P1SuccessConfig.SUCCESS_RIPPLE_ALPHA
+        judgeState.status == JudgeState.Status.HOLDING -> 1.00f
+        judgeState.status == JudgeState.Status.UNSUPPORTED || judgeState.status == JudgeState.Status.ABORTED -> 0.00f
+        else -> 0.30f
+    }
+
+    val instructionText = when {
+        successStarted || judgeState.status == JudgeState.Status.SUCCESS -> "SIGNAL ALIGNED"
+        judgeState.status == JudgeState.Status.UNSUPPORTED -> "SENSOR UNSUPPORTED"
+        judgeState.status == JudgeState.Status.HOLDING -> "HOLDING TARGET..."
         else -> when (judgeState.hint) {
-            JudgeState.Hint.LEFT -> "STAGE ${judgeState.currentStage}: TILT LEFT ←"
-            JudgeState.Hint.RIGHT -> "STAGE ${judgeState.currentStage}: TILT RIGHT →"
-            JudgeState.Hint.NONE -> "STAGE ${judgeState.currentStage}: ALIGN SIGNAL"
+            JudgeState.Hint.LEFT -> "TILT LEFT ←"
+            JudgeState.Hint.RIGHT -> "TILT RIGHT →"
+            JudgeState.Hint.NONE -> "ALIGN SIGNAL"
         }
     }
 
-    val statusDetailText = if (judgeState.status == JudgeState.Status.UNSUPPORTED) {
-        "Required sensor is not available on this device"
+    // Edge glow progress for t = 0 ~ 1.5s
+    val edgeGlowProgress = (accumulatedSuccessMs / P1SuccessConfig.EDGE_GLOW_DURATION_MS.toFloat()).coerceIn(0f, 1f)
+    val edgeGlowAlpha = if (successStarted && accumulatedSuccessMs < P1SuccessConfig.EDGE_GLOW_DURATION_MS) {
+        (sin(edgeGlowProgress * Math.PI.toFloat())).coerceIn(0f, 1f) * 0.35f
     } else {
-        "Real-time tilt: ${latestTiltDeg.toInt()}° (Hold target to advance)"
+        0f
     }
 
-    PuzzleFrame(
-        title = "SENSOR ALIGNMENT",
-        containmentId = "07-114-C",
-        statusText = "STAGE ${judgeState.currentStage}/$totalStages — TILT: ${latestTiltDeg.toInt()}°",
-        onAbort = onAbort
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .then(
-                    if (BuildConfig.DEBUG) {
-                        Modifier.clickable {
-                            // Tap fallback for emulator / debug builds only
-                            if (!hasDeliveredSuccess) {
-                                hasDeliveredSuccess = true
-                                onPuzzleSuccess("CR-9092-B")
-                            }
-                        }
-                    } else {
-                        Modifier
-                    }
-                ),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.SpaceBetween
+    val animatedEdgeAlpha by animateFloatAsState(
+        targetValue = edgeGlowAlpha,
+        animationSpec = tween(150),
+        label = "edgeGlow"
+    )
+
+    Box(modifier = Modifier.fillMaxSize().background(DarkBackground)) {
+        PuzzleFrame(
+            title = "SENSOR ALIGNMENT",
+            containmentId = "07-114-C",
+            statusText = "TILT: ${latestTiltDeg.toInt()}°",
+            onAbort = onAbort
         ) {
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // Stage Progress Bar
-            LinearProgressIndicator(
-                progress = { overallProgress },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(6.dp),
-                color = CyanAccent,
-                trackColor = BorderDark
-            )
-
-            Spacer(modifier = Modifier.height(28.dp))
-
-            // Real-time Signal Rings Visualization
-            SignalRingsView(
-                tiltDegrees = latestTiltDeg,
-                signalPercent = (overallProgress * 100).toInt()
-            )
-
-            Spacer(modifier = Modifier.height(28.dp))
-
-            // Sensor Feedback Card
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(PanelBackground, shape = RoundedCornerShape(12.dp))
-                    .border(1.dp, BorderDark, shape = RoundedCornerShape(12.dp))
-                    .padding(16.dp),
-                contentAlignment = Alignment.Center
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = instructionText,
-                        color = CyanAccent,
-                        fontSize = 13.sp
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = statusDetailText,
-                        color = TextPrimary,
-                        fontSize = 11.sp
-                    )
+                // 1. Waveform & Ripple View (480:300 responsive ratio)
+                P1WaveView(
+                    q = overallProgress,
+                    rippleAlphaTarget = rippleAlphaTarget,
+                    isResumed = isResumed
+                )
+
+                // 2. Horizontal Level Bar (Rotating Bar)
+                LevelBarView(
+                    tiltDegrees = latestTiltDeg
+                )
+
+                // 3. Text Restoration Component ("Save Me" with session-stable random reveal order)
+                TextRestorationView(
+                    text = targetText,
+                    restoreProgress = overallProgress,
+                    revealOrder = revealOrder
+                )
+
+                // 4. Status feedback card / Save failure banner
+                if (saveFailedError != null) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(AlertRed.copy(alpha = 0.2f), shape = RoundedCornerShape(8.dp))
+                            .border(1.dp, AlertRed, shape = RoundedCornerShape(8.dp))
+                            .padding(12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = "Save Failed: ${saveFailedError?.localizedMessage}",
+                            color = AlertRed,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Button(
+                            onClick = {
+                                scope.launch {
+                                    isSaving = true
+                                    val success = repository?.retryLastSave() ?: false
+                                    isSaving = false
+                                    if (success) {
+                                        saveFailedError = null
+                                        onPuzzleSuccess("CR-9092-B")
+                                    }
+                                }
+                            },
+                            enabled = !isSaving,
+                            colors = ButtonDefaults.buttonColors(containerColor = AlertRed, contentColor = DarkBackground),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+                        ) {
+                            Text(if (isSaving) "Saving..." else "Retry Save", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(PanelBackground, shape = RoundedCornerShape(12.dp))
+                            .border(1.dp, BorderDark, shape = RoundedCornerShape(12.dp))
+                            .padding(16.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                text = if (judgeState.status == JudgeState.Status.UNSUPPORTED)
+                                    "Required sensor is not available on this device"
+                                else
+                                    instructionText,
+                                color = if (judgeState.status == JudgeState.Status.UNSUPPORTED) AlertRed else CyanAccent,
+                                fontSize = 13.sp
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "Tilt: ${latestTiltDeg.toInt()}°",
+                                color = TextPrimary,
+                                fontSize = 11.sp
+                            )
+                        }
+                    }
                 }
             }
+        }
 
-            if (BuildConfig.DEBUG) {
-                Spacer(modifier = Modifier.height(16.dp))
-                Text(
-                    text = "TAP SCREEN IF ON EMULATOR TO SIMULATE ADVANCE (DEBUG ONLY)",
-                    color = TextMuted,
-                    fontSize = 10.sp
+        // Screen-wide inner edge cyan glowing effect (t = 0 ~ 1.5s)
+        if (animatedEdgeAlpha > 0.001f) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val w = size.width
+                val h = size.height
+                drawRect(
+                    brush = Brush.radialGradient(
+                        colors = listOf(CyanAccent.copy(alpha = animatedEdgeAlpha), CyanAccent.copy(alpha = 0f)),
+                        center = Offset(w / 2f, h / 2f),
+                        radius = maxOf(w, h) * 0.75f
+                    )
                 )
             }
         }
@@ -174,6 +300,6 @@ fun P1PuzzleScreen(
 @Composable
 fun P1PuzzleScreenPreview() {
     ContainmentTheme {
-        P1PuzzleScreen(onAbort = {}, onPuzzleSuccess = {})
+        P1PuzzleScreen(repository = null, onAbort = {}, onPuzzleSuccess = {})
     }
 }

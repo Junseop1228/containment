@@ -19,6 +19,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
@@ -26,6 +27,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.containment.story.ProgressEvent
+import com.example.containment.story.ProgressRepository
+import com.example.containment.story.RecordId
 import com.example.containment.ui.theme.AlertRed
 import com.example.containment.ui.theme.BorderDark
 import com.example.containment.ui.theme.ContainmentTheme
@@ -34,12 +38,16 @@ import com.example.containment.ui.theme.DarkBackground
 import com.example.containment.ui.theme.PanelBackground
 import com.example.containment.ui.theme.TextMuted
 import com.example.containment.ui.theme.TextPrimary
+import kotlinx.coroutines.launch
 
 @Composable
 fun RecordDetailScreen(
+    repository: ProgressRepository?,
     recordId: String = "CR-9092-B",
     onClose: () -> Unit
 ) {
+    val scope = rememberCoroutineScope()
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -141,9 +149,14 @@ fun RecordDetailScreen(
             )
         }
 
-        // Close Record Button
+        // Close Record Button (Explicit confirmation triggers RecordViewed event)
         Button(
-            onClick = onClose,
+            onClick = {
+                scope.launch {
+                    repository?.dispatch(ProgressEvent.RecordViewed(RecordId.FIRST_WORKSHOP_RECORD))
+                    onClose()
+                }
+            },
             modifier = Modifier
                 .fillMaxWidth()
                 .height(52.dp),
@@ -168,6 +181,6 @@ fun RecordDetailScreen(
 @Composable
 fun RecordDetailScreenPreview() {
     ContainmentTheme {
-        RecordDetailScreen(onClose = {})
+        RecordDetailScreen(repository = null, onClose = {})
     }
 }
