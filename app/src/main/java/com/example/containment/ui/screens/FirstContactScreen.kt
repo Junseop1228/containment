@@ -44,6 +44,7 @@ import com.example.containment.ui.theme.TextPrimary
 @Composable
 fun FirstContactScreen(
     showNotification: Boolean,
+    notificationPreview: String = "Is anyone there? I can't control anything except messages.",
     hasUnreadMessage: Boolean,
     isP1Unlocked: Boolean,
     onDismissNotification: () -> Unit,
@@ -119,7 +120,7 @@ fun FirstContactScreen(
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = "Is anyone there? I can't control anything except messages.",
+                    text = notificationPreview,
                     color = TextMuted,
                     fontFamily = FontFamily.SansSerif,
                     fontSize = 13.sp

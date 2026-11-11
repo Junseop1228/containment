@@ -47,6 +47,17 @@ class ProgressStore(
                         }
                         progress.copy(p1Completed = true)
                     }
+                    PuzzleId.P2_MORSE -> {
+                        if (progress.p2Completed) {
+                            return ProgressEventResult.IgnoredDuplicate
+                        }
+                        if (!WipAccessRules.canAccessPuzzle(progress, event.puzzleId)) {
+                            return ProgressEventResult.Rejected(
+                                ProgressEventResult.Prerequisite.TUTORIAL_COMPLETED,
+                            )
+                        }
+                        progress.copy(p2Completed = true, secondRecordViewed = true)
+                    }
                 }
 
                 is ProgressEvent.RecordViewed -> when (event.recordId) {
@@ -66,12 +77,33 @@ class ProgressStore(
                         }
                         progress.copy(firstRecordViewed = true)
                     }
+                    RecordId.SECOND_WORKSHOP_RECORD -> {
+                        if (progress.secondRecordViewed) {
+                            return ProgressEventResult.IgnoredDuplicate
+                        }
+                        if (!progress.p2Completed) {
+                            return ProgressEventResult.Rejected(
+                                ProgressEventResult.Prerequisite.P1_COMPLETED,
+                            )
+                        }
+                        progress.copy(secondRecordViewed = true)
+                    }
                 }
             }
-            val pending = if (event is ProgressEvent.RecordViewed) {
-                before.pendingMessages + MessageId.FIRST_UNKNOWN_MESSAGE
-            } else {
-                before.pendingMessages
+            val pending = before.pendingMessages.toMutableList().apply {
+                if (event is ProgressEvent.RecordViewed) {
+                    when (event.recordId) {
+                        RecordId.FIRST_WORKSHOP_RECORD -> {
+                            if (!contains(MessageId.FIRST_UNKNOWN_MESSAGE)) add(MessageId.FIRST_UNKNOWN_MESSAGE)
+                        }
+                        RecordId.SECOND_WORKSHOP_RECORD -> {
+                            if (!contains(MessageId.SECOND_UNKNOWN_MESSAGE)) add(MessageId.SECOND_UNKNOWN_MESSAGE)
+                        }
+                    }
+                }
+                if (event is ProgressEvent.PuzzleSucceeded && event.puzzleId == PuzzleId.P2_MORSE) {
+                    if (!contains(MessageId.SECOND_UNKNOWN_MESSAGE)) add(MessageId.SECOND_UNKNOWN_MESSAGE)
+                }
             }
             val after = ProgressSnapshot(nextProgress, pending)
             if (mutableState.compareAndSet(before, after)) {

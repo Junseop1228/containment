@@ -68,6 +68,8 @@ fun MessagesScreen(
     initialConversationId: String? = "UNKNOWN",
     hasUnreadMessage: Boolean = true,
     arrivalTimeMillis: Long = 0L,
+    hasPostP1Message: Boolean = false,
+    hasPostP2Message: Boolean = false,
     onFirstMessageRead: () -> Unit,
     onNavigateToHome: () -> Unit
 ) {
@@ -92,12 +94,18 @@ fun MessagesScreen(
         sdf.format(Date(arrivalTimeMillis))
     }
 
-    val conversations = remember(arrivalTimeStr, hasUnreadMessage) {
+    val latestUnknownMessage = when {
+        hasPostP2Message -> "This is the test message to indicate that P2 puzzle has been successfully completed"
+        hasPostP1Message -> "This is the test message to indicate that P1 puzzle has been successfully completed"
+        else -> "Could you open the Containment app on the home screen?"
+    }
+
+    val conversations = remember(arrivalTimeStr, hasUnreadMessage, hasPostP1Message, hasPostP2Message) {
         listOf(
             ConversationItem(
                 id = "UNKNOWN",
                 senderName = "UNKNOWN",
-                latestMessage = "Could you open the Containment app on the home screen?",
+                latestMessage = latestUnknownMessage,
                 time = arrivalTimeStr,
                 unreadCount = if (hasUnreadMessage) 1 else 0,
                 isUnknown = true
@@ -174,6 +182,8 @@ fun MessagesScreen(
                 conversationId = selectedConversationId ?: "UNKNOWN",
                 senderName = activeConv?.senderName ?: "UNKNOWN",
                 arrivalTimeStr = arrivalTimeStr,
+                hasPostP1Message = hasPostP1Message,
+                hasPostP2Message = hasPostP2Message,
                 onBack = { selectedConversationId = null },
                 onNavigateToHome = onNavigateToHome
             )
@@ -269,6 +279,8 @@ private fun ChatDetailView(
     conversationId: String,
     senderName: String,
     arrivalTimeStr: String,
+    hasPostP1Message: Boolean,
+    hasPostP2Message: Boolean,
     onBack: () -> Unit,
     onNavigateToHome: () -> Unit
 ) {
@@ -360,6 +372,24 @@ private fun ChatDetailView(
                         message = "The device is locked, so I can't control anything except messages.\n\nCould you open the Containment app on the home screen for me?",
                         timestamp = arrivalTimeStr
                     )
+                }
+
+                if (hasPostP1Message) {
+                    item {
+                        ReceivedMessageRow(
+                            message = "This is the test message to indicate that P1 puzzle has been successfully completed",
+                            timestamp = arrivalTimeStr
+                        )
+                    }
+                }
+
+                if (hasPostP2Message) {
+                    item {
+                        ReceivedMessageRow(
+                            message = "This is the test message to indicate that P2 puzzle has been successfully completed",
+                            timestamp = arrivalTimeStr
+                        )
+                    }
                 }
             } else {
                 item {

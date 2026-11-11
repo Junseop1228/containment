@@ -5,6 +5,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,6 +41,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
+import com.example.containment.BuildConfig
 import com.example.containment.judge.JudgeConfig
 import com.example.containment.judge.JudgeEvent
 import com.example.containment.judge.JudgeState
@@ -89,6 +91,9 @@ fun P1PuzzleScreen(
     var latestTiltDeg by remember { mutableFloatStateOf(0.0f) }
     var hasDeliveredSuccess by remember { mutableStateOf(false) }
 
+    // Debug stage override to prevent sensor samples from overwriting manual taps during test
+    var debugStageOverride by rememberSaveable { mutableStateOf(0) }
+
     // Success Timeline States (preserved across screen recreation)
     var successStarted by rememberSaveable { mutableStateOf(false) }
     var accumulatedSuccessMs by rememberSaveable { mutableLongStateOf(0L) }
@@ -109,7 +114,9 @@ fun P1PuzzleScreen(
             latestTiltDeg = sample.tiltDeg
         }
         val result = judge.onSample(sample)
-        judgeState = result.state
+        if (debugStageOverride == 0) {
+            judgeState = result.state
+        }
         if (result.event is JudgeEvent.PuzzleSolved && !hasDeliveredSuccess) {
             hasDeliveredSuccess = true
             successStarted = true
@@ -144,21 +151,24 @@ fun P1PuzzleScreen(
     }
 
     val totalStages = judgeState.totalStages
-    val overallProgress = if (successStarted || judgeState.status == JudgeState.Status.SUCCESS) {
+    val effectiveStage = if (debugStageOverride > 0) debugStageOverride else judgeState.currentStage
+    val isEffectiveSuccess = successStarted || judgeState.status == JudgeState.Status.SUCCESS || debugStageOverride > totalStages
+
+    val overallProgress = if (isEffectiveSuccess) {
         1.0f
     } else {
-        ((judgeState.currentStage - 1) + judgeState.progress) / totalStages.toFloat()
+        ((effectiveStage - 1) + (if (debugStageOverride > 0) 1.0f else judgeState.progress)) / totalStages.toFloat()
     }.coerceIn(0.0f, 1.0f)
 
     val rippleAlphaTarget = when {
-        successStarted || judgeState.status == JudgeState.Status.SUCCESS -> P1SuccessConfig.SUCCESS_RIPPLE_ALPHA
+        isEffectiveSuccess -> P1SuccessConfig.SUCCESS_RIPPLE_ALPHA
         judgeState.status == JudgeState.Status.HOLDING -> 1.00f
         judgeState.status == JudgeState.Status.UNSUPPORTED || judgeState.status == JudgeState.Status.ABORTED -> 0.00f
         else -> 0.30f
     }
 
     val instructionText = when {
-        successStarted || judgeState.status == JudgeState.Status.SUCCESS -> "SIGNAL ALIGNED"
+        isEffectiveSuccess -> "SIGNAL ALIGNED"
         judgeState.status == JudgeState.Status.UNSUPPORTED -> "SENSOR UNSUPPORTED"
         judgeState.status == JudgeState.Status.HOLDING -> "HOLDING TARGET..."
         else -> when (judgeState.hint) {
@@ -186,11 +196,35 @@ fun P1PuzzleScreen(
         PuzzleFrame(
             title = "SENSOR ALIGNMENT",
             containmentId = "07-114-C",
-            statusText = "TILT: ${latestTiltDeg.toInt()}°",
+            statusText = if (isEffectiveSuccess) "ALIGNED" else "STAGE $effectiveStage/$totalStages (TILT: ${latestTiltDeg.toInt()}°)",
             onAbort = onAbort
         ) {
+            val debugModifier = if (BuildConfig.DEBUG && !successStarted) {
+                Modifier.clickable {
+                    if (debugStageOverride == 0) {
+                        debugStageOverride = judgeState.currentStage
+                    }
+                    if (debugStageOverride < totalStages) {
+                        debugStageOverride++
+                    } else {
+                        debugStageOverride = totalStages + 1
+                        successStarted = true
+                        if (!hasDeliveredSuccess) {
+                            hasDeliveredSuccess = true
+                            scope.launch {
+                                repository?.dispatch(ProgressEvent.PuzzleSucceeded(PuzzleId.P1_TILT))
+                            }
+                        }
+                    }
+                }
+            } else {
+                Modifier
+            }
+
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(debugModifier),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
@@ -262,6 +296,8 @@ fun P1PuzzleScreen(
                             Text(
                                 text = if (judgeState.status == JudgeState.Status.UNSUPPORTED)
                                     "Required sensor is not available on this device"
+                                else if (BuildConfig.DEBUG && debugStageOverride > 0)
+                                    "DEBUG STEP $effectiveStage/$totalStages (TAP TO ADVANCE)"
                                 else
                                     instructionText,
                                 color = if (judgeState.status == JudgeState.Status.UNSUPPORTED) AlertRed else CyanAccent,
