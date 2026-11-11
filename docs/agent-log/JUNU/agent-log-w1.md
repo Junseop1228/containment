@@ -89,3 +89,25 @@ To integrate C group sensor judges (`TutorialShakeJudge`, `P1TiltJudge`, `Sensor
 - **Text Restoration Index Mismatch (Bug Fix)**: Fixed an index mismatch where `"Save Me"` appeared as `"Save ·e"` due to re-mapping `revealOrder` through `nonSpaceIndices`; resolved by unifying `revealOrder` to represent original string indices directly and mapping them cleanly in `computeRestoredText`.
 - **Screen Return & Lifecycle Handling**: Preserved `revealOrder` across screen recreation using `rememberSaveable(targetText)` and tied P1 wave animations / 5s success display timelines to actual `RESUMED` lifecycle states (`withFrameNanos` active elapsed time tracking that pauses during background pause/leave and resumes without background time accumulation).
 - **Success Timeline & Navigation Timing**: Implemented 5s success hold timeline with screen-wide edge glow effect (`P1SuccessConfig`) before triggering screen transition upon successful save.
+
+## TASK-B2-03 & TASK-B2-05: P2 Morse Code Puzzle Screen, P1/P2 Completion Messages & Debug Taps
+
+### Purpose of agent use
+To implement the P2 Morse Code Decoder puzzle screen (`P2PuzzleScreen.kt`) with 3 keyword stages, Morse playback vibration/visual synchronization, paper manual overlay (`p2_manual_paper.json`), debug progression (`BuildConfig.DEBUG`), vibration unsupported handling, and P1/P2 completion message placeholders with queue acknowledgement and history preservation in `MessagesScreen`, along with debug tap advance in P1/Tutorial and 5s success display timing.
+
+### Key prompts
+1. Implement P2 Morse code puzzle screen with 3 stages, keyword decryption, vibration & visual signal timeline, paper manual help document, and debug tap advance.
+2. Implement P1 and P2 completion message placeholders and chat queue acknowledgement with history preservation.
+3. Add debug tap progression support to P1, P2, and Tutorial screens so animations can be inspected step by step.
+4. Update home notification preview and message conversation list row preview to dynamically reflect the latest received message content.
+5. Align P2 success flow with P1 (5-second read time, keyword summary phrase display, and cyan edge glow light effect).
+
+### What the agent changed and verified
+- Files: `AndroidManifest.xml`, `AppNavigation.kt`, `ProgressData.kt`, `ProgressState.kt`, `ProgressStore.kt`, `StoryIds.kt`, `WipAccessRules.kt`, `FirstContactScreen.kt`, `MessagesScreen.kt`, `TutorialScreen.kt`, `P1PuzzleScreen.kt`, `P2PuzzleScreen.kt`, `contracts.md`, `lottie/p2_*` assets
+- Tests: `./gradlew testDebugUnitTest` (77 unit tests passed). `./gradlew assembleDebug` build succeeded.
+- Device check: Verified via build outputs and unit tests. Real-device execution marked as `TODO(user)`.
+
+### Errors and manual fixes
+- **P1 Sensor Override Fix**: Fixed an issue where sensor samples immediately overwrote debug taps in P1; introduced `debugStageOverride` to hold debug tap progress stable without sensor interference.
+- **Message Queue vs History Separation**: Distinguished between delivery pending queue (`pendingMessages`) and permanent conversation history so acknowledged messages remain visible in UNKNOWN chat.
+
