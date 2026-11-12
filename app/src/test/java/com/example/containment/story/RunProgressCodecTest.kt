@@ -44,6 +44,23 @@ class RunProgressCodecTest {
     }
 
     @Test
+    fun v4IntroFactsRoundTripAndOldDtoCannotClaimMissingFacts() {
+        val stored = data().copy(
+            activeRun = active().copy(introMessageRead = true),
+            completedRuns = listOf(completion().copy(facts = completion().facts.copy(introMessageRead = true))),
+        )
+        val progress = RunProgressMapping.restore(stored)
+        assertEquals(stored, RunProgressMapping.store(
+            RunProgressCodec.decode(RunProgressCodec.encode(progress))))
+        for (version in listOf(2, 3)) {
+            reject(RunDataError.INVALID_PROGRESS, stored.copy(schemaVersion = version))
+        }
+        reject(RunDataError.INVALID_PROGRESS, stored.copy(
+            activeRun = active().copy(tutorialCompleted = false, introMessageRead = true),
+        ))
+    }
+
+    @Test
     fun activeAndArchiveRoundTripPreservesFactsAndRecalculatesScore() {
         val stored = data()
         val restored = RunProgressCodec.decode(RunProgressCodec.encode(RunProgressMapping.restore(stored)))
@@ -120,7 +137,7 @@ class RunProgressCodecTest {
 
     @Test
     fun unsupportedSchemaAndEitherRuleVersionAreExplicit() {
-        for (version in listOf(-1, 0, 1, 4, 999)) {
+        for (version in listOf(-1, 0, 1, 5, 999)) {
             reject(RunDataError.UNSUPPORTED_SCHEMA, data().copy(schemaVersion = version))
         }
         for (version in listOf(0, 2)) {
@@ -349,7 +366,7 @@ class RunProgressCodecTest {
             assertThrows(InvalidRunDataException::class.java) { RunProgressCodec.decode(bytes.copyOf(size)) }
         }
         assertThrows(InvalidRunDataException::class.java) { RunProgressCodec.decode(bytes + 0) }
-        val future = bytes.copyOf().also { it[7] = 4 }
+        val future = bytes.copyOf().also { it[7] = 5 }
         assertEquals(RunDataError.UNSUPPORTED_SCHEMA,
             assertThrows(InvalidRunDataException::class.java) { RunProgressCodec.decode(future) }.reason)
         val corrupt = bytes.copyOf().also { it[0] = 0 }

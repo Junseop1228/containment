@@ -37,7 +37,12 @@ class RunStorageIntegrationTest {
         val next = RunCommand.Start("stable-request", "placeholder", "next-run")
         var start = next
         var expected: ByteArray? = null
-        withStore(file) { _, storage ->
+        withStore(file) { store, storage ->
+            // Restore pre-policy choices instead of bypassing current D3-D5 locks.
+            store.edit {
+                it[DataStoreProgressStorage.KEY_VERSION] = 3
+                it[DataStoreProgressStorage.KEY_PAYLOAD] = HistoricalRunFixtures.v3(HistoricalRunFixtures.active())
+            }
             val repository = ProgressRepository(storage)
             try {
                 repository.loadInitialData()
@@ -68,6 +73,72 @@ class RunStorageIntegrationTest {
                 assertTrue(repository.snapshot.value.pendingMessages.isEmpty())
                 assertTrue((repository.execute(start) as RunCommandResult.Committed).duplicate)
             } finally { repository.close() }
+        }
+    }
+
+    @Test fun introReadAndChoiceRestoreWithoutConsumingPostP1Queue() = runBlocking {
+        val file = folder.newFile("intro.preferences_pb")
+        var runId = ""
+        withStore(file) { _, storage ->
+            val repository = ProgressRepository(storage)
+            try {
+                repository.loadInitialData()
+                runId = repository.runProgress.value!!.currentFacts.runId
+                repository.dispatch(runId, ProgressEvent.TutorialCompleted)
+                repository.dispatch(runId, ProgressEvent.PuzzleSucceeded(PuzzleId.P1_TILT))
+                repository.dispatch(runId, ProgressEvent.RecordViewed(RecordId.FIRST_WORKSHOP_RECORD))
+                assertTrue(repository.execute(RunCommand.ConfirmIntroMessageRead(runId)) is RunCommandResult.Committed)
+                assertTrue(repository.execute(RunCommand.Choose(runId, DialogueId.D1, ChoiceId.B))
+                    is RunCommandResult.Committed)
+            } finally { repository.close() }
+        }
+        withStore(file) { _, storage ->
+            val repository = ProgressRepository(storage)
+            try {
+                repository.loadInitialData()
+                val run = repository.runProgress.value!!
+                assertEquals(runId, run.currentFacts.runId)
+                assertTrue(run.currentFacts.introMessageRead)
+                assertEquals(DialogueAccess.Confirmed(ChoiceId.B), DialogueAccessRules.status(run, DialogueId.D1))
+                assertEquals(DialogueAccess.Available, DialogueAccessRules.status(run, DialogueId.D2))
+                assertEquals(listOf(MessageId.FIRST_UNKNOWN_MESSAGE), repository.snapshot.value.pendingMessages)
+            } finally { repository.close() }
+        }
+    }
+
+    @Test fun v2AndV3MigrationPreserveIncompleteChoiceHistoryAndCompletedOutcome() = runBlocking {
+        val history = HistoricalRunFixtures.active()
+        val terminal = history.currentFacts.copy(finalChoice = FinalChoice.RESET,
+            evidence = RunEvidence(requiredProgressCompleted = true, finalOperationCompleted = true))
+        val result = EndingRules.evaluate(terminal.endingInput()) as EndingResult.Determined
+        val source = RunProgress(history.owner, CurrentRun.Active(
+            history.currentFacts.copy(
+                runId = "active",
+                record = ChatChoiceRecord(mapOf(DialogueId.D4 to ChoiceId.C)),
+                wip = ProgressSnapshot(ProgressState(true, true, true), listOf(MessageId.FIRST_UNKNOWN_MESSAGE)),
+            ),
+        ), mapOf(terminal.runId to CompletedRun(terminal, result.score, result.ending, 99)))
+        for (version in listOf(2, 3)) {
+            val file = folder.newFile("old-v$version.preferences_pb")
+            val v3 = HistoricalRunFixtures.v3(source)
+            val bytes = if (version == 2) v3.copyOf(v3.size - 9).also { it[7] = 2 } else v3
+            withStore(file) { store, storage ->
+                store.edit {
+                    it[DataStoreProgressStorage.KEY_VERSION] = version
+                    it[DataStoreProgressStorage.KEY_PAYLOAD] = bytes
+                }
+                val restored = storage.loadOrMigrate("unused", "unused")
+                assertEquals(RunProgressMapping.store(source), RunProgressMapping.store(restored))
+                assertFalse(restored.currentFacts.introMessageRead)
+                assertFalse(restored.completedRuns.getValue(terminal.runId).facts.introMessageRead)
+                assertEquals(mapOf(DialogueId.D4 to ChoiceId.C), restored.currentFacts.record.choices)
+                assertEquals(result.ending, restored.completedRuns.getValue(terminal.runId).ending)
+                assertEquals(4, store.data.first()[DataStoreProgressStorage.KEY_VERSION])
+            }
+            withStore(file) { _, storage ->
+                assertEquals(RunProgressMapping.store(source),
+                    RunProgressMapping.store(storage.loadOrMigrate("unused", "unused")))
+            }
         }
     }
 
@@ -112,7 +183,7 @@ class RunStorageIntegrationTest {
             assertTrue(run.currentFacts.record.choices.isEmpty())
             assertFalse(run.currentFacts.evidence.requiredProgressCompleted)
             val prefs = store.data.first()
-            assertEquals(3, prefs[DataStoreProgressStorage.KEY_VERSION])
+            assertEquals(4, prefs[DataStoreProgressStorage.KEY_VERSION])
             assertNull(prefs[DataStoreProgressStorage.KEY_TUTORIAL_COMPLETED])
             assertEquals("keep", prefs[unrelated])
         }
@@ -129,7 +200,7 @@ class RunStorageIntegrationTest {
         val file = folder.newFile("v2.preferences_pb")
         val run = RunProgressMapping.fromV1(ProgressData(), "run", "owner")
         // v2 ends before the v3 revision (8 bytes) and absent-receipt flag (1 byte).
-        val current = RunProgressCodec.encode(run)
+        val current = HistoricalRunFixtures.v3(run)
         val v2 = current.copyOf(current.size - 9).also { it[7] = 2 }
         withStore(file) { store, storage ->
             store.edit {
@@ -139,7 +210,7 @@ class RunStorageIntegrationTest {
             val result = storage.loadOrMigrate("ignored", "ignored")
             assertEquals(0L, result.revision)
             assertNull(result.lastStart)
-            assertEquals(3, store.data.first()[DataStoreProgressStorage.KEY_VERSION])
+            assertEquals(4, store.data.first()[DataStoreProgressStorage.KEY_VERSION])
             assertArrayEquals(RunProgressCodec.encode(result),
                 store.data.first()[DataStoreProgressStorage.KEY_PAYLOAD])
         }

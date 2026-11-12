@@ -51,3 +51,19 @@ P1 final-device preflight (2026-11-10): `:app:testDebugUnitTest :app:assembleDeb
 | INT-RUN-TERMINAL | 완료 실패 시 Active 유지, 성공 시 이력과 참조 동시 확정, 같은 완료/상충 완료/완료 후 변경/이전 회차 거절 | 테스트 작업 성공 | 최종 조작 UI·센서 미연결 |
 | INT-RUN-COMPILE | :app:assembleDebug | 성공 | release 빌드 미실행 |
 | INT-RUN-DEVICE | 튜토리얼→P1→기록 확인→강제 종료→재실행; 메시지 표시 확인→재실행; 새 게임 실패→재시도 | 미실행 | TODO(user): 사실/큐 복원·큐 제거 유지·실패 전 회차 유지 확인 |
+
+## 핵심 대화 해금 검증 (2026-11-12, 공식 Task ID 미정)
+PR #21 기준 1c07ed98 + feature/dialogue-access-rules 로컬 변경. 아래 INT는 이번 검증 매핑이며 공식 AC를 배정한 것이 아니다.
+story 전체 테스트와 assembleDebug exit 0 / 49s. 추가 저장·코덱 검사 후 RunProgressCodecTest + RunStorageIntegrationTest exit 0 / 13s. XML별 실행·실패·skipped 수치는 미집계.
+
+| 검증 항목 | 대응 테스트 | 실제 결과 | 한계 |
+| --- | --- | --- | --- |
+| INT-DLG-D1 / P1 호환 | DialogueAccessTest.d1RequiresBothFactsAndDoesNotChangeP1Access | 테스트 작업 성공 | 도입 열람 UI 미연결 |
+| INT-DLG-D2 | DialogueAccessTest.d2RequiresEachOfD1P1AndRecord | 8개 사실 조합을 포함한 테스트 작업 성공 | 실제 없는 진행 사실은 생성하지 않음 |
+| INT-DLG-LOCK | unassignedDialogueIsLockedButHistoricalChoicesStayConfirmed, directChooseCannotBypassLocksAndDuplicatesRemainStable | 미배정 잠금·직접 요청·같은 선택/변경 검사 성공 | 신규 플레이 엔딩 도달 불가 |
+| INT-DLG-INTRO | introFailureBlocksOtherRequestsRetriesRestoresAndResets, introCancellationPropagatesAndReconcilesCommittedResult | 실패 상태 보존·차단·재시도·회차 초기화·취소 재확인 성공 | fake I/O 실패 주입 |
+| INT-DLG-HISTORY | historicalMissingPredecessorsAreNotCreatedAndCompletedRunRejectsIntro, 기존 완료/특별 선택 회귀 | 과거 Confirmed 보존·완료 이후 거절 테스트 성공 | 신규 선택 잠금 우회 API 없음 |
+| INT-DLG-FILE | introReadAndChoiceRestoreWithoutConsumingPostP1Queue | 실제 파일 재개방 후 열람·선택·큐 복원 성공 | 첫 scope cancelAndJoin 후 다음 생성 |
+| INT-DLG-MIGRATE | v2AndV3MigrationPreserveIncompleteChoiceHistoryAndCompletedOutcome, 기존 v1 변환/보존, v4IntroFactsRoundTripAndOldDtoCannotClaimMissingFacts | 기존 사실·불완전 선택·당시 엔딩 보존 및 새 열람 false 검사 성공 | 신규 해금 규칙을 복원 필터로 사용하지 않음 |
+| INT-DLG-REGRESSION | story 전체, 기존 ChatEndingModelTest·WipAccessRulesTest 포함 | 테스트 작업 성공, assembleDebug 성공 | release/전체 앱 테스트 미실행 |
+| INT-DLG-DEVICE | B 연결 후 도입 본문 표시→확인 요청→D1 선택→재실행; P1/기록 확인→D2; D3 잠금 및 저장 실패 재시도 확인 | 미실행 | TODO(user): B UI 연결 후 실기기 검증 |

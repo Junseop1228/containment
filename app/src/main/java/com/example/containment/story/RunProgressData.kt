@@ -16,6 +16,7 @@ data class StoredRunFacts(
     val finalChoice: String? = null,
     val scoreRulesVersion: Int = ChatScoreRules.VERSION,
     val endingRulesVersion: Int = EndingRules.VERSION,
+    val introMessageRead: Boolean = false,
 )
 
 data class StoredCompletedRun(
@@ -37,7 +38,7 @@ data class RunProgressData(
 ) {
     companion object {
         /** Active binary format; v2 preparation payloads remain readable. */
-        const val SCHEMA_VERSION = 3
+        const val SCHEMA_VERSION = 4
     }
 }
 
@@ -81,7 +82,8 @@ object RunProgressMapping {
         val special = data.specialChoices.map { enumId<SpecialChoice>(it) }.toSet()
         val history = data.discoveredAtStart.map { enumId<EndingId>(it) }.toSet()
         val pending = data.pendingMessages.map { enumId<MessageId>(it) }
-        if ((data.p1Completed && !data.tutorialCompleted) ||
+        if ((data.introMessageRead && !data.tutorialCompleted) ||
+            (data.p1Completed && !data.tutorialCompleted) ||
             (data.firstRecordViewed && !data.p1Completed) ||
             (pending.isNotEmpty() && !data.firstRecordViewed) ||
             (data.evidence.requiredProgressCompleted && !data.firstRecordViewed)
@@ -98,6 +100,7 @@ object RunProgressMapping {
             data.finalChoice?.let { enumId<FinalChoice>(it) },
             data.scoreRulesVersion,
             data.endingRulesVersion,
+            data.introMessageRead,
         )
         if (special.any { !EndingRules.specialAllowed(it, facts.record, facts.endingConditions()) }) {
             invalid(RunDataError.INVALID_SPECIAL)
@@ -113,6 +116,9 @@ object RunProgressMapping {
         if (data.revision < 0 || (data.schemaVersion == 2 && (data.revision != 0L || data.lastStart != null))) {
             invalid(RunDataError.INVALID_PROGRESS)
         }
+        if (data.schemaVersion < 4 &&
+            (data.activeRun?.introMessageRead == true || data.completedRuns.any { it.facts.introMessageRead })
+        ) invalid(RunDataError.INVALID_PROGRESS)
         id(data.localOwnerId)
         if ((data.activeRun == null) == (data.completedRunReference == null)) {
             invalid(RunDataError.INVALID_REFERENCE)
@@ -168,6 +174,7 @@ object RunProgressMapping {
         finalChoice = facts.finalChoice?.name,
         scoreRulesVersion = facts.scoreRulesVersion,
         endingRulesVersion = facts.endingRulesVersion,
+        introMessageRead = facts.introMessageRead,
     )
 
     fun store(progress: RunProgress): RunProgressData {

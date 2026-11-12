@@ -23,6 +23,7 @@ data class RunFacts(
     val finalChoice: FinalChoice? = null,
     val scoreRulesVersion: Int = ChatScoreRules.VERSION,
     val endingRulesVersion: Int = EndingRules.VERSION,
+    val introMessageRead: Boolean = false,
 ) {
     fun endingConditions() = EndingConditions(
         runStartHistory,
