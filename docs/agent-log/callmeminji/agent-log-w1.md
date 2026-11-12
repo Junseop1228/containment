@@ -171,3 +171,34 @@ PR #19(6913957)에 의존하는 후속 저장 준비 모델을 기존 앱 v1 경
 - 실행: `.\gradlew.bat :app:testDebugUnitTest --tests 'com.example.containment.story.RunProgressCodecTest'`, BUILD SUCCESSFUL in 20s / exit 0. 실제 결함 수정에 관련된 코덱 테스트만 실행했고 전체 story 작업은 이번 검토에서 반복하지 않았다. XML별 집계 미확인.
 - 첫 실패 입력: 해당 테스트 파일은 미추적이므로 git diff/ls-files에 이전 버전이 없어 실패 직전 Git diff 확인은 불가. 대화의 실제 편집 도구 기록에서 RunEvidence(finalOperationCompleted=true) → active().evidence.copy(finalOperationCompleted=true)를 확인했다. 날씨 근거를 유지하는 변경이고 기대 INVALID_COMPLETION은 유지하여 의도한 완료 상태를 검사한다.
 - 이번 검토 변경은 RunProgressCodec.kt, RunProgressCodecTest.kt, 이 로그뿐이다. 운영 저장/UI/빌드 및 미추적 Gradle 파일은 그대로 보존한다.
+
+## 실제 Repository·DataStore 회차 저장 통합 재개 / Task ID 미정 (2026-11-12)
+
+### Purpose of agent use
+크레딧 소진으로 중단된 기존 미커밋 구현을 보존하고 현재 코드와 문서·테스트의 불일치를 바로잡아 실제 저장 통합을 검증했다.
+
+### Key prompts
+1. 이전 작업을 삭제/재작성하지 말고 현재 브랜치·HEAD·diff·신규 파일·문서·로그와 테스트 상태를 먼저 확인하여 한국어로 보고.
+2. 단일 Repository/DataStore/RunProgress 원본, 신규 명령 저장 성공 후 확정, WIP 실패 후보·재시도, 완료·새 회차·마이그레이션·취소/원본 보존 계약을 마무리. Git 변경 명령·빌드 환경 변경·새 라이브러리 금지.
+3. 실제 테스트·빌드 결과와 UI/외부 원장 미연결 경계를 기록.
+
+### What the agent changed and verified
+- 도구: 사용자 확인 기준 Android Studio Built-in Agent. 실제 사용한 워크스페이스 도구는 studio_* MCP. 표시 모델명은 미확인(TODO(user)); 추측하거나 과거 모델명을 재사용하지 않았다.
+- 시작 상태: feature/run-progress-integration, HEAD 94498fd666180318b9d015c25605c5d2271260bb, staged 없음. 기존 story 8개 수정 파일과 미추적 RunCommand.kt를 이어받았다. 미추적 gradle/gradle-daemon-jvm.properties는 읽기/수정/삭제하지 않고 보존했다. 원격 PR 머지 상태는 조회하지 않았다.
+- 이어받은 구현: ProgressRepository/Storage의 단일 회차 원본·명령/저장 후보·worker/Mutex·revision·완료/새 회차 처리, RunProgress/DTO/Codec v3 확장, SaveStatus/이벤트/새 게임 결과 타입. 이번 로그에서 이 구현을 새로 전부 작성했다고 집계하지 않는다.
+- 이번 코드 보완: ProgressRepository의 이전 회차 완료 요청을 현재 회차 확인 전에 성공 반환하던 경로 차단, 파생 snapshot 관찰의 동일 객체 중복 방출 방지. Codec/DTO의 준비 전용이라는 오래된 KDoc 정정.
+- 테스트: ProgressRepositoryTest Storage 대역을 새 계약에 맞춤. 오류/구형 JSON에서 새 게임으로 원본을 지우던 기대는 이번 사용자 원본 보존 정책에 따라 거절·보존 검사로 변경했다. 미래 버전 거절 테스트는 활성 v3 대신 v4 입력을 사용하며 기대값을 약화하지 않았다. 기존 테스트 삭제 없음.
+- 신규 RunIntegrationTest: 초기 저장 실패, 선택/특별/조건 실패, WIP 재저장, 미해결 후보 차단, 완료 원자성·시각 유지·중복/상충·완료 이후 거절·이전 회차 거절, 새 회차 실패/처리 기록/오래된 재전달, 호출자 취소와 worker 취소 결과 재확인, 동시 순서.
+- 신규 RunStorageIntegrationTest: 실제 Preferences 파일의 암묵적 v1 보존 변환·관계없는 키 보존, PR #20 v2→v3, commit 전 마이그레이션 실패 주입, 미지원/타입/모순/혼합/marker 불일치 원본 보존, 과거 revision 쓰기 차단, 선택·완료 이력·Start receipt 재생성 복원. 같은 파일 재개방 전에 첫 scope cancelAndJoin 완료.
+- 실행 1: story 전체 + assembleDebug, exit 1 / 69 tests completed, 2 failed / 3m 3s. 두 실패는 기존 미래 버전 입력 3이 새 지원 버전이 된 문제였다.
+- 실행 2: `.\gradlew.bat :app:testDebugUnitTest --tests 'com.example.containment.story.*' :app:assembleDebug --console=plain`, exit 0 / BUILD SUCCESSFUL in 52s. story 회귀 및 debug 호출부 컴파일 호환 확인.
+- 실행 3: 추가 실제 파일 완료/선택/receipt 복원 테스트 후 `.\gradlew.bat :app:testDebugUnitTest --tests 'com.example.containment.story.RunStorageIntegrationTest' --console=plain`, exit 0 / BUILD SUCCESSFUL in 9s. 소스와 Gradle 완료 출력으로 결과 확인. IDE find_files에 test-results XML이 노출되지 않아 XML별 tests/failures/skipped 수치는 집계하지 않았고 제외 정책을 우회하지 않았다.
+- 문서: contracts.md 8절 활성 통합 계약, A.md의 Task ID 미정 통합 항목, verification.md의 검증 매핑 추가. 이전 준비 단계/로그는 보존했다.
+- 제한: UI/센서/Navigation·대사·배점·엔딩 규칙·외부 API·의존성·AGP/Kotlin/SDK/Wrapper 미변경. 신규 명령 UI 미연결, 영구 단서 외부 원장 미연결, 로컬 이력의 실제 계정 자동 귀속 없음. 새 Android UI 컴포넌트 구현으로 집계하지 않는다.
+- 실기기/전체 앱 테스트/release 빌드 미실행. 기기 절차와 미확인 결과는 verification.md에 TODO(user). git add/commit/push/pull/merge/rebase/reset/clean 및 브랜치 생성·전환 미실행.
+
+### Errors and manual fixes
+- 첫 테스트의 스키마 3 거절 입력 2건을 지원 범위에 맞춰 4로 변경 후 성공 확인. 기대 거절 사유는 유지했다.
+- 기존 테스트의 Flow first 호출을 잘못된 패키지 함수 형태로 편집해 IDE 오류 2건이 발생했으나 확장 함수 import와 data.first()로 고친 뒤 컴파일 성공했다.
+- git diff가 기본 pager에서 대기하여 q로 종료하고 --no-pager 읽기 명령으로 다시 확인했다. 파일/Git 상태 변경 없음.
+- 컴파일러 메타데이터 및 DataStore protobuf Unsafe deprecation 경고는 남았으나 빌드 성공. Gradle 환경 설정 변경·우회·무한 재시도 없음. 사용자 수동 수정은 이번 대화에서 보고되지 않았다.

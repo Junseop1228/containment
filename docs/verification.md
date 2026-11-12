@@ -37,3 +37,17 @@ P1 final-device preflight (2026-11-10): `:app:testDebugUnitTest :app:assembleDeb
 | TODO(user) | TODO(user) | 중력 | 손에 들고 왼쪽 가장자리를 내림 | 기울기 값: TODO(user) | — |
 | TODO(user) | TODO(user) | 중력 | 화면을 바닥으로 엎음 | gz 값: TODO(user) | `FACE_DOWN_THRESHOLD_MS2` (현재 −5.0 잠정) |
 | TODO(user) | TODO(user) | 선형가속도 | 가볍게 흔들기 | `linAccel` 최대값: TODO(user) | 흔들기 임계값(DEC-02) 확인 |
+
+## 회차 저장 통합 검증 (2026-11-12, 공식 Task ID 미정)
+아래 INT는 이번 검증 항목이며 공식 AC를 새로 배정한 것이 아니다. 기준 HEAD 94498fd + 보존한 미커밋 변경. story 전체 테스트와 assembleDebug 성공(exit 0, 52s), 추가 실제 복원 테스트 후 RunStorageIntegrationTest 성공(exit 0, 9s). XML별 수치 미집계.
+
+| AC/INT ID | 입력·검증 방법 | 실제 결과 | 남은 확인 |
+| --- | --- | --- | --- |
+| AC-A3-WIP-01 / INT-RUN-RESTORE | ProgressRepositoryTest의 실제 WIP 파일 복원, RunStorageIntegrationTest의 v1/v2 변환 및 완료·선택·receipt 새 인스턴스 복원 | 테스트 작업 성공 | 실기기 TODO(user) |
+| AC-A3-WIP-02 / INT-RUN-FAILURE | RunIntegrationTest의 선택/특별/조건/완료/새 회차 실패·공개 상태 유지·후보 차단·동일 재시도 | 테스트 작업 성공 | UI 신규 명령 미연결 |
+| AC-A3-WIP-03 / INT-RUN-PRESERVE | 실제 DataStore 미지원/혼합/내외 버전 불일치/타입/모순, 마이그레이션 commit 전 실패 주입 | 오류·원본 보존 테스트 작업 성공 | 물리 디스크 고장 주입은 미실행; 손상 자동 복구 없음 |
+| AC-A3-WIP-04 / INT-RUN-START | Start 실패·응답 유실 중복·다음 회차 이후 과거 요청·이력/큐 초기화 | 테스트 작업 성공 | runId 없는 호환 함수의 프로세스 간 식별 한계 |
+| AC-A3-WIP-05 / INT-RUN-ORDER | WIP 중복 재저장, 동시 요청, 호출자 취소, 저장 후 CancellationException 및 readCurrent 재확인 | 테스트 작업 성공 | 프로세스 강제 종료 시점별 기기 시험 TODO(user) |
+| INT-RUN-TERMINAL | 완료 실패 시 Active 유지, 성공 시 이력과 참조 동시 확정, 같은 완료/상충 완료/완료 후 변경/이전 회차 거절 | 테스트 작업 성공 | 최종 조작 UI·센서 미연결 |
+| INT-RUN-COMPILE | :app:assembleDebug | 성공 | release 빌드 미실행 |
+| INT-RUN-DEVICE | 튜토리얼→P1→기록 확인→강제 종료→재실행; 메시지 표시 확인→재실행; 새 게임 실패→재시도 | 미실행 | TODO(user): 사실/큐 복원·큐 제거 유지·실패 전 회차 유지 확인 |

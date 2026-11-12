@@ -32,10 +32,12 @@ data class RunProgressData(
     val activeRun: StoredRunFacts? = null,
     val completedRunReference: String? = null,
     val completedRuns: List<StoredCompletedRun> = emptyList(),
+    val revision: Long = 0,
+    val lastStart: RunStartReceipt? = null,
 ) {
     companion object {
-        /** Candidate format only; does not change ProgressData.SCHEMA_VERSION or DataStore. */
-        const val SCHEMA_VERSION = 2
+        /** Active binary format; v2 preparation payloads remain readable. */
+        const val SCHEMA_VERSION = 3
     }
 }
 
@@ -107,7 +109,10 @@ object RunProgressMapping {
     }
 
     fun restore(data: RunProgressData): RunProgress {
-        if (data.schemaVersion != RunProgressData.SCHEMA_VERSION) invalid(RunDataError.UNSUPPORTED_SCHEMA)
+        if (data.schemaVersion !in 2..RunProgressData.SCHEMA_VERSION) invalid(RunDataError.UNSUPPORTED_SCHEMA)
+        if (data.revision < 0 || (data.schemaVersion == 2 && (data.revision != 0L || data.lastStart != null))) {
+            invalid(RunDataError.INVALID_PROGRESS)
+        }
         id(data.localOwnerId)
         if ((data.activeRun == null) == (data.completedRunReference == null)) {
             invalid(RunDataError.INVALID_REFERENCE)
@@ -134,7 +139,19 @@ object RunProgressMapping {
             if (reference !in completed) invalid(RunDataError.INVALID_REFERENCE)
             CurrentRun.Completed(reference)
         }
-        return RunProgress(LocalRunOwner(data.localOwnerId), current, completed)
+        data.lastStart?.let {
+            id(it.requestId)
+            id(it.expectedRunId)
+            id(it.newRunId)
+            val currentId = when (current) {
+                is CurrentRun.Active -> current.facts.runId
+                is CurrentRun.Completed -> current.runId
+            }
+            if (it.expectedRunId == it.newRunId || it.newRunId != currentId) {
+                invalid(RunDataError.INVALID_REFERENCE)
+            }
+        }
+        return RunProgress(LocalRunOwner(data.localOwnerId), current, completed, data.revision, data.lastStart)
     }
 
     private fun storeFacts(facts: RunFacts) = StoredRunFacts(
@@ -156,6 +173,8 @@ object RunProgressMapping {
     fun store(progress: RunProgress): RunProgressData {
         val data = RunProgressData(
             localOwnerId = progress.owner.id,
+            revision = progress.revision,
+            lastStart = progress.lastStart,
             activeRun = (progress.current as? CurrentRun.Active)?.let { storeFacts(it.facts) },
             completedRunReference = (progress.current as? CurrentRun.Completed)?.runId,
             completedRuns = progress.completedRuns.entries.sortedBy { it.key }.map { (key, value) ->

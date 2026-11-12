@@ -75,5 +75,15 @@ B·C군 리뷰 전 연결 제안을 유지하며, 기존 후반부 AC는 이번 
 - 상세 저장 형식·복원/소유 범위·후속은 contracts.md 7절. 새 라이브러리·빌드 설정 변경 없음.
 - 미구현/미검증: 파일 마이그레이션 실행, 새 게임 저장, 동시성, 응답 유실, 계정 인증/이전/동기화, 실제 API/UI 연결.
 
+## 실제 Repository·DataStore 회차 저장 통합 / Task ID 미정
+- 사용자 승인 범위: PR #20 기준 feature/run-progress-integration의 기존 미커밋 구현을 보존하고 검증·보완. 기존 A3 AC를 대체하는 공식 Task ID는 배정하지 않았다.
+- 구현: 같은 ProgressRepository/Preferences 파일에서 RunProgress를 단일 원본으로 사용. WIP 메모리 우선 저장, 신규 명령 디스크 우선 확정, 미해결 후보 차단·동일 재시도, revision/회차 검사, 완료 원자 저장, 완료 이력 보존 새 회차, 마지막 Start receipt 영속화.
+- 형식: 운영 v1 타입 키와 PR #20 준비 바이너리 v2를 엄격히 읽고 활성 바이너리 v3로 원자 변환. 타입·논리·marker 불일치/미지원/읽기 오류에서는 원본 보존 및 일반 새 게임 거절. 상세 계약은 contracts.md 8절.
+- 검증: ProgressRepositoryTest의 14개 기존 테스트를 새 Storage 인터페이스에 맞춤. 파괴적 오류 복구 기대값은 이번 사용자 원본 보존 정책에 맞춰 거절·보존 검사로 변경했다. RunProgressCodecTest의 미래 버전 입력은 지원 버전 3에서 4로 변경했으며 거절 기대는 유지했다.
+- 신규 RunIntegrationTest: 마이그레이션 실패·선택/특별 선택/조건/완료/새 회차 실패·후보 차단·중복·이전 회차·완료 후 변경·WIP 재저장·취소/동시 요청. RunStorageIntegrationTest: 실제 파일 v1/v2 변환·실패 트랜잭션·원본 보존·revision 충돌·새 인스턴스의 완료/선택/Start receipt 복원. 첫 scope cancelAndJoin 후 다음 인스턴스를 생성한다.
+- 실제 실행: story 전체 테스트 및 assembleDebug 명령 exit 0 / BUILD SUCCESSFUL in 52s. 이후 추가한 실제 완료 이력/선택/receipt 복원 테스트를 포함한 RunStorageIntegrationTest 명령 exit 0 / BUILD SUCCESSFUL in 9s. 최초 실행 69개 중 2실패는 미래 버전 입력이 활성 v3와 겹친 테스트 문제였으며 위 변경 후 성공했다. XML별 수치는 IDE 검색에서 결과 파일이 노출되지 않아 집계하지 않았다.
+- 미완료/미연결: 신규 명령 UI, D1~D5 해금 순서, 최종 센서 조작, 영구 단서 외부 원장·계정 귀속, 외부 API. 실제 기기·전체 앱 테스트·release 빌드는 미실행. Android UI 컴포넌트를 추가한 작업이 아니다.
+- 기존 초기화 실패에서 새 게임으로 복구하던 정책은 원본 보존으로 변경했다. runId 없는 기존 콜백 보호 한계와 resetNewGame의 프로세스 간 요청 식별 한계를 contracts.md 8절에 기록했다.
+
 ## 주차 목표
 - 2주차: 콘텐츠 목록·홈 골격, P1 후 메시지, 저장 모델 / 3주차: P2 조건, 잠금·손상, 이어하기 / 4주차: P3·P4·최종 진입, 엔딩 저장 / 5주차: 검증

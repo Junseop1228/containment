@@ -9,4 +9,8 @@ sealed interface SaveStatus {
     data object Saved : SaveStatus
 
     data class SaveFailed(val cause: Throwable) : SaveStatus
+
+    data class ValidationFailed(val cause: Throwable) : SaveStatus
+
+    data object ReconciliationRequired : SaveStatus
 }
