@@ -107,3 +107,33 @@ A2-01 모델을 재사용해 진행 이벤트의 순서·중복 방지, 관찰 �
 - 정규식 기반 JSON 파싱을 제거하고 DataStore Preferences의 타입이 있는 키(`schema_version`, Boolean 키 3종, 콤마 구분 `pending_messages` 키)로 전환하여 파싱 정규식 한계를 극복하고 단일 `dataStore.edit` 블록에서 원자적으로 저장함.
 - 미배포 WIP 단계의 구형 JSON 키(`progress_data`)가 존재할 경우 조용히 초기화하지 않고 `LegacyDataFormatException`으로 감지하여 `InitializationState.Error` 처리 후 새 게임 초기화 복구 경로 제공.
 - 실제 DataStore 파일 테스트에서 첫 번째 scope를 `cancel()` 후 `job.join()`으로 완전한 종료를 확인한 뒤 두 번째 DataStore/Repository 인스턴스를 생성하여 활성 인스턴스 중복을 방지함.
+
+## 채팅·엔딩 모델 / Task ID 미정
+
+### Purpose of agent use
+A군의 채팅 선택 기록·점수 계산·순수 엔딩 판정을 UI·센서·저장 연결과 분리해 구현하고 승인된 규칙을 단위 테스트하기 위해 사용했다.
+
+### Key prompts
+1. 기존 프로젝트 조회·설계만 수행하고 진행·저장 연결, 새 기획과 차이, 첫 독립 작업을 한국어로 설명.
+2. 승인된 15항목 배점, 최초 선택·중복·변경 거절, 특별 조건, 아홉 엔딩 및 준비 조건을 순수 모델로 구현. 기존 저장 모델·UI·센서·의존성 변경 금지.
+3. fetch 후 main이 뒤처진 것을 보고한 뒤, 사용자 추가 승인으로 `git merge --ff-only origin/main`만 수행하고 최신 코드를 재확인한 후 `feature/chat-ending-model`에서 작업.
+
+### What the agent changed and verified
+- Agent: 사용자 확인 기준 Android Studio Built-in Agent. 이번 표시 모델명: 미확인. 이전 절의 모델 정보를 이번 작업에 재사용하지 않았다.
+- Git: origin 일치 확인 후 fetch로 원격 추적 정보만 갱신. 로컬 main이 7커밋 뒤처져 첫 요청에서는 중단. 추가 승인 후 7920380 → 651b86e87ad77058fcf369758a00793ea9fad55a fast-forward 성공, 별도 merge commit 없음. 해당 기준에서 feature/chat-ending-model 생성. add/commit/push/pull/rebase/reset 미실행.
+- Files: `story/ChatChoices.kt`, `story/EndingRules.kt`, `story/ChatEndingModelTest.kt`(test 소스), `docs/tasks/A.md`, `docs/spec/contracts.md`, 이 로그.
+- Behavior: 방어적 복사·수정 불가능한 기록, 순수 선택 전이 결과, 기록 기반 점수, 특별 선택 선행 조건과 판정 시 재검사, 준비 미완료·모순 거절, 그룹 내 히든→조건부→기본 판정. 배점/판정 규칙 버전 각각 1.
+- Tests: `.\gradlew.bat :app:testDebugUnitTest --tests 'com.example.containment.story.*'` 실행, exit 0 / BUILD SUCCESSFUL in 2m 10s. 신규 ChatEndingModelTest 및 기존 story 회귀를 지정한 테스트 작업이 성공했다. 신규 소스에는 @Test 11개가 있으며 15배점·A/B/C·243조합·9엔딩·선행 조건 누락·중복/변경 거절·불변성·실제 도달 경계를 검사한다.
+- Other checks: 이전 구현 마무리에서 `git diff --check` 통과(exit 0). PR 전 최종 검토에서는 코드 변경 없이 기존 결과를 사용하며 수치 집계를 위한 테스트 재실행은 하지 않는다.
+- 검증 한계: app/build/test-results/testDebugUnitTest 조회가 IDE AI exclude 정책으로 차단되어 XML별 실행/실패/skipped 개수는 직접 집계하지 못했다. 결과 파일 접근을 우회하지 않았다. 테스트 실패는 Gradle 출력에 보고되지 않았으며, 전체 앱 테스트/실기기 실행은 하지 않았다.
+- Environment: 기존 Wrapper Gradle 9.6.0, Launcher Java 21.0.7, daemon 요구 Java 25(기존 미추적 파일 기준). `gradlew --version` 확인 후 설정 변경 없이 테스트 성공. 컴파일러 메타데이터 및 DataStore protobuf Unsafe deprecation 경고가 있었고 빌드는 성공했다.
+- Scope: 기존 ProgressState/Store/Repository/Storage·스키마·UI·Navigation·MainActivity·센서·라이브러리 미변경. 기존 미추적 gradle/gradle-daemon-jvm.properties 보존. Android UI 컴포넌트를 새로 구현한 것으로 집계하지 않는다.
+- Device check: 미실행. 이 모델은 순수 Kotlin이며 실제 회차 귀속·해금·센서 확정·저장·앱 재실행 검증은 후속 통합 대상이다.
+
+### Errors and manual fixes
+- 이전 조회 보고에서 배점 범위를 신뢰 0~9/통제 2~10으로 잘못 계산했다. 별도 표를 근거로 사용한 것이 아니라 명시된 표를 잘못 계산한 오류다. 사용자 정정에 따라 승인 표를 구현·테스트했고 전부 A=(7,10), B=(10,0), C=(0,10), 통제 도달값은 0/2/4/6/8/10이다.
+- 최신 40a461c에는 Repository 초기 복원 및 튜토리얼 흔들기/P1/기록 이벤트 연결이 존재한다. 이전 7920380 기준의 미연결·수동 튜토리얼 보고를 정정했다. 실제 기기 동작은 이번에 검증하지 않았다.
+- 기존 FIRST_UNKNOWN_MESSAGE가 post-P1 대기열에도 사용되는 코드와 사용자가 원하는 도입 메시지 역할의 차이는 기록만 남기고 기존 연결을 변경하지 않았다.
+- 코드 작성 도중 아직 생성 전인 EndingRules/EndingConditions 참조가 IDE에 일시 표시됐지만 두 파일 생성 후 검사에서 오류는 없었고 테스트 컴파일도 성공했다.
+- docs/spec/contracts.md 끝의 추가 빈 줄을 diff 검사에서 발견해 제거했다. 사용자 수동 수정은 이번 대화에서 보고되지 않았다.
+- RecoveredFromCorruption 복구 경로 부재는 별도 기존 이슈로 문서화했으며 수정하지 않았다. README의 Gemini-only 문구와 Codex 허용 여부는 기존 이력을 보존하고 규칙 자체를 수정하지 않았다.
