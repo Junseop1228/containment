@@ -1,0 +1,187 @@
+package com.example.containment.story
+
+/** Raw storage DTOs retain lists so conflicting duplicates cannot disappear in a Map/Set. */
+data class StoredChatChoice(val dialogue: String, val choice: String)
+
+data class StoredRunFacts(
+    val runId: String,
+    val tutorialCompleted: Boolean = false,
+    val p1Completed: Boolean = false,
+    val firstRecordViewed: Boolean = false,
+    val pendingMessages: List<String> = emptyList(),
+    val choices: List<StoredChatChoice> = emptyList(),
+    val specialChoices: List<String> = emptyList(),
+    val discoveredAtStart: List<String> = emptyList(),
+    val evidence: RunEvidence = RunEvidence(),
+    val finalChoice: String? = null,
+    val scoreRulesVersion: Int = ChatScoreRules.VERSION,
+    val endingRulesVersion: Int = EndingRules.VERSION,
+)
+
+data class StoredCompletedRun(
+    val facts: StoredRunFacts,
+    val trust: Int,
+    val control: Int,
+    val ending: String,
+    val completedAtMillis: Long,
+)
+
+data class RunProgressData(
+    val schemaVersion: Int = SCHEMA_VERSION,
+    val localOwnerId: String,
+    val activeRun: StoredRunFacts? = null,
+    val completedRunReference: String? = null,
+    val completedRuns: List<StoredCompletedRun> = emptyList(),
+) {
+    companion object {
+        /** Candidate format only; does not change ProgressData.SCHEMA_VERSION or DataStore. */
+        const val SCHEMA_VERSION = 2
+    }
+}
+
+enum class RunDataError {
+    UNSUPPORTED_SCHEMA, UNSUPPORTED_RULES, INVALID_ID, DUPLICATE_ENTRY,
+    INVALID_PROGRESS, INVALID_SPECIAL, INVALID_REFERENCE, INVALID_COMPLETION,
+    MALFORMED_FORMAT,
+}
+
+class InvalidRunDataException(val reason: RunDataError) :
+    IllegalArgumentException("Invalid run data: $reason")
+
+/** Strict conversion boundary. Domain construction alone does not validate imported data. */
+object RunProgressMapping {
+    private fun invalid(reason: RunDataError): Nothing = throw InvalidRunDataException(reason)
+
+    private fun id(value: String) {
+        if (value.isBlank() || value.length > 128) invalid(RunDataError.INVALID_ID)
+    }
+
+    private inline fun <reified T : Enum<T>> enumId(value: String): T =
+        enumValues<T>().firstOrNull { it.name == value } ?: invalid(RunDataError.INVALID_ID)
+
+    private fun <T> unique(values: List<T>) {
+        if (values.distinct().size != values.size) invalid(RunDataError.DUPLICATE_ENTRY)
+    }
+
+    private fun restoreFacts(data: StoredRunFacts): RunFacts {
+        id(data.runId)
+        if (data.scoreRulesVersion != ChatScoreRules.VERSION ||
+            data.endingRulesVersion != EndingRules.VERSION
+        ) invalid(RunDataError.UNSUPPORTED_RULES)
+        // Inspect raw entries before constructing maps or sets.
+        unique(data.choices.map { it.dialogue })
+        unique(data.specialChoices)
+        unique(data.discoveredAtStart)
+        unique(data.pendingMessages)
+        val choices = data.choices.map {
+            enumId<DialogueId>(it.dialogue) to enumId<ChoiceId>(it.choice)
+        }.toMap()
+        val special = data.specialChoices.map { enumId<SpecialChoice>(it) }.toSet()
+        val history = data.discoveredAtStart.map { enumId<EndingId>(it) }.toSet()
+        val pending = data.pendingMessages.map { enumId<MessageId>(it) }
+        if ((data.p1Completed && !data.tutorialCompleted) ||
+            (data.firstRecordViewed && !data.p1Completed) ||
+            (pending.isNotEmpty() && !data.firstRecordViewed) ||
+            (data.evidence.requiredProgressCompleted && !data.firstRecordViewed)
+        ) invalid(RunDataError.INVALID_PROGRESS)
+        val facts = RunFacts(
+            data.runId,
+            ProgressSnapshot(
+                ProgressState(data.tutorialCompleted, data.p1Completed, data.firstRecordViewed),
+                pending,
+            ),
+            ChatChoiceRecord(choices, special),
+            RunStartHistory(history),
+            data.evidence,
+            data.finalChoice?.let { enumId<FinalChoice>(it) },
+            data.scoreRulesVersion,
+            data.endingRulesVersion,
+        )
+        if (special.any { !EndingRules.specialAllowed(it, facts.record, facts.endingConditions()) }) {
+            invalid(RunDataError.INVALID_SPECIAL)
+        }
+        if (facts.evidence.finalOperationCompleted && facts.finalChoice == null) {
+            invalid(RunDataError.INVALID_COMPLETION)
+        }
+        return facts
+    }
+
+    fun restore(data: RunProgressData): RunProgress {
+        if (data.schemaVersion != RunProgressData.SCHEMA_VERSION) invalid(RunDataError.UNSUPPORTED_SCHEMA)
+        id(data.localOwnerId)
+        if ((data.activeRun == null) == (data.completedRunReference == null)) {
+            invalid(RunDataError.INVALID_REFERENCE)
+        }
+        unique(data.completedRuns.map { it.facts.runId })
+        val completed = data.completedRuns.map { saved ->
+            val facts = restoreFacts(saved.facts)
+            val result = EndingRules.evaluate(facts.endingInput())
+            if (saved.completedAtMillis < 0 || result !is EndingResult.Determined ||
+                result.ending != enumId<EndingId>(saved.ending) ||
+                result.score != ChatScore(saved.trust, saved.control)
+            ) invalid(RunDataError.INVALID_COMPLETION)
+            facts.runId to CompletedRun(facts, result.score, result.ending, saved.completedAtMillis)
+        }.toMap()
+        val current = data.activeRun?.let {
+            val facts = restoreFacts(it)
+            if (facts.runId in completed) invalid(RunDataError.INVALID_REFERENCE)
+            // A completed operation must be committed together with its archive entry.
+            if (facts.evidence.finalOperationCompleted) invalid(RunDataError.INVALID_COMPLETION)
+            CurrentRun.Active(facts)
+        } ?: run {
+            val reference = data.completedRunReference!!
+            id(reference)
+            if (reference !in completed) invalid(RunDataError.INVALID_REFERENCE)
+            CurrentRun.Completed(reference)
+        }
+        return RunProgress(LocalRunOwner(data.localOwnerId), current, completed)
+    }
+
+    private fun storeFacts(facts: RunFacts) = StoredRunFacts(
+        runId = facts.runId,
+        tutorialCompleted = facts.wip.progress.tutorialCompleted,
+        p1Completed = facts.wip.progress.p1Completed,
+        firstRecordViewed = facts.wip.progress.firstRecordViewed,
+        pendingMessages = facts.wip.pendingMessages.map { it.name },
+        choices = facts.record.choices.entries.sortedBy { it.key.ordinal }
+            .map { StoredChatChoice(it.key.name, it.value.name) },
+        specialChoices = facts.record.specialChoices.sortedBy { it.ordinal }.map { it.name },
+        discoveredAtStart = facts.runStartHistory.discoveredEndings.sortedBy { it.ordinal }.map { it.name },
+        evidence = facts.evidence,
+        finalChoice = facts.finalChoice?.name,
+        scoreRulesVersion = facts.scoreRulesVersion,
+        endingRulesVersion = facts.endingRulesVersion,
+    )
+
+    fun store(progress: RunProgress): RunProgressData {
+        val data = RunProgressData(
+            localOwnerId = progress.owner.id,
+            activeRun = (progress.current as? CurrentRun.Active)?.let { storeFacts(it.facts) },
+            completedRunReference = (progress.current as? CurrentRun.Completed)?.runId,
+            completedRuns = progress.completedRuns.entries.sortedBy { it.key }.map { (key, value) ->
+                if (key != value.facts.runId) invalid(RunDataError.INVALID_REFERENCE)
+                StoredCompletedRun(
+                    storeFacts(value.facts), value.score.trust, value.score.control,
+                    value.ending.name, value.completedAtMillis,
+                )
+            },
+        )
+        restore(data)
+        return data
+    }
+
+    /** Pure v1 candidate conversion: no file access, writes, clock, or random IDs. */
+    fun fromV1(data: ProgressData, runId: String, localOwnerId: String): RunProgress {
+        if (data.version != 1) invalid(RunDataError.UNSUPPORTED_SCHEMA)
+        return restore(RunProgressData(
+            localOwnerId = localOwnerId,
+            activeRun = StoredRunFacts(
+                runId = runId,
+                tutorialCompleted = data.tutorialCompleted,
+                p1Completed = data.p1Completed,
+                firstRecordViewed = data.firstRecordViewed,
+                pendingMessages = data.pendingMessages,
+            ),
+        ))
+    }
+}
