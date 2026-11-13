@@ -16,8 +16,8 @@
 | `messages?conversationId={conversationId}` | 메시지 특정 대화 상세 (`MessagesScreen`) | `conversationId` (선택, 예: `"UNKNOWN"`) | 푸시 알림 타격 시 직접 진입 경로 |
 | `home` | 가상 OS 홈 화면 (`HomeScreen`) | 없음 | 앱 그리드 (Messages, Files, Device, Settings, Archive, Containment) |
 | `puzzle/p1` | P1 기울기 퍼즐 (`P1PuzzleScreen`) | 없음 | P1 신호 정렬 퍼즐 |
-| `puzzle/p2` | P2 퍼즐 (예정) | 없음 | P2 퍼즐 |
-| `puzzle/p3` | P3 회전 다이얼 퍼즐 (예정) | 없음 | P3 링 정렬 퍼즐 |
+| `puzzle/p2` | P2 모스부호 디코더 퍼즐 (`P2PuzzleScreen`) | 없음 | P2 3단계 키워드 모스부호 해독 퍼즐 (진동/시각 신호, 수신기 복구, 종이 매뉴얼, 디버그/릴리즈 구분) |
+| `puzzle/p3` | P3 조도센서 빛 해독 퍼즐 (`docs/spec/p3-light-puzzle.md`) | 없음 | P3 조도센서 기반 밝기별 글자 발견 및 조합 퍼즐 (예정) |
 | `puzzle/p4` | P4 터치 분류 퍼즐 (예정) | 없음 | P4 기록 분류 퍼즐 |
 | `qr_scan` | QR 코드 스캔 (예정) | 없음 | 카메라 QR 스캔 |
 | `record_detail/{recordId}` | 해금 기록 상세 화면 | `recordId` (String) | 예: `CR-9092-B` |

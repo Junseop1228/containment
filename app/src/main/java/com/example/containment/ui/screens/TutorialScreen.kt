@@ -3,6 +3,7 @@ package com.example.containment.ui.screens
 import android.util.Log
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,6 +39,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
+import com.example.containment.BuildConfig
 import com.example.containment.judge.JudgeEvent
 import com.example.containment.judge.JudgeState
 import com.example.containment.judge.TutorialShakeJudge
@@ -54,6 +56,7 @@ import com.example.containment.ui.theme.DarkBackground
 import com.example.containment.ui.theme.PanelBackground
 import com.example.containment.ui.theme.TextMuted
 import com.example.containment.ui.theme.TextPrimary
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @Composable
@@ -70,6 +73,7 @@ fun TutorialScreen(
     var completed by rememberSaveable { mutableStateOf(false) }
     var isSaving by remember { mutableStateOf(false) }
     var saveFailedError by remember { mutableStateOf<Throwable?>(null) }
+    var debugStep by rememberSaveable { mutableStateOf(0) }
 
     // Restoration Ready latch to prevent restored core from resetting when moving after accumulation
     var restorationReady by rememberSaveable { mutableStateOf(false) }
@@ -160,13 +164,49 @@ fun TutorialScreen(
             Spacer(modifier = Modifier.height(20.dp))
 
             // Tutorial Lottie View (Overlaying 9 assets per README contract)
-            TutorialLottieView(
-                restoreProgress = effectiveRestore,
-                stabilizeProgress = effectiveStabilize,
-                impact = effectiveImpact,
-                state = effectiveState,
-                isResumed = isResumed
-            )
+            val debugModifier = if (BuildConfig.DEBUG && !completed) {
+                Modifier.clickable {
+                    if (debugStep < 3) {
+                        debugStep++
+                        when (debugStep) {
+                            1 -> {
+                                judgeState = judgeState.copy(status = JudgeState.Status.IN_PROGRESS, progress = 0.5f)
+                            }
+                            2 -> {
+                                restorationReady = true
+                                judgeState = judgeState.copy(status = JudgeState.Status.HOLDING, progress = 1.0f)
+                            }
+                            3 -> {
+                                completed = true
+                                isSaving = true
+                                restorationReady = true
+                                judgeState = judgeState.copy(status = JudgeState.Status.SUCCESS, progress = 1.0f)
+                                scope.launch {
+                                    repository?.dispatch(ProgressEvent.TutorialCompleted)
+                                    isSaving = false
+                                    delay(1000L)
+                                    onTutorialComplete()
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
+                Modifier
+            }
+
+            Box(
+                modifier = debugModifier,
+                contentAlignment = Alignment.Center
+            ) {
+                TutorialLottieView(
+                    restoreProgress = effectiveRestore,
+                    stabilizeProgress = effectiveStabilize,
+                    impact = effectiveImpact,
+                    state = effectiveState,
+                    isResumed = isResumed
+                )
+            }
 
             Spacer(modifier = Modifier.height(20.dp))
 

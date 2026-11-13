@@ -26,7 +26,8 @@ WIP 필수 경로: 새 게임 → 도입(스토리/오류) → 튜토리얼 → 
 ## 4. 입력 요약
 - 튜토리얼 흔들기: 적정 강도로 흔든 뒤 정지 (C군 연동 예정)
 - P1 기울기: 좌우 기울기로 신호를 목표 구간에 맞추고 유지, 3구간
-- 미배정 설계안(P3 회전, P4 분류, 최종 선택, QR): `docs/spec/c-sensor-judge.md`
+- P3 조도센서 밝기 글자 발견 (`docs/spec/p3-light-puzzle.md`): 밝음/어둠 상태에서 드러나는 글자 조합 (VERITAS → LUX → MEA, Veritas Lux Mea)
+- 미배정 설계안(P4 분류, 최종 선택, QR): `docs/spec/c-sensor-judge.md`
 
 ## 5. 실제 Android 기능과 가상 기능
 - 실제: 센서(중력·선형 가속도), 로컬 저장, 수명주기 처리. 진동·카메라(QR)·알림은 담당 미정

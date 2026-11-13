@@ -54,6 +54,7 @@ import com.example.containment.ui.screens.RecordDetailScreen
 import com.example.containment.ui.screens.ResetErrorScreen
 import com.example.containment.ui.screens.TutorialScreen
 import com.example.containment.ui.screens.puzzles.P1PuzzleScreen
+import com.example.containment.ui.screens.puzzles.P2PuzzleScreen
 import com.example.containment.ui.theme.AlertRed
 import com.example.containment.ui.theme.CyanAccent
 import com.example.containment.ui.theme.DarkBackground
@@ -82,6 +83,7 @@ object Routes {
     const val MESSAGES_PATTERN = "messages?conversationId={conversationId}"
     const val HOME = "home"
     const val PUZZLE_P1 = "puzzle/p1"
+    const val PUZZLE_P2 = "puzzle/p2"
     const val RECORD_DETAIL = "record_detail/{recordId}"
 
     fun messagesDetail(conversationId: String) = "messages?conversationId=$conversationId"
@@ -238,16 +240,25 @@ private fun ActualNavHost(
             )
         ) { backStackEntry ->
             val conversationId = backStackEntry.arguments?.getString("conversationId")
-            val hasPostP1Message = snapshot.pendingMessages.contains(MessageId.FIRST_UNKNOWN_MESSAGE)
+            
+            LaunchedEffect(conversationId, snapshot.pendingMessages) {
+                if (conversationId == "UNKNOWN" && snapshot.pendingMessages.isNotEmpty()) {
+                    val head = snapshot.pendingMessages.first()
+                    repository.acknowledgeMessage(head)
+                }
+            }
+
+            val hasPostP1Message = snapshot.progress.firstRecordViewed || snapshot.progress.p1Completed
+            val hasPostP2Message = snapshot.progress.secondRecordViewed || snapshot.progress.p2Completed
 
             MessagesScreen(
                 initialConversationId = conversationId,
-                hasUnreadMessage = firstMessage.hasUnreadMessage || hasPostP1Message,
+                hasUnreadMessage = firstMessage.hasUnreadMessage || snapshot.pendingMessages.isNotEmpty(),
                 arrivalTimeMillis = firstMessage.arrivedAtMillis ?: 0L,
+                hasPostP1Message = hasPostP1Message,
+                hasPostP2Message = hasPostP2Message,
                 onFirstMessageRead = {
                     firstMessage = firstMessage.read()
-                    // NOTE: Post-P1 message body content is currently missing/unspecified.
-                    // Therefore, do NOT acknowledge MessageId.FIRST_UNKNOWN_MESSAGE automatically until content is provided.
                 },
                 onNavigateToHome = ::returnHome
             )
@@ -263,9 +274,19 @@ private fun ActualNavHost(
                 }
             }
             val isP1Unlocked = snapshot.progress.tutorialCompleted && firstMessage.isRead
+            val hasPostP1Message = snapshot.progress.firstRecordViewed || snapshot.progress.p1Completed
+            val hasPostP2Message = snapshot.progress.secondRecordViewed || snapshot.progress.p2Completed
+            val notificationPreview = when {
+                snapshot.pendingMessages.contains(MessageId.SECOND_UNKNOWN_MESSAGE) || hasPostP2Message ->
+                    "This is the test message to indicate that P2 puzzle has been successfully completed"
+                snapshot.pendingMessages.contains(MessageId.FIRST_UNKNOWN_MESSAGE) || hasPostP1Message ->
+                    "This is the test message to indicate that P1 puzzle has been successfully completed"
+                else -> "Is anyone there? I can't control anything except messages."
+            }
 
             FirstContactScreen(
-                showNotification = firstMessage.showBanner,
+                showNotification = firstMessage.showBanner || snapshot.pendingMessages.isNotEmpty(),
+                notificationPreview = notificationPreview,
                 hasUnreadMessage = firstMessage.hasUnreadMessage || snapshot.pendingMessages.isNotEmpty(),
                 isP1Unlocked = isP1Unlocked,
                 onDismissNotification = { firstMessage = firstMessage.dismissBanner() },
@@ -284,9 +305,14 @@ private fun ActualNavHost(
                     }
                 },
                 onOpenP1Puzzle = {
-                    val canAccess = snapshot.progress.tutorialCompleted && firstMessage.isRead && WipAccessRules.canAccessPuzzle(snapshot.progress, PuzzleId.P1_TILT)
-                    if (canAccess) {
-                        safeNavigate {
+                    val progress = snapshot.progress
+                    val canAccessP1 = progress.tutorialCompleted && firstMessage.isRead && WipAccessRules.canAccessPuzzle(progress, PuzzleId.P1_TILT)
+                    val canAccessP2 = progress.p1Completed && progress.firstRecordViewed && WipAccessRules.canAccessPuzzle(progress, PuzzleId.P2_MORSE)
+
+                    safeNavigate {
+                        if (canAccessP2 && !progress.p2Completed) {
+                            navController.navigate(Routes.PUZZLE_P2) { launchSingleTop = true }
+                        } else if (canAccessP1) {
                             navController.navigate(Routes.PUZZLE_P1) { launchSingleTop = true }
                         }
                     }
@@ -308,6 +334,31 @@ private fun ActualNavHost(
                         safeNavigate {
                             navController.navigate(Routes.recordDetail(recordId)) {
                                 popUpTo(Routes.PUZZLE_P1) { inclusive = true }
+                            }
+                        }
+                    }
+                )
+            } else {
+                LaunchedEffect(Unit) {
+                    navController.popBackStack(Routes.HOME, inclusive = false)
+                }
+            }
+        }
+
+        composable(Routes.PUZZLE_P2) {
+            val canAccess = snapshot.progress.p1Completed && snapshot.progress.firstRecordViewed && WipAccessRules.canAccessPuzzle(snapshot.progress, PuzzleId.P2_MORSE)
+            if (canAccess) {
+                P2PuzzleScreen(
+                    repository = repository,
+                    onAbort = {
+                        safeNavigate {
+                            navController.popBackStack()
+                        }
+                    },
+                    onPuzzleSuccess = { recordId ->
+                        safeNavigate {
+                            navController.navigate(Routes.recordDetail(recordId)) {
+                                popUpTo(Routes.PUZZLE_P2) { inclusive = true }
                             }
                         }
                     }
