@@ -111,3 +111,23 @@ To implement the P2 Morse Code Decoder puzzle screen (`P2PuzzleScreen.kt`) with 
 - **P1 Sensor Override Fix**: Fixed an issue where sensor samples immediately overwrote debug taps in P1; introduced `debugStageOverride` to hold debug tap progress stable without sensor interference.
 - **Message Queue vs History Separation**: Distinguished between delivery pending queue (`pendingMessages`) and permanent conversation history so acknowledged messages remain visible in UNKNOWN chat.
 
+## Architecture Design: P2 Content Decoupling & Config-Driven Localization
+
+### Purpose of agent use
+To design and document an architectural structure (`docs/spec/p2-content-decoupling.md`) that completely decouples narrative content (keywords like VERITAS → LUX → MEA, clues, hints, lore) from P2 puzzle logic and Lottie animations, ensuring zero hardcoding, centralized configuration, dynamic native text rendering, and robust boundary handling for variable word lengths and multi-word sentences.
+
+### Key prompts
+1. Propose an architectural structure to decouple story content from P2 puzzle logic and Lottie animations.
+2. Define content configuration model items (stage answers, display text, light/dark clues, hints, lore, normalization rules, auto-generated vs author-specified rules).
+3. Separate Lottie and text roles (reusable atmospheric effects vs dynamic native UI text rendering).
+4. Analyze variable word lengths, multi-word sentences, character sets, length ranges, line wrapping, and minimum/maximum boundaries.
+
+### What the agent changed and verified
+- Files: `docs/spec/p2-content-decoupling.md`
+- Tests: Architectural specification review and verification.
+- Device check: N/A (Documentation artifact).
+
+### Errors and manual fixes
+- None.
+
+
