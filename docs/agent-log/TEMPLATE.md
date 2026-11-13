@@ -1,19 +1,17 @@
-# Agent Log — Week N
+# Agent Log – Week N (MM/DD – MM/DD)
 
-- Member:
-- Period:
+- Name / Student ID:
 - Model(s) used:
+- My changes to the team's Agent Tools this week:
 
-## TASK-XX-00 Feature title
+## [Feature name]
 
-### Purpose of agent use
+**Goal**
 
-### Key prompts
-1.
 
-### What the agent changed and verified
-- Files:
-- Tests:
-- Device check:
+**Requests and prompts**
 
-### Errors and manual fixes
+| # | Request summary | Actual prompt (key part) | Why it worked (or didn't) |
+|---|-----------------|--------------------------|---------------------------|
+| 1 | | | |
+| 2 | | | |

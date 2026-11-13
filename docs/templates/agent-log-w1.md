@@ -1,15 +1,17 @@
-# Agent Log — Week 1
+# Agent Log – Week 1 (MM/DD – MM/DD)
 
-Student: [name]  
-Model (inside Android Studio): [model]  
-Period / submission: [dates] / 2026-11-13
+- Name / Student ID:
+- Model(s) used:
+- My changes to the team's Agent Tools this week:
 
-## Feature / task: [ID and name]
-- **Purpose of agent use:**
-- **Key prompts:**
-- **Changes by agent:**
-- **Checks performed and results:**
-- **Errors / manual fixes:**
-- **Related commit or PR:**
+## [Feature name]
 
-> Duplicate the feature section for each feature. Record actual work, not intended work.
+**Goal**
+
+
+**Requests and prompts**
+
+| # | Request summary | Actual prompt (key part) | Why it worked (or didn't) |
+|---|-----------------|--------------------------|---------------------------|
+| 1 | | | |
+| 2 | | | |
