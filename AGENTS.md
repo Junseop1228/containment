@@ -27,13 +27,14 @@ Edit only the packages that belong to your task's group. If another group's pack
 7. Cross-group formats are defined in `docs/spec/contracts.md`. Changing a contract requires updating that file in the same change.
 
 ## Workflow for every task
+0. In Android Studio Agent Mode, record each new user task or follow-up instruction before starting task work: use the `agent-log` skill to resolve the current session user's GitHub ID and select their current weekly file, then append an exact key excerpt of the prompt to the relevant feature entry. Preserve the original language, redact secrets, and leave outcomes pending until verified. Read only the logging instructions and identity/week context needed for this step first. If the current account is ambiguous, ask before writing any personal log.
 1. Identify the task ID (for example TASK-C2-01) and read its card in `docs/tasks/<group>.md`.
 2. Read the linked spec section and its acceptance criteria (AC-*).
 3. Before editing, state a short plan: files to touch, tests to add, open questions.
 4. Implement inside the owning package only. One task per change; keep diffs small.
 5. Add or update unit tests that cover the AC. Run them and report the result.
 6. Report what changed, what was verified, and what still needs a real-device check.
-7. Remind the user to record the work with the `agent-log` skill.
+7. In Android Studio Agent Mode, complete the same log entry with actual changes, checks, errors, and remaining work. Do not merely remind the user to log it; do not duplicate the entry or claim unperformed verification.
 
 ## Coding conventions
 - Official Kotlin style. Immutable data classes for state, sealed types for status and events, `StateFlow` for observable state.

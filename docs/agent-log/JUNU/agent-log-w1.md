@@ -1,171 +1,201 @@
 # Agent Log – Week 1 (11/02 – 11/13)
 
 - Name / Student ID: JUNU / 22101995
-- Period: 2026-11-02 ~ 2026-11-13
 - Model(s) used: Gemini 3.1 Pro (Android Studio Agent Mode)
-- My changes to the team's Agent Tools this week: Whole UI using Jetpack Compose
+- My changes to the team's Agent Tools this week: UI Implementation based on Jetpack Compose and Lottie
 
-> Formatting note: Existing feature descriptions, prompt entries, verification results, and fixes are preserved below. The existing prompt entries have not been verified against the original chat transcripts; confirm their exact wording before submission. Per-request effectiveness was not recorded, so it is not inferred here.
+---
 
-
-## TASK-B1-01: Compose Project, Package Structure, Common Theme & Setup
-
-**Goal**
-
-To establish the base Android project structure, package hierarchy (`com.example.containment`), Jetpack Compose common theme (`ContainmentTheme`, `Color.kt`, `Type.kt`), and execution environment based on AGENTS.md and project design specifications (commit `bf8ca6d`).
-
-**Requests and prompts**
-
-| # | Request summary | Actual prompt (key part) | Why it worked (or didn't) |
-|---|-----------------|--------------------------|---------------------------|
-| 1 | Initialize project structure and package hierarchy under `com.example.containment`. | Initialize project structure and package hierarchy under `com.example.containment`. | Not recorded per request; see the existing results below. |
-| 2 | Set up Material 3 dark color scheme | Set up Material 3 dark color scheme, SF typography, and theme scaffolding. | Not recorded per request; see the existing results below. |
-
-**What the agent changed and verified**
-
-- Files: `build.gradle.kts`, `settings.gradle.kts`, `MainActivity.kt`, `ui/theme/Color.kt`, `ui/theme/Theme.kt`, `ui/theme/Type.kt`
-- Tests: Basic project build verification.
-- Device check: Initial project scaffolding build on Emulator.
-
-**Errors and manual fixes**
-
-- Initialized base theme tokens matching Design System guidelines.
-
-## TASK-B1-02 & TASK-B1-03: Compose UI & One UI Alignment for Initial Reset, Messages, and Home Navigation
+## Project Structure and Common Theme (TASK-B1-01)
 
 **Goal**
 
-To implement Jetpack Compose UI screens, theme, and navigation for the WIP scenario flow (Intro -> Reset Error -> Tutorial -> First Contact -> Messages -> Home -> P1 Puzzle -> Record Detail) based on Figma design (`QgVwfYfpJXl6p36a8mmlnw`) and Samsung One UI guidelines (`oneui_design_guide_kor.pdf`), while ensuring contract compliance and unit test verification.
+I used the agent to set up the Compose project packages and shared theme.
 
 **Requests and prompts**
 
-| # | Request summary | Actual prompt (key part) | Why it worked (or didn't) |
-|---|-----------------|--------------------------|---------------------------|
-| 1 | Implement Jetpack Compose UI and Navigation for Tutorial and P1 scope based on… | Implement Jetpack Compose UI and Navigation for Tutorial and P1 scope based on Figma design `QgVwfYfpJXl6p36a8mmlnw`. | Not recorded per request; see the existing results below. |
-| 2 | Update scenario flow with second-hand phone purchase story and factory reset… | Update scenario flow with second-hand phone purchase story and factory reset failure narrative. | Not recorded per request; see the existing results below. |
-| 3 | Make First Contact an authentic top sliding notification banner | Make First Contact an authentic top sliding notification banner, convert Messages into a real chat UI, and connect real `SensorManager` (tilt & shake) without artificial dev buttons. | Not recorded per request; see the existing results below. |
-| 4 | Fix button text contrast on Cyan background (Dark text with bold weight). | Fix button text contrast on Cyan background (Dark text with bold weight). | Not recorded per request; see the existing results below. |
-| 5 | Align UI with Samsung One UI design guide: restructure initial reset screen | Align UI with Samsung One UI design guide: restructure initial reset screen, place chat timestamp outside speech bubble on bottom-right, add top-right in-game Home button (`⌂`) to Virtual OS apps, and remove double status bars. | Not recorded per request; see the existing results below. |
-| 6 | Set default content language to English. | Set default content language to English. | Not recorded per request; see the existing results below. |
-| 7 | Overlay notification banner on actual Game Home | Overlay notification banner on actual Game Home, cleanup conversation list, fix UNKNOWN row click error, and apply First Screen vs Sub Screen Home Button rules. | Not recorded per request; see the existing results below. |
-| 8 | Rebase onto origin/main | Rebase onto origin/main, resolve spec conflicts, update contracts.md (move shake to tutorial), gate tap fallbacks behind BuildConfig.DEBUG, and differentiate Messages app entry points. | Not recorded per request; see the existing results below. |
+| # | Request summary | Actual prompt (key part) | Why it worked (or didn’t) |
+|---|---|---|---|
+| 1 | Project setup | Initialize project structure and package hierarchy under `com.example.containment`. | The prompt specified the package path and scope. |
+| 2 | Theme setup | Set up Material 3 dark color scheme, SF typography, and theme scaffolding. | The prompt named the color scheme, typography, and theme components. |
 
-**What the agent changed and verified**
+**Changes and verification**
 
-- Files: `DESIGN.md`, `docs/spec/contracts.md`, `docs/spec/overview.md`, `gradle/libs.versions.toml`, `app/build.gradle.kts`, `MainActivity.kt`, `AppNavigation.kt`, `SensorHelper.kt`, `IntroScreen.kt`, `ResetErrorScreen.kt`, `TutorialScreen.kt`, `FirstContactScreen.kt`, `MessagesScreen.kt`, `HomeScreen.kt`, `P1PuzzleScreen.kt`, `RecordDetailScreen.kt`, `NavigationTest.kt`, `P1PuzzleStateTest.kt`
-- Tests: `./gradlew testDebugUnitTest` 11 unit tests passed. `./gradlew assembleDebug` and `./gradlew assembleRelease` builds succeeded.
-- Device check: Verified screen layouts, WindowInsets status bar safe areas, One UI app icons, and Compose Preview responsiveness in Android Studio and Emulator.
+- Set up the package structure, `ContainmentTheme`, and color and typography files.
+- Recorded at the time: basic build and emulator launch verified.
 
-**Errors and manual fixes**
+---
 
-- **Compose Compiler Error**: Kotlin 2.0+ required the Compose compiler plugin; resolved by adding `kotlin-compose` plugin alias to `gradle/libs.versions.toml` and `app/build.gradle.kts`.
-- **Button Contrast Issue**: White text on Cyan background had poor legibility; resolved by explicitly setting `color = DarkBackground` and `fontWeight = FontWeight.Bold` on button text and documenting the rule in `DESIGN.md`.
-- **Message Timestamp Line Wrapping**: Timestamps inside speech bubbles caused single-character vertical line wrapping; resolved by moving timestamp outside to the right of the bubble with 6dp gap and single-line non-wrapping constraint (`softWrap = false`).
-- **UNKNOWN Row Click Navigation Fix**: Clicking UNKNOWN conversation row previously caused exit; fixed callback bindings and backstack state so row tap cleanly opens UNKNOWN Chat Detail and left arrow returns to list.
-- **Release Build Tap Fallback Blocking**: Gated tap bypass in `P1PuzzleScreen` behind `BuildConfig.DEBUG` so release builds cannot bypass puzzles via screen taps.
-
-## TASK-B1-03 & Documentation Finalization: TutorialScreen Debug Restriction & Release APK Test Signing
+## Intro, Messages, Home, and Navigation (TASK-B1-02 / B1-03)
 
 **Goal**
 
-To restrict TutorialScreen manual progression to debug builds (`BuildConfig.DEBUG`), block progression in release builds until C group sensor judgment integration, remove hardcoded status bar placeholder in `PuzzleFrame`, align design/spec documents (`DESIGN.md`, `overview.md`, `contracts.md`), and build/sign a test release APK (`app-release-test.apk`) using the Android debug keystore without modifying permanent project signing configurations.
+I used the agent to implement and refine the screen flow from the introduction to the P1 record, based on the Figma design and One UI guidelines.
 
 **Requests and prompts**
 
-| # | Request summary | Actual prompt (key part) | Why it worked (or didn't) |
-|---|-----------------|--------------------------|---------------------------|
-| 1 | Restrict TutorialScreen Next/Continue button and click progression to… | Restrict TutorialScreen Next/Continue button and click progression to BuildConfig.DEBUG, and show an English notice in release builds. | Not recorded per request; see the existing results below. |
-| 2 | Finalize documentation checks across DESIGN.md | Finalize documentation checks across DESIGN.md, overview.md, contracts.md, and remove hardcoded status bar from PuzzleFrame. | Not recorded per request; see the existing results below. |
-| 3 | Build release APK and sign with debug keystore as app-release-test.apk for… | Build release APK and sign with debug keystore as app-release-test.apk for real-device testing. | Not recorded per request; see the existing results below. |
+| # | Request summary | Actual prompt (key part) | Why it worked (or didn’t) |
+|---|---|---|---|
+| 1 | Screens and navigation | Implement Jetpack Compose UI and Navigation for Tutorial and P1 scope based on Figma design `QgVwfYfpJXl6p36a8mmlnw`. | The prompt specified the design reference and Tutorial/P1 scope. |
+| 2 | Button contrast | Fix button text contrast on Cyan background (Dark text with bold weight). | The prompt explicitly requested dark, bold text on bright cyan backgrounds. |
+| 3 | Home notifications and chat navigation | Overlay notification banner on actual Game Home, cleanup conversation list, fix UNKNOWN row click error, and apply First Screen vs Sub Screen Home Button rules. | Follow-up requests addressed layout and navigation problems in the initial output. |
 
-**What the agent changed and verified**
+**Changes and verification**
 
-- Files: `TutorialScreen.kt`, `PuzzleFrame.kt`, `DESIGN.md`, `docs/spec/overview.md`, `docs/spec/contracts.md`, `docs/verification.md`, `app-release-test.apk`
-- Tests: `./gradlew testDebugUnitTest` (11 passed), `./gradlew assembleDebug`, `./gradlew assembleRelease`, `apksigner verify` (v3 scheme passed).
-- Device check: Verified in IDE preview and build outputs. Real-device execution was executed by Junu's phone 22 Ultra and this information was recorded in the PR.
+- Implemented Intro, Reset Error, Tutorial, Messages, Home, P1, Record Detail, and navigation.
+- Recorded at the time: 11 unit tests passed; debug and release builds succeeded. Layouts were checked in Android Studio Preview and the emulator.
 
-**Existing outcome note**
+**Errors and corrections**
 
-- None (all builds and unit tests passed on first attempt).
+- Corrected the Compose compiler plugin configuration.
+- Replaced white text on cyan buttons with dark text and moved message timestamps outside speech bubbles to prevent wrapping.
+- Corrected callbacks and the back stack when opening the UNKNOWN conversation.
 
-## TASK-B1-04 & TASK-B2-05: Sensor Integration, Save State Wiring & Lottie Asset Fine-Tuning
+---
+
+## Debug Progression Restrictions and Test APK (TASK-B1-03)
 
 **Goal**
 
-To integrate C group sensor judges (`TutorialShakeJudge`, `P1TiltJudge`, `SensorSampleEffect`) and A group persistence repository (`ProgressRepository`, DataStore preferences, `WipAccessRules`) into B group UI screens (`TutorialScreen`, `P1PuzzleScreen`, `RecordDetailScreen`, `AppNavigation`), while replacing initial canvas drawings with official Lottie assets (`assets/lottie/task-b2-05/`) and refining text restoration ("Save Me") and success timeline edge glow effects.
+I used the agent to prevent debug taps from bypassing puzzles in release builds and to prepare an APK for device testing.
 
 **Requests and prompts**
 
-| # | Request summary | Actual prompt (key part) | Why it worked (or didn't) |
-|---|-----------------|--------------------------|---------------------------|
-| 1 | Wire `ProgressRepository` initialization state loading (`loadInitialData()`) | Wire `ProgressRepository` initialization state loading (`loadInitialData()`), error handling, retry mechanism (`retryLastSave()`), and starting route branching based on `tutorialCompleted`. | Not recorded per request; see the existing results below. |
-| 2 | Integrate `SensorSampleEffect` | Integrate `SensorSampleEffect`, `TutorialShakeJudge`, and `P1TiltJudge` into Tutorial and P1 screens, mapping judge states/progress to Lottie composition parameters. | Not recorded per request; see the existing results below. |
-| 3 | Map C group judgment success events (`TutorialShakeDone` | Map C group judgment success events (`TutorialShakeDone`, `PuzzleSolved`) to A group progression events (`ProgressEvent.TutorialCompleted`, `ProgressEvent.PuzzleSucceeded`) with save status confirmation. | Not recorded per request; see the existing results below. |
-| 4 | Implement P1 destination access protection (`WipAccessRules` | Implement P1 destination access protection (`WipAccessRules`, intro hook read condition) and record confirmation handling (`ProgressEvent.RecordViewed`). | Not recorded per request; see the existing results below. |
-| 5 | Replace Canvas-based visuals with Lottie compositions (`TutorialLottieView` | Replace Canvas-based visuals with Lottie compositions (`TutorialLottieView`, `P1WaveView`), rotating level bars (`LevelBarView`), progress-based text restoration (`TextRestorationView`), and P1 success timeline edge glow effects with lifecycle-aware active elapsed time tracking. | Not recorded per request; see the existing results below. |
+| # | Request summary | Actual prompt (key part) | Why it worked (or didn’t) |
+|---|---|---|---|
+| 1 | Debug-only progression | Restrict TutorialScreen Next/Continue button and click progression to BuildConfig.DEBUG, and show an English notice in release builds. | The prompt distinguished behavior allowed in debug and release builds. |
+| 2 | Test APK generation | Build release APK and sign with debug keystore as app-release-test.apk for real-device testing. | The prompt specified the test purpose and output file. |
 
-**What the agent changed and verified**
+**Changes and verification**
 
-- Files: `AppNavigation.kt`, `TutorialScreen.kt`, `P1PuzzleScreen.kt`, `RecordDetailScreen.kt`, `TutorialLottieView.kt`, `P1WaveView.kt`, `LevelBarView.kt`, `TextRestorationView.kt`, `gradle/libs.versions.toml`, `app/build.gradle.kts`, `DESIGN.md`, `docs/spec/contracts.md`, `P1PuzzleStateTest.kt`, `IntegrationFlowTest.kt`
-- Tests: `./gradlew testDebugUnitTest` (77 unit tests passed, including text restoration calculations and state rules). `./gradlew assembleDebug` and `./gradlew assembleRelease` builds succeeded.
-- Device check: Verified via Compose Previews and build outputs. Real-device sensor integration and frame performance verified by Junu myself
+- Restricted manual Tutorial progression to `BuildConfig.DEBUG` and removed the fake status bar from PuzzleFrame.
+- Recorded at the time: 11 unit tests, debug/release builds, and APK signature verification (v3) passed.
+- Existing device record: I ran the app on my Galaxy S22 Ultra and recorded the result in the related PR.
 
-**Errors and manual fixes**
+---
 
-- **Lottie Compose Group ID & Namespace**: Initially attempted `com.airbnb.android:lottie-compose` with incorrect import package namespace; resolved by using `com.airbnb.android` group with `com.airbnb.lottie.compose` imports.
-- **Tutorial Restoration Latch**: Implemented `restorationReady` latch so that completed core restoration state is not lost when movement resumes after accumulation.
-- **Text Restoration Index Mismatch (Bug Fix)**: Fixed an index mismatch where `"Save Me"` appeared as `"Save ·e"` due to re-mapping `revealOrder` through `nonSpaceIndices`; resolved by unifying `revealOrder` to represent original string indices directly and mapping them cleanly in `computeRestoredText`.
-- **Screen Return & Lifecycle Handling**: Preserved `revealOrder` across screen recreation using `rememberSaveable(targetText)` and tied P1 wave animations / 5s success display timelines to actual `RESUMED` lifecycle states (`withFrameNanos` active elapsed time tracking that pauses during background pause/leave and resumes without background time accumulation).
-- **Success Timeline & Navigation Timing**: Implemented 5s success hold timeline with screen-wide edge glow effect (`P1SuccessConfig`) before triggering screen transition upon successful save.
-
-## TASK-B2-03 & TASK-B2-05: P2 Morse Code Puzzle Screen, P1/P2 Completion Messages & Debug Taps
+## P1 Sensor and Save Integration with Visual Effects (TASK-B1-04 / B2-05)
 
 **Goal**
 
-To implement the P2 Morse Code Decoder puzzle screen (`P2PuzzleScreen.kt`) with 3 keyword stages, Morse playback vibration/visual synchronization, paper manual overlay (`p2_manual_paper.json`), debug progression (`BuildConfig.DEBUG`), vibration unsupported handling, and P1/P2 completion message placeholders with queue acknowledgement and history preservation in `MessagesScreen`, along with debug tap advance in P1/Tutorial and 5s success display timing.
+I used the agent to connect Group C sensor judgments and Group A progression and persistence to Group B screens, and to apply existing Lottie assets.
 
 **Requests and prompts**
 
-| # | Request summary | Actual prompt (key part) | Why it worked (or didn't) |
-|---|-----------------|--------------------------|---------------------------|
-| 1 | Implement P2 Morse code puzzle screen with 3 stages | Implement P2 Morse code puzzle screen with 3 stages, keyword decryption, vibration & visual signal timeline, paper manual help document, and debug tap advance. | Not recorded per request; see the existing results below. |
-| 2 | Implement P1 and P2 completion message placeholders and chat queue… | Implement P1 and P2 completion message placeholders and chat queue acknowledgement with history preservation. | Not recorded per request; see the existing results below. |
-| 3 | Add debug tap progression support to P1 | Add debug tap progression support to P1, P2, and Tutorial screens so animations can be inspected step by step. | Not recorded per request; see the existing results below. |
-| 4 | Update home notification preview and message conversation list row preview to… | Update home notification preview and message conversation list row preview to dynamically reflect the latest received message content. | Not recorded per request; see the existing results below. |
-| 5 | Align P2 success flow with P1 (5-second read time | Align P2 success flow with P1 (5-second read time, keyword summary phrase display, and cyan edge glow light effect). | Not recorded per request; see the existing results below. |
+| # | Request summary | Actual prompt (key part) | Why it worked (or didn’t) |
+|---|---|---|---|
+| 1 | Sensor judgment integration | Integrate `SensorSampleEffect`, `TutorialShakeJudge`, and `P1TiltJudge` into Tutorial and P1 screens, mapping judge states/progress to Lottie composition parameters. | The prompt identified the existing classes and states to connect to the UI. |
+| 2 | Success events and persistence | A group progression events (`ProgressEvent.TutorialCompleted`, `ProgressEvent.PuzzleSucceeded`) with save status confirmation. | The prompt distinguished sensor success from progression events and required save confirmation. |
+| 3 | Visual integration | Replace Canvas-based visuals with Lottie compositions (`TutorialLottieView`, `P1WaveView`) | The prompt specified the screen components and animation behavior. |
 
-**What the agent changed and verified**
+**Changes and verification**
 
-- Files: `AndroidManifest.xml`, `AppNavigation.kt`, `ProgressData.kt`, `ProgressState.kt`, `ProgressStore.kt`, `StoryIds.kt`, `WipAccessRules.kt`, `FirstContactScreen.kt`, `MessagesScreen.kt`, `TutorialScreen.kt`, `P1PuzzleScreen.kt`, `P2PuzzleScreen.kt`, `contracts.md`, `lottie/p2_*` assets
-- Tests: `./gradlew testDebugUnitTest` (77 unit tests passed). `./gradlew assembleDebug` build succeeded.
-- Device check: Verified via build outputs and unit tests. Real-device execution marked by Junu Myself
+- Connected Tutorial/P1 state displays, success events, save retries, and record access conditions.
+- Applied existing Lottie assets and adjusted the “Save Me” restoration and five-second success sequence.
+- Recorded at the time: 77 unit tests passed; debug and release builds succeeded.
+- Existing device record: I checked sensor integration and animation performance.
 
-**Errors and manual fixes**
+**Errors and corrections**
 
-- **P1 Sensor Override Fix**: Fixed an issue where sensor samples immediately overwrote debug taps in P1; introduced `debugStageOverride` to hold debug tap progress stable without sensor interference.
-- **Message Queue vs History Separation**: Distinguished between delivery pending queue (`pendingMessages`) and permanent conversation history so acknowledged messages remain visible in UNKNOWN chat.
+- Corrected the Lottie dependency and import namespace.
+- Fixed character index mapping that displayed “Save ·e”.
+- Refined the restoration completion latch and active elapsed-time calculation for the P1 success sequence.
 
-## Architecture Design: P2 Content Decoupling & Config-Driven Localization
+---
+
+## P2 Morse Code Puzzle and Completion Messages (TASK-B2-03 / B2-05)
 
 **Goal**
 
-To design and document an architectural structure (`docs/spec/p2-content-decoupling.md`) that completely decouples narrative content (keywords like VERITAS → LUX → MEA, clues, hints, lore) from P2 puzzle logic and Lottie animations, ensuring zero hardcoding, centralized configuration, dynamic native text rendering, and robust boundary handling for variable word lengths and multi-word sentences.
+I used the agent to implement the P2 decoding stages, vibration and visual signals, manual, and debug progression.
 
 **Requests and prompts**
 
-| # | Request summary | Actual prompt (key part) | Why it worked (or didn't) |
-|---|-----------------|--------------------------|---------------------------|
-| 1 | Propose an architectural structure to decouple story content from P2 puzzle logic… | Propose an architectural structure to decouple story content from P2 puzzle logic and Lottie animations. | Not recorded per request; see the existing results below. |
-| 2 | Define content configuration model items (stage answers | Define content configuration model items (stage answers, display text, light/dark clues, hints, lore, normalization rules, auto-generated vs author-specified rules). | Not recorded per request; see the existing results below. |
-| 3 | Separate Lottie and text roles (reusable atmospheric effects vs dynamic native UI… | Separate Lottie and text roles (reusable atmospheric effects vs dynamic native UI text rendering). | Not recorded per request; see the existing results below. |
-| 4 | Analyze variable word lengths | Analyze variable word lengths, multi-word sentences, character sets, length ranges, line wrapping, and minimum/maximum boundaries. | Not recorded per request; see the existing results below. |
+| # | Request summary | Actual prompt (key part) | Why it worked (or didn’t) |
+|---|---|---|---|
+| 1 | P2 puzzle implementation | Implement P2 Morse code puzzle screen with 3 stages, keyword decryption, vibration & visual signal timeline, paper manual help document, and debug tap advance. | The prompt specified stages, signals, the manual, and debug functionality together. |
+| 2 | Completion messages | Implement P1 and P2 completion message placeholders and chat queue acknowledgement with history preservation. | The prompt distinguished the pending message queue from conversation history. |
+| 3 | Consistent success feedback | Align P2 success flow with P1 (5-second read time, keyword summary phrase display, and cyan edge glow light effect). | The prompt requested the same display duration and feedback as P1. |
 
-**What the agent changed and verified**
+**Changes and verification**
 
-- Files: `docs/spec/p2-content-decoupling.md`
-- Tests: Architectural specification review and verification.
-- Device check: N/A (Documentation artifact).
+- Implemented the P2 screen, manual display, vibration and visual signals, and debug tap progression.
+- Connected P1/P2 completion messages using placeholder text. Replacing it with story guidance remains a separate task.
+- Recorded at the time: 77 unit tests passed and the debug build succeeded. My device execution was also recorded.
 
-**Existing outcome note**
+**Errors and corrections**
 
-- None.
+- Fixed sensor input overwriting debug progression state.
+- Preserved displayed conversation history after acknowledging queued messages.
+
+---
+
+## Content Decoupling Proposal — Later Withdrawn
+
+**Goal**
+
+I used the agent to review a document proposal for separating keywords from puzzle logic.
+
+**Requests and prompts**
+
+| # | Request summary | Actual prompt (key part) | Why it worked (or didn’t) |
+|---|---|---|---|
+| 1 | Architecture proposal | Propose an architectural structure to decouple story content from P2 puzzle logic and Lottie animations. | A draft was produced, but it was not adopted as the implementation direction. |
+| 2 | Asset and text responsibilities | Separate Lottie and text roles (reusable atmospheric effects vs dynamic native UI text rendering). | The separation was reviewed but added unnecessary scope to the current task. |
+
+**Changes and verification**
+
+- Created a draft of `docs/spec/p2-content-decoupling.md`. This was documentation work, not implementation or device verification.
+- Later decided to handle keyword changes through asset edits, withdrew the proposal, and removed the document.
+
+---
+
+## P3 Ambient Light Puzzle and UI Refinement (TASK-B2-03)
+
+**Goal**
+
+I used the agent to implement a puzzle that reveals letter fragments in photographs through ambient light, then refine answer submission, stage transitions, and word restoration.
+
+**Requests and prompts**
+
+| # | Request summary | Actual prompt (key part) | Why it worked (or didn’t) |
+|---|---|---|---|
+| 1 | P3 implementation | CONTAINMENT의 P3 조도센서 퍼즐을 구현해줘. 콘셉트는 “암실의 증거”이며, 제작된 Lottie 에셋을 사용해 실제 센서 입력부터 정답 확인, 기록 열람까지 연결하는 것이 목표다. | The agent produced an initial implementation connecting the light sensor to existing Lottie assets. |
+| 2 | Verification fixes | 현재 P3 ‘암실의 증거’ 구현의 검증 결과를 바탕으로 문제를 수정해줘. | The tick mechanism and persistence fields were improved, but not all issues were resolved. |
+| 3 | Word restoration and button contrast | 현재처럼 VER / --- / ---를 독립된 세 칸으로 배치하지 말고, 하나의 연속된 밑줄 위에서 한 단어가 점차 복원되는 UI로 만들어. | Follow-up instructions replaced separate slots with one word display and addressed answer spoilers and button contrast. |
+| 4 | Stage transition reset | 현재 P3 UI 개선에 다음 단계 전환과 사진 개수 처리도 추가해. | The prompt specified selecting the first photo in the next stage and deriving the UI from the fragment count. |
+
+**Changes and verification**
+
+- Added `P3DarkroomJudge`, `LightSensorSampler`, `P3PuzzleScreen`, and progression and persistence fields.
+- Added ticks so hold timing can advance under constant light, and refreshed state immediately after answer submission.
+- Displayed letters above one continuous underline and used dark text on bright buttons. Stage transitions select Photo 01, and photo counts are derived from fragment lists.
+- The implementation at this point used VERITAS/LUX/MEA with 3/3/3 photos. Connecting the latest content and the complete post-puzzle flow remains follow-up work.
+- Recorded at the time: 80 unit tests passed and the debug build succeeded. Device verification remains incomplete.
+
+**Errors and corrections**
+
+- Fixed missing P3 persistence fields and hold timing that depended solely on sensor callbacks.
+- Removed the full judge reset on resume. This alone did not establish state preservation across screen recreation.
+- Unsupported sensors, waiting for the first sample, final record/message integration, and save failure handling remain unresolved items.
+
+---
+
+## Recorder and Gallery Screens with Puzzle Entry Points
+
+**Goal**
+
+I used the agent to add simulated apps so players can explore the recorder and gallery from Home and enter P2 and P3 respectively.
+
+**Requests and prompts**
+
+| # | Request summary | Actual prompt (key part) | Why it worked (or didn’t) |
+|---|---|---|---|
+| 1 | Simulated app implementation | CONTAINMENT의 게임 내 OS에 녹음기와 갤러리 앱을 구현해줘. … 최종 연결 방향은 P2 → 녹음기, P3 → 갤러리다. | List/detail screens and puzzle entry routes were added, but a natural transition from app content into the puzzle still needs work. |
+
+**Changes and verification**
+
+- Added recorder/gallery list and detail screens, Home icons, and navigation routes.
+- Used existing prerequisites to restrict access to P2/P3.
+- Recorded at the time: 80 unit tests passed and the debug build succeeded. Full device flow verification remains incomplete.
+- Gallery imagery, the separate puzzle start buttons, UNKNOWN guidance, and P3 follow-up records and messages still need refinement.
