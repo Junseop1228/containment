@@ -50,6 +50,8 @@ fun FirstContactScreen(
     onDismissNotification: () -> Unit,
     onOpenNotification: () -> Unit,
     onOpenMessages: () -> Unit,
+    onOpenRecorder: () -> Unit,
+    onOpenGallery: () -> Unit,
     onOpenP1Puzzle: () -> Unit
 ) {
     BackHandler(enabled = showNotification, onBack = onDismissNotification)
@@ -60,6 +62,8 @@ fun FirstContactScreen(
             isP1Unlocked = isP1Unlocked,
             hasUnreadMessage = hasUnreadMessage,
             onOpenMessages = onOpenMessages,
+            onOpenRecorder = onOpenRecorder,
+            onOpenGallery = onOpenGallery,
             onOpenP1Puzzle = onOpenP1Puzzle
         )
 
@@ -141,6 +145,8 @@ fun FirstContactScreenPreview() {
             onDismissNotification = {},
             onOpenNotification = {},
             onOpenMessages = {},
+            onOpenRecorder = {},
+            onOpenGallery = {},
             onOpenP1Puzzle = {}
         )
     }

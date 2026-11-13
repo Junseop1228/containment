@@ -45,6 +45,8 @@ fun HomeScreen(
     isP1Unlocked: Boolean = true,
     hasUnreadMessage: Boolean = true,
     onOpenMessages: () -> Unit,
+    onOpenRecorder: () -> Unit,
+    onOpenGallery: () -> Unit,
     onOpenP1Puzzle: () -> Unit
 ) {
     Column(
@@ -95,14 +97,14 @@ fun HomeScreen(
                     onClick = onOpenMessages
                 )
                 OneUiAppIcon(
-                    label = "My Files",
-                    iconType = IconType.FILES,
-                    onClick = {}
+                    label = "Recorder",
+                    iconType = IconType.RECORDER,
+                    onClick = onOpenRecorder
                 )
                 OneUiAppIcon(
-                    label = "Device Care",
-                    iconType = IconType.DEVICE_INFO,
-                    onClick = {}
+                    label = "Gallery",
+                    iconType = IconType.GALLERY,
+                    onClick = onOpenGallery
                 )
             }
 
@@ -152,23 +154,23 @@ fun HomeScreen(
                 onClick = onOpenMessages
             )
             OneUiAppIcon(
-                label = "My Files",
-                iconType = IconType.FILES,
+                label = "Recorder",
+                iconType = IconType.RECORDER,
                 showLabel = false,
-                onClick = {}
+                onClick = onOpenRecorder
             )
             OneUiAppIcon(
-                label = "Settings",
-                iconType = IconType.SETTINGS,
+                label = "Gallery",
+                iconType = IconType.GALLERY,
                 showLabel = false,
-                onClick = {}
+                onClick = onOpenGallery
             )
         }
     }
 }
 
 private enum class IconType {
-    MESSAGES, FILES, DEVICE_INFO, SETTINGS, ARCHIVE, CONTAINMENT_LOCKED, CONTAINMENT_UNLOCKED
+    MESSAGES, RECORDER, GALLERY, FILES, DEVICE_INFO, SETTINGS, ARCHIVE, CONTAINMENT_LOCKED, CONTAINMENT_UNLOCKED
 }
 
 @Composable
@@ -211,6 +213,47 @@ private fun OneUiAppIcon(
                             close()
                         }
                         drawPath(path, color = CyanAccent)
+                    }
+
+                    IconType.RECORDER -> {
+                        // Microphone icon
+                        drawRoundRect(
+                            color = CyanAccent,
+                            topLeft = Offset(w * 0.35f, h * 0.15f),
+                            size = Size(w * 0.3f, h * 0.45f),
+                            cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx()),
+                            style = Stroke(width = 2.dp.toPx())
+                        )
+                        drawArc(
+                            color = CyanAccent,
+                            startAngle = 0f,
+                            sweepAngle = 180f,
+                            useCenter = false,
+                            topLeft = Offset(w * 0.2f, h * 0.3f),
+                            size = Size(w * 0.6f, h * 0.4f),
+                            style = Stroke(width = 2.dp.toPx())
+                        )
+                        drawLine(color = CyanAccent, start = Offset(w * 0.5f, h * 0.7f), end = Offset(w * 0.5f, h * 0.9f), strokeWidth = 2.dp.toPx())
+                    }
+
+                    IconType.GALLERY -> {
+                        // Picture frame icon
+                        drawRoundRect(
+                            color = CyanAccent,
+                            topLeft = Offset(w * 0.1f, h * 0.15f),
+                            size = Size(w * 0.8f, h * 0.7f),
+                            cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx()),
+                            style = Stroke(width = 2.dp.toPx())
+                        )
+                        drawCircle(color = CyanAccent, radius = 3.dp.toPx(), center = Offset(w * 0.35f, h * 0.35f))
+                        val path = Path().apply {
+                            moveTo(w * 0.1f, h * 0.7f)
+                            lineTo(w * 0.4f, h * 0.45f)
+                            lineTo(w * 0.6f, h * 0.65f)
+                            lineTo(w * 0.8f, h * 0.5f)
+                            lineTo(w * 0.9f, h * 0.85f)
+                        }
+                        drawPath(path, color = CyanAccent, style = Stroke(width = 2.dp.toPx()))
                     }
 
                     IconType.FILES -> {
@@ -325,6 +368,8 @@ fun HomeScreenPreview() {
             isP1Unlocked = true,
             hasUnreadMessage = true,
             onOpenMessages = {},
+            onOpenRecorder = {},
+            onOpenGallery = {},
             onOpenP1Puzzle = {}
         )
     }

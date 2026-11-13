@@ -58,6 +58,17 @@ class ProgressStore(
                         }
                         progress.copy(p2Completed = true, secondRecordViewed = true)
                     }
+                    PuzzleId.P3_DARKROOM -> {
+                        if (progress.p3Completed) {
+                            return ProgressEventResult.IgnoredDuplicate
+                        }
+                        if (!WipAccessRules.canAccessPuzzle(progress, event.puzzleId)) {
+                            return ProgressEventResult.Rejected(
+                                ProgressEventResult.Prerequisite.TUTORIAL_COMPLETED,
+                            )
+                        }
+                        progress.copy(p3Completed = true)
+                    }
                 }
 
                 is ProgressEvent.RecordViewed -> when (event.recordId) {
@@ -88,6 +99,17 @@ class ProgressStore(
                         }
                         progress.copy(secondRecordViewed = true)
                     }
+                    RecordId.THIRD_WORKSHOP_RECORD -> {
+                        if (progress.thirdRecordViewed) {
+                            return ProgressEventResult.IgnoredDuplicate
+                        }
+                        if (!progress.p3Completed) {
+                            return ProgressEventResult.Rejected(
+                                ProgressEventResult.Prerequisite.P1_COMPLETED,
+                            )
+                        }
+                        progress.copy(thirdRecordViewed = true)
+                    }
                 }
             }
             val pending = before.pendingMessages.toMutableList().apply {
@@ -99,10 +121,16 @@ class ProgressStore(
                         RecordId.SECOND_WORKSHOP_RECORD -> {
                             if (!contains(MessageId.SECOND_UNKNOWN_MESSAGE)) add(MessageId.SECOND_UNKNOWN_MESSAGE)
                         }
+                        RecordId.THIRD_WORKSHOP_RECORD -> {
+                            if (!contains(MessageId.THIRD_UNKNOWN_MESSAGE)) add(MessageId.THIRD_UNKNOWN_MESSAGE)
+                        }
                     }
                 }
                 if (event is ProgressEvent.PuzzleSucceeded && event.puzzleId == PuzzleId.P2_MORSE) {
                     if (!contains(MessageId.SECOND_UNKNOWN_MESSAGE)) add(MessageId.SECOND_UNKNOWN_MESSAGE)
+                }
+                if (event is ProgressEvent.PuzzleSucceeded && event.puzzleId == PuzzleId.P3_DARKROOM) {
+                    if (!contains(MessageId.THIRD_UNKNOWN_MESSAGE)) add(MessageId.THIRD_UNKNOWN_MESSAGE)
                 }
             }
             val after = ProgressSnapshot(nextProgress, pending)

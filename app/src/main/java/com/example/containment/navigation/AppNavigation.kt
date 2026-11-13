@@ -53,8 +53,13 @@ import com.example.containment.ui.screens.MessagesScreen
 import com.example.containment.ui.screens.RecordDetailScreen
 import com.example.containment.ui.screens.ResetErrorScreen
 import com.example.containment.ui.screens.TutorialScreen
+import com.example.containment.ui.screens.apps.GalleryDetailScreen
+import com.example.containment.ui.screens.apps.GalleryListScreen
+import com.example.containment.ui.screens.apps.RecorderDetailScreen
+import com.example.containment.ui.screens.apps.RecorderListScreen
 import com.example.containment.ui.screens.puzzles.P1PuzzleScreen
 import com.example.containment.ui.screens.puzzles.P2PuzzleScreen
+import com.example.containment.ui.screens.puzzles.P3PuzzleScreen
 import com.example.containment.ui.theme.AlertRed
 import com.example.containment.ui.theme.CyanAccent
 import com.example.containment.ui.theme.DarkBackground
@@ -84,9 +89,16 @@ object Routes {
     const val HOME = "home"
     const val PUZZLE_P1 = "puzzle/p1"
     const val PUZZLE_P2 = "puzzle/p2"
+    const val PUZZLE_P3 = "puzzle/p3"
+    const val RECORDER = "recorder"
+    const val RECORDER_DETAIL = "recorder_detail/{recordingId}"
+    const val GALLERY = "gallery"
+    const val GALLERY_DETAIL = "gallery_detail/{photoId}"
     const val RECORD_DETAIL = "record_detail/{recordId}"
 
     fun messagesDetail(conversationId: String) = "messages?conversationId=$conversationId"
+    fun recorderDetail(recordingId: String) = "recorder_detail/$recordingId"
+    fun galleryDetail(photoId: String) = "gallery_detail/$photoId"
     fun recordDetail(recordId: String) = "record_detail/$recordId"
 }
 
@@ -304,15 +316,22 @@ private fun ActualNavHost(
                         navController.navigate(Routes.MESSAGES) { launchSingleTop = true }
                     }
                 },
+                onOpenRecorder = {
+                    safeNavigate {
+                        navController.navigate(Routes.RECORDER) { launchSingleTop = true }
+                    }
+                },
+                onOpenGallery = {
+                    safeNavigate {
+                        navController.navigate(Routes.GALLERY) { launchSingleTop = true }
+                    }
+                },
                 onOpenP1Puzzle = {
                     val progress = snapshot.progress
                     val canAccessP1 = progress.tutorialCompleted && firstMessage.isRead && WipAccessRules.canAccessPuzzle(progress, PuzzleId.P1_TILT)
-                    val canAccessP2 = progress.p1Completed && progress.firstRecordViewed && WipAccessRules.canAccessPuzzle(progress, PuzzleId.P2_MORSE)
 
                     safeNavigate {
-                        if (canAccessP2 && !progress.p2Completed) {
-                            navController.navigate(Routes.PUZZLE_P2) { launchSingleTop = true }
-                        } else if (canAccessP1) {
+                        if (canAccessP1) {
                             navController.navigate(Routes.PUZZLE_P1) { launchSingleTop = true }
                         }
                     }
@@ -368,6 +387,89 @@ private fun ActualNavHost(
                     navController.popBackStack(Routes.HOME, inclusive = false)
                 }
             }
+        }
+
+        composable(Routes.PUZZLE_P3) {
+            val canAccess = snapshot.progress.p2Completed && snapshot.progress.secondRecordViewed && WipAccessRules.canAccessPuzzle(snapshot.progress, PuzzleId.P3_DARKROOM)
+            if (canAccess) {
+                P3PuzzleScreen(
+                    repository = repository,
+                    onAbort = {
+                        safeNavigate {
+                            navController.popBackStack()
+                        }
+                    },
+                    onPuzzleSuccess = { recordId ->
+                        safeNavigate {
+                            navController.navigate(Routes.recordDetail(recordId)) {
+                                popUpTo(Routes.PUZZLE_P3) { inclusive = true }
+                            }
+                        }
+                    }
+                )
+            } else {
+                LaunchedEffect(Unit) {
+                    navController.popBackStack(Routes.HOME, inclusive = false)
+                }
+            }
+        }
+
+        composable(Routes.RECORDER) {
+            RecorderListScreen(
+                onSelectRecording = { recordingId ->
+                    safeNavigate { navController.navigate(Routes.recorderDetail(recordingId)) }
+                },
+                onNavigateToHome = ::returnHome
+            )
+        }
+
+        composable(
+            route = Routes.RECORDER_DETAIL,
+            arguments = listOf(navArgument("recordingId") { type = NavType.StringType })
+        ) { backStackEntry ->
+            val recordingId = backStackEntry.arguments?.getString("recordingId") ?: "rec_01"
+            RecorderDetailScreen(
+                recordingId = recordingId,
+                onBack = { safeNavigate { navController.popBackStack() } },
+                onNavigateToHome = ::returnHome,
+                onOpenPuzzleP2 = {
+                    val canAccessP2 = snapshot.progress.p1Completed && snapshot.progress.firstRecordViewed && WipAccessRules.canAccessPuzzle(snapshot.progress, PuzzleId.P2_MORSE)
+                    safeNavigate {
+                        if (canAccessP2) {
+                            navController.navigate(Routes.PUZZLE_P2) { launchSingleTop = true }
+                        }
+                    }
+                }
+            )
+        }
+
+        composable(Routes.GALLERY) {
+            GalleryListScreen(
+                onSelectPhoto = { photoId ->
+                    safeNavigate { navController.navigate(Routes.galleryDetail(photoId)) }
+                },
+                onNavigateToHome = ::returnHome
+            )
+        }
+
+        composable(
+            route = Routes.GALLERY_DETAIL,
+            arguments = listOf(navArgument("photoId") { type = NavType.StringType })
+        ) { backStackEntry ->
+            val photoId = backStackEntry.arguments?.getString("photoId") ?: "photo_01"
+            GalleryDetailScreen(
+                photoId = photoId,
+                onBack = { safeNavigate { navController.popBackStack() } },
+                onNavigateToHome = ::returnHome,
+                onOpenPuzzleP3 = {
+                    val canAccessP3 = snapshot.progress.p2Completed && snapshot.progress.secondRecordViewed && WipAccessRules.canAccessPuzzle(snapshot.progress, PuzzleId.P3_DARKROOM)
+                    safeNavigate {
+                        if (canAccessP3) {
+                            navController.navigate(Routes.PUZZLE_P3) { launchSingleTop = true }
+                        }
+                    }
+                }
+            )
         }
 
         composable(

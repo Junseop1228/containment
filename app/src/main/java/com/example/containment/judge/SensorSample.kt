@@ -16,7 +16,9 @@ data class SensorSample(
     /** Magnitude of linear acceleration in m/s². Spec: docs/spec/contracts.md section 3 */
     val linearAccel: Float,
     /** Validity status of the sensor sample. Spec: docs/spec/contracts.md section 3 */
-    val validity: Validity
+    val validity: Validity,
+    /** Ambient light level in lux (TYPE_LIGHT). Spec: P3 darkroom */
+    val lux: Float = 0.0f
 ) {
     /**
      * Validity status enum of a sensor sample.
