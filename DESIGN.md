@@ -1,46 +1,129 @@
-# CONTAINMENT — UI Design Guide
+# DESIGN.md — CONTAINMENT
 
-## 1. Screen flow and authority
-- Recent start/ending Figma: `CONTAINMENT - start and ending` (node `35:18`).
-- Main prototype Figma: `CONTAINMENT Prototype` (node `19:4`).
-- Recent start: **Setup → Reset Error → Recovery Diagnostic → First Contact → Connection Blocked**.
-- Recent final: **Required Records → Compare Outcomes → Ready → Physical Confirmation → Outcome**.
-- The current approved functional requirements determine actual navigation, endings, gating, and sensor success. Legacy three-ending screens are **not** proof that a no-input ending exists.
-- Avoid creating a second screen for a state that can be expressed by reusing an existing screen.
+Team design document required by the course agent supplement.
 
-## 2. Visual identity
-**The phone is both the controller and the game world.** The OS changes meaning from NORMAL → REPURPOSED → CONFLICT, without losing readability. Prefer text, thin borders, cards, values, dots, rings, and progress indicators. Avoid decorative horror fonts, gore, random glitches, heavy gradients, and 3D effects. **Repurposing, not random glitching.**
+## 1. Overview
+A sensor-driven mystery game simulating a second-hand Samsung phone running a One UI based simulated OS. The player discovers strange messages and files left by the previous owner (UNKNOWN), solves physical puzzles (tilt, shake, rotate, classify), restores records, and makes a final physical choice between two endings.
+Detailed scenario: `docs/spec/overview.md`.
 
-| UI meaning | Recent start/ending | Main prototype |
-|---|---|---|
-| Screen | `#09090B` | `#08080A` |
-| Surface | `#111116` | `#111115` |
-| Border | `#2A2A31` | `#1E1E24` |
-| Primary text | `#F4F4F5` | `#EAEAEF` |
-| Secondary text | `#8B8B95` | `#8A8A93` |
-| Signal cyan | `#00E5FF` | `#00F0FF` |
-| Error red | `#FF4040` | `#FF3B30` |
+## 2. Visual Scope & Theme Strategy (owner: B)
+The UI separates everyday smartphone experience from SF mystery elements:
 
-Additional observed states: caution `#FFB020`, ready `#35D07F`. Do not use colors as moral labels or as the only status indicator. Maintain the palette of the screen family being edited; do not silently unify the two systems.
+- **Everyday Simulated OS Screens (Home, Messages, Files, Settings, Archive)**:
+  - Strictly follows Samsung One UI design principles, layout grids, typography, and interaction patterns (`oneui_design_guide_kor.pdf`).
+  - Uses system sans-serif fonts (`FontFamily.SansSerif`), standard rounded corners (16dp), continuous lists with dividers, and clean app icons.
+  - SF story elements are expressed naturally through sender names, message content, and file records, NOT through sci-fi glowing HUD widgets.
+- **Containment App, Puzzle Screens & System Error States**:
+  - Uses the SF visual language (dark `#08080A` background, Cyan `#00E5FF` core signals, Monospace `#00E5FF` diagnostic numbers, Canvas signal rings).
 
-## 3. Typography and layout
-- Recent flow: **Roboto Mono**, line height **145%**; screen title 22 Bold, body 14 Regular, button 14 Bold, data 12–13, labels 11 Bold.
-- Main prototype: **Geist Mono**; header 14 SemiBold, data 12, metadata 10–11. Older Newsreader Italic dialogue is a legacy pattern, not a default for new screens.
-- Figma reference frame: **402 × 874**. Recent screen: 24 horizontal padding, top 18, bottom 22, common gap 16. Primary buttons: **354 × 52**, radius **10**; recent cards often radius **12**.
-- These are **Figma observations, not direct dp/sp requirements**. Account for Compose system insets, font scaling, and device dimensions. Preserve existing alignment and spacing rather than applying global normalization.
-- System voice uses structured technical labels; Unknown/SUBJECT-03 uses short, human sentences. Preserve approved copy and story ambiguity.
+## 3. Screen Structure & Navigation (owner: B1)
+Main flow: Intro (Second-hand phone narrative) → Reset Error (`07-114-C`) → Recovery Guide (manual Next) → Home Launcher with first-contact banner → Messages (UNKNOWN Conversation) → Home Launcher → P1 (Sensor Alignment) → Restored Record Detail → Home / Apps / Puzzles (P2 Morse, P3 Light Sensor Puzzle, P4, QR) → Final Choice → Ending → New Game.
+- Detailed routes, arguments, back-stack management, and puzzle-abort rules are specified in `docs/spec/contracts.md` section 1.
+- Tapping the first notification banner opens `messages?conversationId=UNKNOWN`; the home entry remains underneath. Dismissing the banner never marks the message read or replays it on return.
+- Navigation accepts actions only from a RESUMED entry; home launches use launchSingleTop. Existing fade transitions are preserved.
+- TutorialScreen manual progression via Next button is restricted to `BuildConfig.DEBUG` builds as a debug fallback. In release builds, manual progression and auto-passing are blocked until C group sensor judgment integration.
 
-## 4. Components and states
-Reuse existing patterns before creating new ones: Status Bar, Screen Header, Information Row, Warning Card, System/Unknown Notification, Sensor Visualization, Progress Bar, Archive Record, Action Stack.
+## 4. Design System & One UI Guidelines (owner: B)
 
-- Figma remote button instances: Primary (`35:38`), Secondary (`35:124`), Danger (`35:178`): 354 × 52, radius 10, 14 Bold. Preserve instance usage when editing Figma; use exposed Label text. Do not assume all visual patterns are native components.
-- New interaction states should generally extend existing patterns; verify whether disabled/loading states actually exist.
-- Sensor visuals should correspond to input: tilt marker, rotation ring, shake intensity, face-down progress. An unstable/paused input must not be represented as success.
-- Animate sparingly (observed suggestion: 150–300ms); animation completion must never trigger puzzle completion.
-- Final actions require explicit start; show cancellation and no automatic selection unless approved requirements say otherwise.
+### 4.1 Grid, Margins & Layout Structure
+- **Screen Margins**: Horizontal margin 20dp across all OS screens (*One UI Guide p.12*).
+- **Content Grouping & Vertical Spacing**: Gap between major content groups 16dp; gap between list items 8dp–12dp (*One UI Guide p.7–8*).
+- **Corner Roundness**: Container cards and app icon boxes use 16dp rounded corners (`RoundedCornerShape(16.dp)`) (*One UI Guide p.64–66*).
+- **Home Launcher Layout** (*project design decision*):
+  - Top Area: Clock & Date Widget ("Monday, November 4", "03:17").
+  - Main Grid Area: 3x2 App Grid with standardized 60dp x 60dp icon cells and 11sp app labels below.
+  - Bottom Hotseat / Dock Area: Fixed bottom bar containing primary app shortcuts (Phone, Messages, Settings).
+  - Single-page layout without unnecessary multi-page indicators or non-functional filler icons.
 
-## 5. Implementation and review
-- Kotlin + Jetpack Compose. Prefer reusable composables, Material 3 theming where consistent with the Figma screen, and explicit UI states.
-- When Figma access works, inspect the target screen/node and existing components. **When it fails, use this guide plus supplied exported images/assets; report unverified differences.**
-- Before accepting UI changes, compare layout and text on an emulator/real device; check clipping, readability, navigation, state labels, and any mismatch with Figma.
-- Do not alter core colors/fonts or detach Figma components without team approval. Document intentional differences.
+### 4.2 Initial Reset Screen Structure (`IntroScreen.kt`) (*project design decision*)
+- **Layout Structure**:
+  - Top Header: Clean, concise title (`Factory Reset` / `Reset Device`) in 22sp Bold (`FontFamily.SansSerif`).
+  - Story Subtext: Narrative explaining the second-hand phone purchase displayed as secondary gray text directly on the dark background (14sp Regular, `FontFamily.SansSerif`). No decorative card containers or blank boxes.
+  - System Notice: System message stating reset was incomplete (14sp Regular, `FontFamily.SansSerif`).
+  - Bottom Action: `Factory Reset` button (`CyanAccent` container with `#08080A` bold text).
+  - Content separated cleanly by vertical margins and spacing without artificial HUD borders or dev step labels (`DEVICE SETUP / 01`).
+
+### 4.3 Typography Hierarchy
+- **System Sans-Serif (`FontFamily.SansSerif`)**: Applied to all standard OS screens (Home, Messages, Settings, Files) (*One UI Guide p.64–66*).
+  - Header / App Bar Title: 20sp–22sp Bold
+  - List Primary Text (Sender, App Name): 15sp Medium
+  - List Secondary Text (Message Preview, Subtitle): 13sp Regular
+  - Body Text / Chat Message: 14sp Regular (line height 20sp)
+  - Secondary Caption / Timestamp: 11sp–12sp Regular
+  - App Label: 11sp Medium below icon
+- **Monospace Font (`FontFamily.Monospace`)**: Strictly limited to system error codes (`07-114-C`), diagnostic sensor readouts, and SF containment log entries (*project design decision*).
+
+### 4.4 App Icons & Alert Badges (*project design decision*)
+- **Icon Shapes**: Uses familiar, recognizable geometric shapes inside standardized 60dp x 60dp, 16dp rounded corner containers:
+  - Messages: Chat speech bubble icon
+  - Files: Folder icon
+  - Device Info: Phone/Info icon
+  - Settings: Gear icon
+  - Archive: Storage box icon
+  - Containment: Minimal shield/core icon within the exact same size & corner radius system
+- **Alert Badges**: Red/Cyan dot badge shown ONLY for actual unread/unseen states (e.g. 1 unread message). Containment app uses natural lock/unlock icon states without artificial thick glowing selection borders on the home launcher.
+
+### 4.5 Conversation List & Messaging UI (*One UI Guide p.41–43 & real messaging apps*)
+- **Conversation List**:
+  - Continuous list layout with 8dp spacing and horizontal dividers (NOT separate floating card boxes per conversation row).
+  - Row Structure: Left 44dp x 44dp avatar circle, Center Sender Name (15sp Medium) & Recent Message preview (13sp Regular), Right Timestamp (11sp) & Unread badge.
+- **Conversation Detail (Chat View)**:
+  - Top App Bar: Left Back Arrow (`←`), Center Sender Name (`UNKNOWN`), Right In-Game Home Button (`⌂` / "Game Home"). Sub-status (`Active just now`) removed.
+  - Received Messages & Timestamp Alignment (*project design decision*):
+    - Speech Bubble: Left-aligned speech bubble (`PanelBackground` / `#1E1E24`).
+    - Timestamp Placement: Timestamp MUST be placed OUTSIDE the speech bubble on the RIGHT side, aligned to the BOTTOM of the bubble.
+    - Layout Rule: Message row consists of `[Bubble] [4~6dp Gap] [Timestamp]`. Reserved single-line width for timestamp is allocated first so timestamp NEVER line-wraps or breaks vertically into single characters.
+    - Bubble Width: Max bubble width restricted to 70%–75% screen width. Short text uses compact bubble; long text wraps inside.
+  - Date Divider: Centered date header between date groups (e.g., "Monday, November 4, 2024").
+  - Consecutive Messages: Sender name is shown once at the top of a message block and omitted for consecutive bubbles.
+  - Removed artificial status panels (`ACTIVE SIGNAL`, `MSG / 01`) and glued bottom quest buttons.
+  - Reply Footer: Small non-intrusive hint (`"This sender does not accept replies."`). No non-functional fake input boxes.
+
+### 4.6 In-Game Home Navigation Button & Entry Route Rules (*project design decision*)
+- **App Entry Route Distinction**:
+  - **Tapping App Icon on Home Screen**: ALWAYS displays the app's First/Root Screen (e.g., Messages Conversation List). Automatic opening of conversation details is prohibited.
+  - **Tapping Notification Banner**: Directly opens the target Conversation Detail (e.g., UNKNOWN chat detail).
+  - **Read & Unlock Triggers**: Opening the conversation list does NOT mark messages as read or trigger story unlock events. Events trigger ONLY when the user explicitly opens and views the UNKNOWN chat detail.
+- **Top App Bar Layout Rules**:
+  - **Virtual OS App First/Root Screen (e.g. Messages Conversation List)**:
+    - Leftmost Item: In-Game Home Icon Button (`⌂`, 28dp icon, min 48dp x 48dp touch area, `contentDescription = "Game Home"`).
+    - Right of Home Button: Screen Title (`"Messages"`).
+  - **Virtual OS App Sub/Detail Screen (e.g. UNKNOWN Chat Detail)**:
+    - Leftmost Item: Left Back Arrow (`←`, min 48dp x 48dp touch area).
+    - Center: Screen Title (`"UNKNOWN"`).
+    - Rightmost Item: In-Game Home Icon Button (`⌂`, 28dp icon, min 48dp x 48dp touch area, `contentDescription = "Game Home"`).
+  - **Backstack Behavior**:
+    - Detail View Back Arrow (`←`) -> Conversation List.
+    - List View Back Arrow (`←`) -> In-Game Home (`HomeScreen`).
+    - Home Button (`⌂`) on any OS screen -> Directly returns to `HomeScreen` with `popUpTo(Routes.HOME)`.
+  - **Exceptions**: Home button is NOT displayed on `HomeScreen` itself, nor on Puzzles (`P1PuzzleScreen`), Sensor Diagnostic (`TutorialScreen`), or Final Choice screens.
+
+### 4.7 Real-time Message Arrival Timestamp (*project design decision*)
+- Newly delivered in-game messages record the exact arrival timestamp (`System.currentTimeMillis()`) when first delivered.
+- Re-opening screens, orientation changes, or recompositions maintain the SAME recorded timestamp.
+- Formatted matching device locale (12/24 hour setting).
+- Historical records (SF archive files) preserve original lore dates.
+
+### 4.8 System Bars & Edge-to-Edge Safe Area (*One UI Guide p.16–22*)
+- Standard Compose `WindowInsets.statusBars` and `WindowInsets.navigationBars` (Edge-to-edge) are used with `Modifier.statusBarsPadding()` and `Modifier.navigationBarsPadding()`.
+- Hardcoded duplicated status bar text (`03:17 NO SIM 82%`) and artificial home gesture bars are removed to prevent double status bars on real Android devices.
+
+## 5. Architecture
+- Packages by group: A `content/ story/ save/`, B `ui/ navigation/`, C `sensor/ judge/`. Unassigned: `feedback/`, `qr/`, subsequent puzzles, and final choice.
+- Data flow: sensor → judge → judgment state (UI) and one-shot events (story) → saved progress.
+- `judge/` is pure Kotlin and unit-tested with fake input and a fake clock.
+- Contracts between groups: `docs/spec/contracts.md`.
+
+## 6. Android Features: Real vs Simulated
+- Real: gravity and linear acceleration sensors, camera QR scan, notifications (with runtime permission on Android 13+), vibration, local storage, lifecycle handling.
+- Simulated: home launcher, in-game apps and their content. No real personal data is read.
+
+## 7. External Libraries
+- kotlinx-coroutines-core 1.10.2 — StateFlow for observable WIP progress and atomic snapshot updates. The [1.10 line uses Kotlin 2.1](https://github.com/Kotlin/kotlinx.coroutines/releases/tag/1.10.0); [1.10.2 contains fixes](https://github.com/Kotlin/kotlinx.coroutines/releases/tag/1.10.2). Selected for the project's previously observed Kotlin 2.2.10 compiler without upgrading AGP/Kotlin/SDK. Current compilation verification is blocked by JDK 25 provisioning (HTTP 504), so compatibility is not yet verified by this build. No Android dispatcher or additional test library is required by the story store.
+- androidx.datastore:datastore-preferences 1.1.2 — Local persistence for game progress facts and pending message queue with Kotlin Coroutines/Flow integration, atomic updates, and corruption error handling.
+- com.airbnb.android:lottie-compose 6.7.1 — Vector Lottie animations for tutorial restoration, stabilization, noise, warning, and P1 wave/ripple signal rendering.
+- Jetpack Compose, Material 3
+- ML Kit Google Code Scanner (QR) — proposed
+
+## 8. Decisions
+Decision IDs (DEC-01 to DEC-08) and their values: `docs/spec/c-sensor-judge.md` and the team Notion page.

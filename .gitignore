@@ -33,3 +33,6 @@ google-services.json
 
 # Android Profiling
 *.hprof
+
+# Local MCP settings with tokens
+docs/agent-tools/mcp.local.json

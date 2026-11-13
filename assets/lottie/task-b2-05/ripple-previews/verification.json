@@ -1,0 +1,6 @@
+{
+  "renderer": "lottie-web SVG / Edge",
+  "framesDiffer": true,
+  "androidVerified": false,
+  "brightness": "Preview simulates Compose alpha; Android state binding still required"
+}

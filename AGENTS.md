@@ -1,27 +1,61 @@
-# CONTAINMENT — Agent Rules
+# AGENTS.md — CONTAINMENT
 
-Use **Android Studio Agent Mode only** for project coding. Record the model used in your individual agent log.
+This file is loaded into every Gemini Agent Mode prompt. Keep it short. Details live in `docs/` and `.agents/skills/` and are read on demand.
 
-## Sources
-- `DESIGN.md`: UI flow, visual style, and component guidance derived from Figma.
-- Approved project requirements: functional behavior and acceptance criteria. Do not infer approval from a proposal or old Figma screen.
-- Existing source code: inspect before editing; it may not match the latest requirements.
-- If sources conflict or information is missing, explain the issue instead of inventing a rule.
+## Project
+- CONTAINMENT is a sensor-driven SF mystery game for Android (SeoulTech Mobile Programming 2026-2, Team 8).
+- The player inspects a second-hand phone that holds the digital remnant of its previous owner (UNKNOWN).
+- Flow: tutorial → phases → final choice. Each phase is one cycle: puzzle → record viewing → message from UNKNOWN in the in-game Messages app.
+- Kotlin, Jetpack Compose, Material 3, minSdk 30 (Android 11). Verified on real devices.
+- Specs in `docs/` are written in Korean. Write code, KDoc, and commit messages in English.
 
-## Editing
-1. Inspect relevant files and reusable components before changing code.
-2. Make the smallest change needed; avoid unrelated refactoring and duplicate components.
-3. Preserve public interfaces and other team members' work unless a coordinated change is approved.
-4. Keep sensor/puzzle judgments separate from Compose rendering. Never treat an animation completing as gameplay success.
-5. Do not change the global theme, fonts, or navigation behavior without approval.
-6. Do not add a dependency, permission, or Android feature without explaining the need.
+## Team ownership
+Edit only the packages that belong to your task's group. If another group's package must change, stop and describe the needed change instead of editing it.
+- A — progression details: phase order, record access, message triggers, save/restore: `content/`, `story/`, `save/`
+- B — UI: app shell, navigation, every screen including the in-game Messages app and puzzle screens: `ui/`, `navigation/`
+- C — sensor logic up to success judgment for the tilt puzzle (P1) and the tutorial shake: `sensor/`, `judge/`
+- Unassigned: later puzzles, final choice, haptics/sound, QR (`feedback/`, `qr/`). Do not implement these without an assigned task card.
+- Base package: `com.example.containment` (created in PR #3). Packages above are relative to it.
 
-## Figma and tools
-- Reuse the design described in `DESIGN.md`. Use Figma/MCP only when available; **MCP is optional**.
-- Without MCP, use the documented design values and supplied screenshots/assets. State what could not be verified.
-- Never claim to have inspected a Figma node or run a test unless actually done.
+## Architecture rules
+1. Flow: sensor (C1) → judge (C2, C3) → judgment state + one-shot events → UI (B) and story (A2).
+2. `judge/` is pure Kotlin: no `android.*` imports, time comes from an injected clock, every threshold comes from one config object. Every judge must be unit-testable with fake input and a fake clock.
+3. A judge exposes an observable judgment state for UI and emits its success event exactly once. Animations (Lottie) never decide success.
+4. Sensors are registered only while a puzzle screen is resumed and are unregistered on pause or exit. Never register twice.
+5. Game progress changes only through confirmed events handled by A2. UI never mutates progress directly.
+6. Never fake support. If a required sensor or camera is missing, show the unsupported state; do not let the player continue as if it worked.
+7. Cross-group formats are defined in `docs/spec/contracts.md`. Changing a contract requires updating that file in the same change.
 
-## Review and safety
-- Before proposing acceptance, report changed files, reasons, checks performed, and remaining issues.
-- All generated changes require human review. The team must be able to explain submitted code.
-- Never commit secrets, tokens, keystores, or machine-local configuration.
+## Workflow for every task
+1. Identify the task ID (for example TASK-C2-01) and read its card in `docs/tasks/<group>.md`.
+2. Read the linked spec section and its acceptance criteria (AC-*).
+3. Before editing, state a short plan: files to touch, tests to add, open questions.
+4. Implement inside the owning package only. One task per change; keep diffs small.
+5. Add or update unit tests that cover the AC. Run them and report the result.
+6. Report what changed, what was verified, and what still needs a real-device check.
+7. Remind the user to record the work with the `agent-log` skill.
+
+## Coding conventions
+- Official Kotlin style. Immutable data classes for state, sealed types for status and events, `StateFlow` for observable state.
+- Composables are stateless where possible; state is hoisted to a ViewModel. Add previews for screens.
+- Dependencies only through `gradle/libs.versions.toml`. A new library must also be listed in `DESIGN.md` (External libraries).
+- No hard-coded thresholds outside the config object. No string literals for event or route names; use the contract types.
+- Commit message format: `[TASK-C2-01] short summary`.
+
+## Branches and review
+- `main` is for integration only. Work on `feature/<task-id>-<slug>` and merge through a pull request reviewed by another member.
+- The user reviews every agent change before accepting it and must be able to explain any submitted code.
+
+## Safety
+- Never read, print, or commit secrets (`local.properties`, keystores, API keys, tokens). They are listed in `.aiexclude`.
+- Never access real personal data on the device (photos, contacts, messages). In-game apps are simulated. Real Android APIs used: sensors, camera (QR), notifications, vibration, local storage.
+- Do not delete or rewrite files outside the task scope.
+
+## Where things are
+- `docs/spec/overview.md` — scenario, puzzles, endings, real vs simulated features
+- `docs/spec/contracts.md` — routes, game events, sensor and judgment formats
+- `docs/spec/c-sensor-judge.md` — sensor and puzzle rules with thresholds
+- `docs/tasks/A.md`, `docs/tasks/B.md`, `docs/tasks/C.md` — task cards with AC
+- `docs/verification.md` — real-device verification records
+- `DESIGN.md` — screen flow, design system, external libraries
+- `.agents/skills/` — on-demand workflows: `agent-log`, `puzzle-judge`, `sensor-input`, `verify-ac`
