@@ -1,0 +1,150 @@
+package com.example.containment.story
+
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.DataInputStream
+import java.io.DataOutputStream
+import java.io.IOException
+
+/**
+ * Versioned, length-prefixed binary candidate format. No Java object serialization or delimiter
+ * parsing. Uses only JVM/Android core APIs; it is not connected to a DataStore file or key.
+ */
+object RunProgressCodec {
+    private const val MAGIC = 0x4354524E
+    private const val MAX_BYTES = 1_048_576
+    private const val MAX_ENTRIES = 1_000
+    private const val MAX_TEXT = 256
+
+    private fun malformed(): Nothing = throw InvalidRunDataException(RunDataError.MALFORMED_FORMAT)
+
+    fun encode(progress: RunProgress): ByteArray {
+        val data = RunProgressMapping.store(progress)
+        val bytes = LimitedByteArrayOutputStream()
+        DataOutputStream(bytes).use { out ->
+            out.writeInt(MAGIC)
+            out.writeInt(data.schemaVersion)
+            out.text(data.localOwnerId)
+            out.writeBoolean(data.activeRun != null)
+            if (data.activeRun != null) out.facts(data.activeRun)
+            else out.text(data.completedRunReference!!)
+            out.items(data.completedRuns) {
+                facts(it.facts)
+                writeInt(it.trust)
+                writeInt(it.control)
+                text(it.ending)
+                writeLong(it.completedAtMillis)
+            }
+        }
+        return bytes.toByteArray()
+    }
+
+    fun decode(bytes: ByteArray): RunProgress {
+        if (bytes.size > MAX_BYTES) malformed()
+        try {
+            DataInputStream(ByteArrayInputStream(bytes)).use { input ->
+                if (input.readInt() != MAGIC) malformed()
+                val version = input.readInt()
+                if (version != RunProgressData.SCHEMA_VERSION) {
+                    throw InvalidRunDataException(RunDataError.UNSUPPORTED_SCHEMA)
+                }
+                val owner = input.text()
+                val active = input.flag()
+                val facts = if (active) input.facts() else null
+                val reference = if (active) null else input.text()
+                val completed = input.items {
+                    StoredCompletedRun(facts(), readInt(), readInt(), text(), readLong())
+                }
+                if (input.available() != 0) malformed()
+                return RunProgressMapping.restore(RunProgressData(version, owner, facts, reference, completed))
+            }
+        } catch (error: IOException) {
+            malformed()
+        }
+    }
+
+    private fun DataOutputStream.text(value: String) {
+        if (value.length > MAX_TEXT) malformed()
+        writeUTF(value)
+    }
+
+    private fun DataInputStream.text(): String {
+        val byteCount = readUnsignedShort()
+        // Modified UTF-8 uses at most three bytes per UTF-16 code unit.
+        // Reject the declared length before allocating or reading the payload.
+        if (byteCount > MAX_TEXT * 3 || byteCount > available()) malformed()
+        val encoded = ByteArray(byteCount + 2)
+        encoded[0] = (byteCount ushr 8).toByte()
+        encoded[1] = byteCount.toByte()
+        readFully(encoded, 2, byteCount)
+        return DataInputStream(ByteArrayInputStream(encoded)).readUTF()
+            .also { if (it.length > MAX_TEXT) malformed() }
+    }
+
+    private class LimitedByteArrayOutputStream : ByteArrayOutputStream() {
+        override fun write(value: Int) {
+            if (count >= MAX_BYTES) malformed()
+            super.write(value)
+        }
+
+        override fun write(bytes: ByteArray, offset: Int, length: Int) {
+            if (length < 0 || length > MAX_BYTES - count) malformed()
+            super.write(bytes, offset, length)
+        }
+    }
+
+    private fun DataInputStream.flag(): Boolean = when (readUnsignedByte()) {
+        0 -> false
+        1 -> true
+        else -> malformed()
+    }
+
+    private fun <T> DataOutputStream.items(values: List<T>, write: DataOutputStream.(T) -> Unit) {
+        if (values.size > MAX_ENTRIES) malformed()
+        writeInt(values.size)
+        values.forEach { write.invoke(this, it) }
+    }
+
+    private fun <T> DataInputStream.items(read: DataInputStream.() -> T): List<T> {
+        val count = readInt()
+        if (count !in 0..MAX_ENTRIES) malformed()
+        return List(count) { read.invoke(this) }
+    }
+
+    private fun DataOutputStream.facts(data: StoredRunFacts) {
+        text(data.runId)
+        writeBoolean(data.tutorialCompleted)
+        writeBoolean(data.p1Completed)
+        writeBoolean(data.firstRecordViewed)
+        items(data.pendingMessages) { text(it) }
+        items(data.choices) { text(it.dialogue); text(it.choice) }
+        items(data.specialChoices) { text(it) }
+        items(data.discoveredAtStart) { text(it) }
+        writeBoolean(data.evidence.weatherClue)
+        writeBoolean(data.evidence.otherRecordLinked)
+        writeBoolean(data.evidence.locationTaskCompleted)
+        writeBoolean(data.evidence.requiredProgressCompleted)
+        writeBoolean(data.evidence.finalOperationCompleted)
+        writeBoolean(data.finalChoice != null)
+        data.finalChoice?.let { text(it) }
+        writeInt(data.scoreRulesVersion)
+        writeInt(data.endingRulesVersion)
+    }
+
+    private fun DataInputStream.facts(): StoredRunFacts {
+        val runId = text()
+        val tutorial = flag()
+        val p1 = flag()
+        val record = flag()
+        val messages = items { text() }
+        val choices = items { StoredChatChoice(text(), text()) }
+        val special = items { text() }
+        val history = items { text() }
+        val evidence = RunEvidence(flag(), flag(), flag(), flag(), flag())
+        val finalChoice = if (flag()) text() else null
+        return StoredRunFacts(
+            runId, tutorial, p1, record, messages, choices, special, history,
+            evidence, finalChoice, readInt(), readInt(),
+        )
+    }
+}

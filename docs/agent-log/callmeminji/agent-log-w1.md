@@ -137,3 +137,37 @@ A군의 채팅 선택 기록·점수 계산·순수 엔딩 판정을 UI·센서�
 - 코드 작성 도중 아직 생성 전인 EndingRules/EndingConditions 참조가 IDE에 일시 표시됐지만 두 파일 생성 후 검사에서 오류는 없었고 테스트 컴파일도 성공했다.
 - docs/spec/contracts.md 끝의 추가 빈 줄을 diff 검사에서 발견해 제거했다. 사용자 수동 수정은 이번 대화에서 보고되지 않았다.
 - RecoveredFromCorruption 복구 경로 부재는 별도 기존 이슈로 문서화했으며 수정하지 않았다. README의 Gemini-only 문구와 Codex 허용 여부는 기존 이력을 보존하고 규칙 자체를 수정하지 않았다.
+
+## 회차 저장 모델·직렬화·v1 변환 검증 / Task ID 미정
+
+### Purpose of agent use
+PR #19(6913957)에 의존하는 후속 저장 준비 모델을 기존 앱 v1 경로와 분리하고, 엄격한 복원 및 결정적 v1 후보 변환을 구현·검증하기 위해 사용했다.
+
+### Key prompts
+1. feature/run-progress-persistence 준비 및 현재 회차·완료 이력·새 회차·마이그레이션을 조회·설계만 수행.
+2. 전체 저장 통합은 제외하고 불변 모델·직렬화·엄격한 변환·v1 후보 생성만 구현. 기존 운영 저장/UI/센서/빌드 변경 및 commit/push/pull/merge/rebase/reset 금지.
+
+### What the agent changed and verified
+- Agent: 사용자 확인 기준 Android Studio Built-in Agent. 표시 모델명: 미확인(TODO(user)). 과거 모델명은 이번 작업에 재사용하지 않았다.
+- Branch/base: feature/run-progress-persistence / 6913957aa1c5e79db708c3277a06f45e632a0afe. PR #19의 채팅·엔딩 모델에 의존. 기존 미추적 gradle/gradle-daemon-jvm.properties 보존.
+- Files: story/RunProgress.kt, RunProgressData.kt, RunProgressCodec.kt, test의 RunProgressCodecTest.kt; docs/tasks/A.md, docs/spec/contracts.md, 이 로그.
+- Behavior: 로컬 소유 범위·불변 회차/이력·단일 WIP 스냅샷·완료 참조, 판단 근거와 규칙 버전, 원시 중복/ID/특별 근거/완료 결과 검사. 새 라이브러리 없이 DataInput/OutputStream 길이 포함 바이너리 사용. 도메인/저장 DTO 분리.
+- v1: 호출자 runId/localOwnerId 사용, 기존 사실·큐 보존, 신규 선택/획득/엔딩 생성 없음. 반환은 후보 모델이며 실제 파일 마이그레이션 없음.
+- Tests: `.\gradlew.bat :app:testDebugUnitTest --tests 'com.example.containment.story.*'` 첫 실행 exit 1 / 56 tests completed, 1 failed. 신규 완료 오류 검사 입력의 날씨 근거도 지워 SPECIAL 오류가 먼저 발생한 테스트 구성 실수 수정 후 같은 story 전체 명령 재실행: exit 0 / BUILD SUCCESSFUL in 5s. 기존 설정 그대로 사용, 환경 우회 없음.
+- 신규 @Test 코드 13개: Active/Completed 바이너리·DTO 왕복, WIP/큐, 점수, 특별 조건 누락, 원시 중복, ID/버전, 참조/완료 결과, 불변성, 결정적 v1 변환, 잘린/여분/손상 바이트 검사. 최종 XML별 실행/실패/skipped 수치는 집계하지 않았고 제외 정책을 우회하지 않았다.
+- git diff --check 통과. 운영 ProgressData(schema 1)/ProgressRepository/ProgressStorage/ChatChoices/EndingRules·UI·센서·Navigation·빌드/의존성 미변경. schema 2는 새 후보 형식에만 존재하며 앱에서 호출하지 않는다.
+- 미실행/미구현: 전체 앱 테스트·실기기, 실제 파일 마이그레이션·새 게임 저장·동시성·응답 유실 처리·계정 인증/이전/동기화. 새 Android UI 컴포넌트 구현이 아니다. stage/commit/push/pull/merge/rebase/reset 미실행.
+
+### Errors and manual fixes
+- Codec의 read 람다가 DataInputStream.read 메서드와 충돌하는 IDE 오류를 확인하고 명시적 invoke로 수정했다. v1 테스트의 잘못된 위치 인수도 테스트 실행 전에 수정했다.
+- 첫 테스트 실행의 1실패는 특별 선택 근거를 지운 입력으로 다른 거절 사유를 먼저 만든 테스트 오류였다. 근거를 유지한 입력으로 고쳐 전체 story 작업 성공을 확인했다.
+- 기존 RecoveredFromCorruption 경로 부재·메시지 ID 역할·미정 해금/격리 조작은 수정하지 않았다. 사용자 수동 수정은 이번 대화에서 보고되지 않았다.
+
+### 커밋 전 코덱 최종 검토
+- 요청: 기존 구현을 유지하며 길이·할당·형식·안정 ID와 첫 실패 입력 수정을 검토. 실제 결함만 최소 수정, stage/commit/push 금지.
+- 발견/수정: encode의 전체 출력 제한이 버퍼 생성 후 적용되던 것을 쓰기 전 제한으로 변경. decode의 readUTF 후 문자 제한을 보완하여 선언 바이트 길이(최대 768)·남은 입력을 확인한 뒤 작은 버퍼를 할당하고, 디코딩 후 256자 제한도 유지했다. 형식과 ID 표현은 변경하지 않았다.
+- 기존 magic/스키마/입력 1 MiB/목록 1,000/잘림·여분 바이트 검사는 유지. enum ordinal은 정렬에만 사용하며 저장 ID는 name 문자열이다. 이름 변경 시 저장 호환성 검토가 필요하다.
+- RunProgressCodecTest에 2개 테스트 추가(현재 코드 @Test 15개): 과대 입력·UTF 길이 선언/문자 수/잘림·다중 바이트 호환, 음수/과대 목록 개수·1,000개 경계. 출력 제한의 쓰기 전 적용은 코드 검토로 확인했다.
+- 실행: `.\gradlew.bat :app:testDebugUnitTest --tests 'com.example.containment.story.RunProgressCodecTest'`, BUILD SUCCESSFUL in 20s / exit 0. 실제 결함 수정에 관련된 코덱 테스트만 실행했고 전체 story 작업은 이번 검토에서 반복하지 않았다. XML별 집계 미확인.
+- 첫 실패 입력: 해당 테스트 파일은 미추적이므로 git diff/ls-files에 이전 버전이 없어 실패 직전 Git diff 확인은 불가. 대화의 실제 편집 도구 기록에서 RunEvidence(finalOperationCompleted=true) → active().evidence.copy(finalOperationCompleted=true)를 확인했다. 날씨 근거를 유지하는 변경이고 기대 INVALID_COMPLETION은 유지하여 의도한 완료 상태를 검사한다.
+- 이번 검토 변경은 RunProgressCodec.kt, RunProgressCodecTest.kt, 이 로그뿐이다. 운영 저장/UI/빌드 및 미추적 Gradle 파일은 그대로 보존한다.

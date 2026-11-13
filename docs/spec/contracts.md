@@ -220,3 +220,42 @@ A2가 받는 것: 2절의 성공 이벤트만. 상태 값으로 진행을 바꾸
 - 도감·공유·Google 로그인/Firebase Authentication·외부 조건 연결은 별도 담당과 합의한다. A는 검증된 날씨/타인 연결 계정 사실과 회차 귀속 위치 완료를 받으며, UI가 임의 점수나 QR 원문만으로 조건을 확정하지 않는다.
 - 진행 중 회차의 기기 간 이어하기는 첫 범위에서 제외한다. 로그인 전/계정 전환 귀속 및 공개 프로필 범위는 미정이다.
 - RecoveredFromCorruption 복구 경로 부재는 기존 별도 이슈이며 이번 모델에서 수정하지 않는다.
+
+## 7. 회차 저장 준비 모델 / Task ID 미정
+- PR #19 (https://github.com/Junseop1228/containment/pull/19), 6913957에 의존한다. 6절의 ChatChoices/EndingRules를 그대로 재사용한다.
+- 준비 단계만 구현: 도메인 ↔ 저장 DTO ↔ ByteArray, 순수 v1 후보 변환. 운영 Repository/Storage/ProgressData의 읽기·쓰기·새 게임 및 실제 DataStore 파일은 변경하지 않는다. 앱은 계속 기존 schema_version=1 경로로 동작한다.
+
+### 도메인과 소유 범위
+- `LocalRunOwner.id`는 명시적인 로컬 소유자다. 나중에 호출자가 한 번 생성·보존하고 전달할 값이며, 변환기/복원기가 생성하지 않는다. 인증 계정 식별자로 해석하거나 로그인 시 자동 이전하지 않는다.
+- `RunFacts`에는 runId, WIP `ProgressSnapshot` 하나, 불변 ChatChoiceRecord, 고정 RunStartHistory, RunEvidence, 최종 선택, 배점·판정 규칙 버전을 둔다. 별도의 튜토리얼/P1 복제 필드는 도메인에 두지 않는다.
+- `RunEvidence`는 그 회차 판단에 사용한 날씨·타인 연결·위치·필수 진행·최종 조작 완료 근거다. 현재 계정 원장이나 외부 API 검증을 구현한 것이 아니다. 이 사실의 출처/회차 귀속 확인은 후속 통합 책임이다.
+- 필수 진행 전체 완료는 WIP의 기록 확인 완료도 필요하다. WIP 완료만으로 후반 필수 진행 전체 완료를 추론하지 않는다. 센서 타이머는 저장하지 않는다.
+- `CurrentRun.Active`는 진행 중 사실을 보유하고, `CurrentRun.Completed(runId)`는 completedRuns의 원본 결과만 참조한다. CompletedRun에 당시 사실/선택 요약·점수·엔딩·버전(사실에 포함)·완료 시각을 보존한다. 현재 완료 회차의 별도 선택/결과 복제본은 없다.
+- 진행 중 포기 시 새 runId의 Active로 교체하며 완료 이력을 만들지 않는 정책이다. 완료 이력은 새 회차에서도 보존한다. 같은 runId의 이력 중복, 진행 중 ID와 완료 이력 ID 중복, 없는 완료 참조는 거절한다. 새 게임 명령과 기존 ID 대비 새 ID 검사·이력 보존 트랜잭션은 후속이다.
+- 시작 발견 이력은 사본이며 이후 원본 변경에 영향받지 않는다. 실제 시작 전에 캡처했는지는 저장 바이트만으로 증명할 수 없고 후속 회차 생성 계층이 보장해야 한다.
+
+### 저장 표현과 엄격한 복원
+- 새 라이브러리 없이 java.io DataInputStream/DataOutputStream을 사용한다. Java 객체 직렬화, 정규식 JSON, 임의 구분자 조립은 사용하지 않는다. 도메인은 코덱/DTO를 참조하지 않는다.
+- 후보 스키마는 RunProgressData.SCHEMA_VERSION=2. 기존 ProgressData.SCHEMA_VERSION=1이나 실제 파일을 올려 쓰지 않는다. 배점/판정 지원 버전은 각각 1이며 서로 별개의 버전이다.
+- 바이너리 순서: magic(0x4354524E), 스키마 int, localOwnerId, 현재 종류 flag, Active 사실 또는 완료 참조, 완료 목록. int/long은 DataStream의 big-endian 형식, Boolean은 0/1, 문자열은 writeUTF/readUTF의 길이 포함 modified UTF-8, 목록은 int 개수 + 항목이다.
+- 사실 순서: runId; WIP Boolean 3개; 순서 있는 메시지 목록; (대화,선택) 목록; 특별 선택 목록; 시작 발견 목록; weather/otherRecord/location/requiredProgress/finalOperation Boolean 5개; 최종 선택 존재 flag와 ID; 배점/판정 버전 int 2개.
+- 완료 항목은 사실 + 당시 신뢰/통제 int + 엔딩 ID + 완료 시각 long(ms)이다. 완료 시각은 호출자 값이며 음수를 거절한다. clock/UUID/파일 접근 없음.
+- 후보 형식 한도: 전체 1 MiB, 목록당 1,000개, 문자열 256자, 소유자/runId는 공백만인 값 금지·최대 128자. 초과·잘림·여분 바이트·잘못된 magic/Boolean은 명시적 오류다. 이 한도와 장기 이력 보관 방식은 실제 통합 전에 검토한다.
+- DTO는 원시 항목을 List로 유지한다. 같은 대화의 동일/상충 중복, 특별/발견/메시지/완료 ID 중복을 Map/Set 전환 전에 거절한다. 알 수 없는 대화·선택·특별·메시지·엔딩·최종 선택 ID를 삭제하지 않는다.
+- `RunProgressMapping.restore/store`와 Codec 경계에서 검증한다. 도메인 생성자 자체는 검증 팩터리가 아니므로 외부 복원은 반드시 매핑 경계를 사용한다.
+- WIP 선후 관계, 기록 완료 없는 메시지 요청, 특별 선택 근거, 참조·완료 결과를 검사한다. 완료는 현재 지원 규칙으로 재계산한 점수·엔딩과 일치해야 한다. 조작 완료는 이력 확정과 함께 저장할 대상으로 Active에서는 거절한다.
+- `InvalidRunDataException.reason`으로 UNSUPPORTED_SCHEMA/UNSUPPORTED_RULES/INVALID_ID/DUPLICATE_ENTRY/INVALID_PROGRESS/INVALID_SPECIAL/INVALID_REFERENCE/INVALID_COMPLETION/MALFORMED_FORMAT을 구분한다.
+- 미래/지원하지 않는 과거 버전은 현재 규칙으로 해석하지 않는다. 일반화된 과거 규칙 실행기 없음. 코덱은 원본 바이트를 변경하거나 복구 저장하지 않는다.
+
+### v1 후보 변환
+- `RunProgressMapping.fromV1(data, runId, localOwnerId)`는 schema 1만 받는다. 원래 튜토리얼/P1/기록 사실과 메시지 순서를 보존한다.
+- 기존 v1의 느슨한 메시지 필터링·중복 제거를 재사용하지 않는다. 알 수 없는 메시지, 중복, 모순은 명시적으로 거절하며 정리한 결과로 바꾸지 않는다. 현재 알려진 MessageId는 한 종류여서 유효 큐 테스트는 빈 큐/단일 항목이다.
+- 신규 선택·특별 조건·위치·날씨/타인 연결·최종 선택·엔딩·완료 이력을 만들지 않는다. 시작 이력은 빈 로컬 이력이며 실제 계정 전체 이력이 아니다. 시간/ID 임의 생성 없이 제공 ID를 사용한다.
+- 반환값은 검증된 후보 모델이다. 파일 읽기/덮어쓰기·실제 마이그레이션 실행·스키마 승격은 없다.
+
+### 실제 저장 통합에서 필요한 작업
+- 같은 공용 Repository의 기존 진행과 회차 상태를 하나의 저장 트랜잭션으로 통합한다. 기존 v1 저장과 신규 회차 저장이 같은 사실을 각각 수정하는 병렬 경로를 만들지 않는다.
+- ByteArray를 실제 DataStore에 담을 어댑터/저장 포맷, 파일/키 정책과 마이그레이션 활성화는 후속이다. 준비 모델만 추가된 현재는 어떤 어댑터도 호출하지 않는다.
+- 완료 저장과 새 회차 시작의 원자성, 중복 재시도·회차 ID 일치·응답 유실, 저장 실패 후 메모리/디스크 일관성을 구현·검증해야 한다. 이번 단위 테스트가 이 동작을 검증한 것은 아니다.
+- 계정 담당자는 검증된 조건 스냅샷을 제공하며 A는 로컬 원장과 회차 근거를 구분한다. 로컬 기록을 실제 계정에 귀속시키는 인증/이전/동기화는 별도 합의가 필요하다.
+- 기존 메시지 ID 역할, D1~D5 대사·해금 순서, 격리 센서 조작, UI/Navigation, Firebase/로그인/QR/날씨/위치 API는 변경하지 않는다. Android UI 컴포넌트 추가 작업이 아니다.
