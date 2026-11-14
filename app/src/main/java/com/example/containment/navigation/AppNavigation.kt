@@ -262,6 +262,7 @@ private fun ActualNavHost(
 
             val hasPostP1Message = snapshot.progress.firstRecordViewed || snapshot.progress.p1Completed
             val hasPostP2Message = snapshot.progress.secondRecordViewed || snapshot.progress.p2Completed
+            val hasPostP3Message = snapshot.progress.thirdRecordViewed || snapshot.progress.p3Completed
 
             MessagesScreen(
                 initialConversationId = conversationId,
@@ -269,6 +270,7 @@ private fun ActualNavHost(
                 arrivalTimeMillis = firstMessage.arrivedAtMillis ?: 0L,
                 hasPostP1Message = hasPostP1Message,
                 hasPostP2Message = hasPostP2Message,
+                hasPostP3Message = hasPostP3Message,
                 onFirstMessageRead = {
                     firstMessage = firstMessage.read()
                 },
@@ -288,11 +290,14 @@ private fun ActualNavHost(
             val isP1Unlocked = snapshot.progress.tutorialCompleted && firstMessage.isRead
             val hasPostP1Message = snapshot.progress.firstRecordViewed || snapshot.progress.p1Completed
             val hasPostP2Message = snapshot.progress.secondRecordViewed || snapshot.progress.p2Completed
+            val hasPostP3Message = snapshot.progress.thirdRecordViewed || snapshot.progress.p3Completed
             val notificationPreview = when {
+                snapshot.pendingMessages.contains(MessageId.THIRD_UNKNOWN_MESSAGE) || hasPostP3Message ->
+                    "The photos in the gallery... they hold the remembrance of what happened before isolation."
                 snapshot.pendingMessages.contains(MessageId.SECOND_UNKNOWN_MESSAGE) || hasPostP2Message ->
-                    "This is the test message to indicate that P2 puzzle has been successfully completed"
+                    "Check the recordings in the voice recorder app. There is an unplayed transmission wave file."
                 snapshot.pendingMessages.contains(MessageId.FIRST_UNKNOWN_MESSAGE) || hasPostP1Message ->
-                    "This is the test message to indicate that P1 puzzle has been successfully completed"
+                    "The signal alignment protocol verified the operator interface. Check the recovered work files."
                 else -> "Is anyone there? I can't control anything except messages."
             }
 
@@ -401,7 +406,7 @@ private fun ActualNavHost(
                     },
                     onPuzzleSuccess = { recordId ->
                         safeNavigate {
-                            navController.navigate(Routes.recordDetail(recordId)) {
+                            navController.navigate(Routes.recordDetail("CR-9093-C")) {
                                 popUpTo(Routes.PUZZLE_P3) { inclusive = true }
                             }
                         }
@@ -415,9 +420,19 @@ private fun ActualNavHost(
         }
 
         composable(Routes.RECORDER) {
+            val isP2Completed = snapshot.progress.p2Completed
             RecorderListScreen(
+                isP2Completed = isP2Completed,
                 onSelectRecording = { recordingId ->
                     safeNavigate { navController.navigate(Routes.recorderDetail(recordingId)) }
+                },
+                onOpenPuzzleP2 = {
+                    val canAccessP2 = snapshot.progress.p1Completed && snapshot.progress.firstRecordViewed && WipAccessRules.canAccessPuzzle(snapshot.progress, PuzzleId.P2_MORSE)
+                    safeNavigate {
+                        if (canAccessP2) {
+                            navController.navigate(Routes.PUZZLE_P2) { launchSingleTop = true }
+                        }
+                    }
                 },
                 onNavigateToHome = ::returnHome
             )
@@ -428,25 +443,34 @@ private fun ActualNavHost(
             arguments = listOf(navArgument("recordingId") { type = NavType.StringType })
         ) { backStackEntry ->
             val recordingId = backStackEntry.arguments?.getString("recordingId") ?: "rec_01"
-            RecorderDetailScreen(
-                recordingId = recordingId,
-                onBack = { safeNavigate { navController.popBackStack() } },
-                onNavigateToHome = ::returnHome,
-                onOpenPuzzleP2 = {
-                    val canAccessP2 = snapshot.progress.p1Completed && snapshot.progress.firstRecordViewed && WipAccessRules.canAccessPuzzle(snapshot.progress, PuzzleId.P2_MORSE)
-                    safeNavigate {
-                        if (canAccessP2) {
-                            navController.navigate(Routes.PUZZLE_P2) { launchSingleTop = true }
-                        }
-                    }
+            val isP2Completed = snapshot.progress.p2Completed
+            if (isP2Completed) {
+                RecorderDetailScreen(
+                    recordingId = recordingId,
+                    onBack = { safeNavigate { navController.popBackStack() } },
+                    onNavigateToHome = ::returnHome
+                )
+            } else {
+                LaunchedEffect(Unit) {
+                    navController.popBackStack(Routes.HOME, inclusive = false)
                 }
-            )
+            }
         }
 
         composable(Routes.GALLERY) {
+            val isP3Completed = snapshot.progress.p3Completed
             GalleryListScreen(
+                isP3Completed = isP3Completed,
                 onSelectPhoto = { photoId ->
                     safeNavigate { navController.navigate(Routes.galleryDetail(photoId)) }
+                },
+                onOpenPuzzleP3 = {
+                    val canAccessP3 = snapshot.progress.p2Completed && snapshot.progress.secondRecordViewed && WipAccessRules.canAccessPuzzle(snapshot.progress, PuzzleId.P3_DARKROOM)
+                    safeNavigate {
+                        if (canAccessP3) {
+                            navController.navigate(Routes.PUZZLE_P3) { launchSingleTop = true }
+                        }
+                    }
                 },
                 onNavigateToHome = ::returnHome
             )
@@ -457,19 +481,19 @@ private fun ActualNavHost(
             arguments = listOf(navArgument("photoId") { type = NavType.StringType })
         ) { backStackEntry ->
             val photoId = backStackEntry.arguments?.getString("photoId") ?: "photo_01"
-            GalleryDetailScreen(
-                photoId = photoId,
-                onBack = { safeNavigate { navController.popBackStack() } },
-                onNavigateToHome = ::returnHome,
-                onOpenPuzzleP3 = {
-                    val canAccessP3 = snapshot.progress.p2Completed && snapshot.progress.secondRecordViewed && WipAccessRules.canAccessPuzzle(snapshot.progress, PuzzleId.P3_DARKROOM)
-                    safeNavigate {
-                        if (canAccessP3) {
-                            navController.navigate(Routes.PUZZLE_P3) { launchSingleTop = true }
-                        }
-                    }
+            val isP3Completed = snapshot.progress.p3Completed
+            if (isP3Completed) {
+                GalleryDetailScreen(
+                    photoId = photoId,
+                    isP3Completed = isP3Completed,
+                    onBack = { safeNavigate { navController.popBackStack() } },
+                    onNavigateToHome = ::returnHome
+                )
+            } else {
+                LaunchedEffect(Unit) {
+                    navController.popBackStack(Routes.HOME, inclusive = false)
                 }
-            )
+            }
         }
 
         composable(
@@ -477,8 +501,11 @@ private fun ActualNavHost(
             arguments = listOf(navArgument("recordId") { type = NavType.StringType })
         ) { backStackEntry ->
             val recordId = backStackEntry.arguments?.getString("recordId") ?: "CR-9092-B"
-            val canAccess = WipAccessRules.canAccessRecord(snapshot.progress, RecordId.FIRST_WORKSHOP_RECORD)
-            if (canAccess && recordId == "CR-9092-B") {
+            val canAccess = when (recordId) {
+                "CR-9093-C" -> WipAccessRules.canAccessRecord(snapshot.progress, RecordId.THIRD_WORKSHOP_RECORD)
+                else -> WipAccessRules.canAccessRecord(snapshot.progress, RecordId.FIRST_WORKSHOP_RECORD)
+            }
+            if (canAccess && (recordId == "CR-9092-B" || recordId == "CR-9093-C")) {
                 RecordDetailScreen(
                     repository = repository,
                     recordId = recordId,

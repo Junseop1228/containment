@@ -13,7 +13,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.containment.ui.theme.*
@@ -27,7 +26,9 @@ data class RecordingItem(
 
 @Composable
 fun RecorderListScreen(
+    isP2Completed: Boolean,
     onSelectRecording: (String) -> Unit,
+    onOpenPuzzleP2: () -> Unit,
     onNavigateToHome: () -> Unit
 ) {
     val recordings = listOf(
@@ -44,9 +45,11 @@ fun RecorderListScreen(
             .navigationBarsPadding()
             .padding(horizontal = 20.dp, vertical = 16.dp)
     ) {
-        // App Bar with Home Button
+        // App Bar with Home Button (excluded from list click area)
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 4.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -81,42 +84,61 @@ fun RecorderListScreen(
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        LazyColumn(
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(
+                    if (!isP2Completed) {
+                        Modifier.clickable { onOpenPuzzleP2() }
+                    } else {
+                        Modifier
+                    }
+                )
         ) {
-            items(recordings) { rec ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(PanelBackground, RoundedCornerShape(16.dp))
-                        .border(1.dp, BorderDark, RoundedCornerShape(16.dp))
-                        .clickable { onSelectRecording(rec.id) }
-                        .padding(16.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
+            LazyColumn(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxSize()
+            ) {
+                items(recordings) { rec ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(PanelBackground, RoundedCornerShape(16.dp))
+                            .border(1.dp, BorderDark, RoundedCornerShape(16.dp))
+                            .then(
+                                if (isP2Completed) {
+                                    Modifier.clickable { onSelectRecording(rec.id) }
+                                } else {
+                                    Modifier
+                                }
+                            )
+                            .padding(16.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = rec.title,
+                                color = TextPrimary,
+                                fontFamily = FontFamily.SansSerif,
+                                fontWeight = FontWeight.Medium,
+                                fontSize = 14.sp
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = rec.date,
+                                color = TextMuted,
+                                fontFamily = FontFamily.SansSerif,
+                                fontSize = 12.sp
+                            )
+                        }
                         Text(
-                            text = rec.title,
-                            color = TextPrimary,
-                            fontFamily = FontFamily.SansSerif,
-                            fontWeight = FontWeight.Medium,
-                            fontSize = 14.sp
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = rec.date,
-                            color = TextMuted,
-                            fontFamily = FontFamily.SansSerif,
-                            fontSize = 12.sp
+                            text = rec.duration,
+                            color = CyanAccent,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 13.sp
                         )
                     }
-                    Text(
-                        text = rec.duration,
-                        color = CyanAccent,
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 13.sp
-                    )
                 }
             }
         }

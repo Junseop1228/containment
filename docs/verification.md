@@ -66,6 +66,8 @@ P1 final-device preflight (2026-11-10): `:app:testDebugUnitTest :app:assembleDeb
 | P3-05 / DataStore 영속 저장 | 2026-11-13 | 동일 | Windows/JVM | p3Completed, thirdRecordViewed 포함 데이터 왕복 | 저장 및 재실행 후 상태 유지 | ProgressData와 ProgressStorage에 P2/P3 필드 반영 및 왕복 성공 | PASS (단위 검증) / 기기 TODO(user) | 앱 종료 후 복구 확인 TODO(user) |
 | P3-06 / 단어 복원 및 버튼 디자인 검증 | 2026-11-13 | 로컬 작업 트리 | Windows/JVM | 역순 수집 및 미수집 시 밑줄 위 연속 단어 복원, 헤더 스포일러 제거, DESIGN.md 버튼 색상 준수 | 단서 위치 고정, 연속 밑줄, 밝은 버튼에 어두운 글자(DarkBackground) 적용 확인 | PASS (컴파일 및 단위 테스트 통과) / 실기기 TODO(user) | 실기기 UI 렌더링 확인 TODO(user) |
 | P2-P3 / 녹음기 및 갤러리 앱 연동 | 2026-11-13 | 로컬 작업 트리 | Windows/JVM | 홈 → 녹음기/갤러리 앱 진입 및 상세 화면에서 P2/P3 퍼즐 진입 연결 | 정상 내비게이션 및 선행 조건(WipAccessRules)에 따른 접근 통제 확인 | PASS (컴파일 및 단위 테스트 통과) / 실기기 TODO(user) | 실기기 앱 아이콘 및 흐름 확인 TODO(user) |
+| P3-07 / REMEMBER-OUR-DAYS 에셋 및 센서 엄격 판정 | 2026-11-13 | 로컬 작업 트리 | Windows/JVM | 4/2/3장 구성, 첫 유효 샘플 전 수집 차단, UNSUPPORTED 차단, 저장 확인 후 이동 | 3단계 키워드(REMEMBER/OUR/DAYS), 에셋 연동 및 단위 테스트 91개 전체 통과 | PASS (단위 테스트 91개 통과) / 실기기 TODO(user) | 실기기 조도 센서 측정 TODO(user) |
+| P3-08 / 갤러리 및 녹음기 앱 진입 플로우 정제 | 2026-11-13 | 로컬 작업 트리 | Windows/JVM | 갤러리 앨범명 CAMERA, 3열 1:1 정사각형 그리드, 미완료 시 목록 탭 → P3, 완료 시 상세 진입. 녹음기 미완료 시 탭 → P2, 완료 시 상세 진입 | 기획 요구사항 및 내비게이션 규칙 준수, 개발용 직접 진입 버튼 제거 | PASS (컴파일 및 단위 테스트 통과) / 실기기 TODO(user) | 실기기 터치 흐름 확인 TODO(user) |
 
 
 ### P2/P3 앱 연결 PR 검토 — main 병합 후 (2026-11-13)
@@ -87,3 +89,26 @@ P1 final-device preflight (2026-11-10): `:app:testDebugUnitTest :app:assembleDeb
 | AC-B2-01 lifecycle | judge/state는 remember로만 보존, disposal 해제 없음. pause 시 hold 초기화 없음. resume 첫 샘플 이전 tick에서 기존 값을 사용 가능 | FAIL (정적 검토) / 기기 TODO(user) | 단서 수집 중 회전, 앱 전환 5초 후 복귀, 성공 후 기록 이동에서 단계/타이머/CNT_LIGHT 해제 확인 |
 
 PR 판정: 수정 후 재검토 필요. 이전 ‘수정 완료’ 표의 컴파일/정적 검토 기반 UI·lifecycle PASS는 본 검토의 실패 항목을 해소한 증거가 아니다. 최신 main의 대화 선택/엔딩 모델은 순수 모델이며 UI·저장 자동 연결을 제공하지 않는다. P3 이후 기록/메시지 연결을 별도로 구현해야 한다. main의 P3 명세에 남은 P3_LIGHT 식별자 및 구 콘셉트도 현재 P3_DARKROOM/REMEMBER OUR DAYS와 일치하도록 담당 범위에서 정리 필요.
+
+## 2026-11-14 P3 follow-up review (current working tree)
+
+| AC | Evidence | Result | Manual / device follow-up |
+| --- | --- | --- | --- |
+| AC-B1-01 | :app:testDebugUnitTest and :app:assembleDebug succeeded; XML totals: 91 tests, 0 failures, 0 errors, 0 skipped | PASS (local build/tests only) | TODO(user): install and launch on device |
+| AC-B2-01 | REMEMBER/OUR/DAYS and 4/2/3 fragments present; exposure assets referenced. Existing P3 tests cover first stage, ticking, and initial unsupported sample only | Partial; full UI manual | TODO(user): Gallery to P3, complete all three stages and inspect fragment/Lottie alignment |
+| AC-B2-01 | After an OK sample, UNSUPPORTED returns without clearing hasReceivedValidSample or hold timers; tick can return OK and collect using prior lux | FAIL (static review) | TODO(user): verify unsupported remains blocked; add OK-to-UNSUPPORTED-to-tick regression test |
+| AC-B2-02 | Submit handler navigates after Applied plus 100 ms; repository returns Applied even when performSave fails. Separate 5-second effect also permits Saving | FAIL (static review; repository failure behavior covered by existing test) | TODO(user): inject delayed/failed storage, verify no navigation until saved and retry is available; verify success animation duration |
+| AC-A2-03 | CR-9093-C now maps to THIRD_WORKSHOP_RECORD in route and record confirmation | Static mapping checked; device TODO(user) | TODO(user): complete P3, confirm third record, then verify thirdRecordViewed and message delivery after restart |
+
+Review conclusion: build passes, but save confirmation and post-valid-sample unsupported handling still require fixes. No source code changed during this review. Device checks above were not performed.
+
+### 2026-11-14 P3 second follow-up review
+
+| AC | Evidence | Result | Manual / device follow-up |
+| --- | --- | --- | --- |
+| AC-B1-01 | testDebugUnitTest and assembleDebug succeeded again; 91 tests, 0 failures/errors | PASS (build/tests only) | TODO(user): install and launch |
+| AC-B2-01 | OK-to-UNSUPPORTED handling still does not clear validity flag or timers; no new regression coverage | FAIL (static review) | C owner correction and regression tests needed; device TODO(user) |
+| AC-B2-02 | Removed 100 ms navigation; added Saved polling and retry UI. Dispatch result is now ignored; a rejected event may leave an earlier Saved status and permit navigation | Partial fix; FAIL (static review) | TODO(user): reject dispatch with prior Saved status; inject delayed/failed storage and retry; verify one navigation |
+| AC-A2-03 | MessagesScreen accepts hasPostP3Message=false by default, but AppNavigation still omits the argument. Store still queues third message on puzzle success as well as record viewing | FAIL (static review) | TODO(user): verify actual P3 chat after record viewing and no premature/duplicate delivery; A owner coordination required |
+
+No source code changed in this review. New failure-path tests were not added by the implementation; real-device behavior remains unverified. Completion claims in the agent report remain broader than the evidence.

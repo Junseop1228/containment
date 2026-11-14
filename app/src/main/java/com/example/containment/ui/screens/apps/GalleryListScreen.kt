@@ -1,5 +1,6 @@
 package com.example.containment.ui.screens.apps
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -12,28 +13,32 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.containment.R
 import com.example.containment.ui.theme.*
 
 data class GalleryPhoto(
-    val id: String,
-    val title: String,
-    val album: String,
-    val date: String
+    val id: String
 )
 
 @Composable
 fun GalleryListScreen(
+    isP3Completed: Boolean,
     onSelectPhoto: (String) -> Unit,
+    onOpenPuzzleP3: () -> Unit,
     onNavigateToHome: () -> Unit
 ) {
     val photos = listOf(
-        GalleryPhoto("photo_01", "Corridor View", "Remembrance", "Nov 03, 2024"),
-        GalleryPhoto("photo_02", "Stairwell Memory", "Remembrance", "Nov 02, 2024"),
-        GalleryPhoto("photo_03", "Observatory Room", "Remembrance", "Nov 01, 2024")
+        GalleryPhoto("photo_01"),
+        GalleryPhoto("photo_02"),
+        GalleryPhoto("photo_03"),
+        GalleryPhoto("photo_04")
     )
 
     Column(
@@ -44,9 +49,11 @@ fun GalleryListScreen(
             .navigationBarsPadding()
             .padding(horizontal = 20.dp, vertical = 16.dp)
     ) {
-        // App Bar with Home Button
+        // App Bar with Home Button (excluded from list click area)
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 4.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -70,10 +77,10 @@ fun GalleryListScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
         Text(
-            text = "ALBUM: REMEMBER OUR DAYS",
+            text = "ALBUM: CAMERA",
             color = TextMuted,
             fontFamily = FontFamily.Monospace,
             fontSize = 11.sp
@@ -81,49 +88,48 @@ fun GalleryListScreen(
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(2),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+        // Content area wrapper: when !isP3Completed, clicking anywhere in list area triggers P3 puzzle
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(
+                    if (!isP3Completed) {
+                        Modifier.clickable { onOpenPuzzleP3() }
+                    } else {
+                        Modifier
+                    }
+                )
         ) {
-            items(photos) { photo ->
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(PanelBackground, RoundedCornerShape(16.dp))
-                        .border(1.dp, BorderDark, RoundedCornerShape(16.dp))
-                        .clickable { onSelectPhoto(photo.id) }
-                        .padding(12.dp),
-                    horizontalAlignment = Alignment.Start
-                ) {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(3),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxSize()
+            ) {
+                items(photos) { photo ->
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(110.dp)
-                            .background(DarkBackground, RoundedCornerShape(8.dp)),
+                            .aspectRatio(1f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(PanelBackground)
+                            .border(1.dp, BorderDark, RoundedCornerShape(12.dp))
+                            .then(
+                                if (isP3Completed) {
+                                    Modifier.clickable { onSelectPhoto(photo.id) }
+                                } else {
+                                    Modifier
+                                }
+                            ),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            text = "[ PHOTO ]",
-                            color = TextMuted,
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 12.sp
+                        Image(
+                            painter = painterResource(id = R.drawable.office),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
                         )
                     }
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = photo.title,
-                        color = TextPrimary,
-                        fontFamily = FontFamily.SansSerif,
-                        fontWeight = FontWeight.Medium,
-                        fontSize = 13.sp
-                    )
-                    Text(
-                        text = photo.date,
-                        color = TextMuted,
-                        fontFamily = FontFamily.SansSerif,
-                        fontSize = 11.sp
-                    )
                 }
             }
         }

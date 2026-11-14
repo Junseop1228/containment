@@ -47,6 +47,7 @@ fun RecordDetailScreen(
     onClose: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
+    val recordTarget = if (recordId == "CR-9093-C") RecordId.THIRD_WORKSHOP_RECORD else RecordId.FIRST_WORKSHOP_RECORD
 
     Column(
         modifier = Modifier
@@ -66,7 +67,7 @@ fun RecordDetailScreen(
             Spacer(modifier = Modifier.height(12.dp))
 
             Text(
-                text = "SUBJECT-03 RECORD",
+                text = if (recordId == "CR-9093-C") "SUBJECT-03 REMEMBRANCE RECORD" else "SUBJECT-03 RECORD",
                 color = CyanAccent,
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.Bold,
@@ -90,14 +91,14 @@ fun RecordDetailScreen(
                     .padding(20.dp)
             ) {
                 Text(
-                    text = "Containment breach detected in secure sector 07.",
+                    text = if (recordId == "CR-9093-C") "Memory fragment synchronization complete in sector 07." else "Containment breach detected in secure sector 07.",
                     color = TextPrimary,
                     fontFamily = FontFamily.SansSerif,
                     fontSize = 13.sp
                 )
                 Spacer(modifier = Modifier.height(12.dp))
                 Text(
-                    text = "Security team initiated automatic isolation protocol. SIB interface corrupted at primary layer.",
+                    text = if (recordId == "CR-9093-C") "Archived remembrance logs indicate previous operator interaction prior to system isolation." else "Security team initiated automatic isolation protocol. SIB interface corrupted at primary layer.",
                     color = TextPrimary,
                     fontFamily = FontFamily.SansSerif,
                     fontSize = 12.sp
@@ -131,9 +132,9 @@ fun RecordDetailScreen(
                     fontSize = 12.sp
                 )
                 Text(
-                    text = "Containment status: DEGRADED TO THRESHOLD.",
-                    color = AlertRed,
-                    fontFamily = FontFamily.SansSerif,
+                    text = "Containment status: STABLE REMEMBRANCE THRESHOLD.",
+                    color = CyanAccent,
+                    fontFamily = FontFamily.Monospace,
                     fontSize = 12.sp
                 )
             }
@@ -153,7 +154,7 @@ fun RecordDetailScreen(
         Button(
             onClick = {
                 scope.launch {
-                    repository?.dispatch(ProgressEvent.RecordViewed(RecordId.FIRST_WORKSHOP_RECORD))
+                    repository?.dispatch(ProgressEvent.RecordViewed(recordTarget))
                     onClose()
                 }
             },

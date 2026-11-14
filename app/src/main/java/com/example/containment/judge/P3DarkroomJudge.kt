@@ -1,14 +1,14 @@
 package com.example.containment.judge
 
 data class P3JudgeState(
-    val currentStage: Int = 0, // 0: VERITAS, 1: LUX, 2: MEA, 3: SOLVED
+    val currentStage: Int = 0, // 0: REMEMBER, 1: OUR, 2: DAYS, 3: SOLVED
     val collectedClues: Set<Int> = emptySet(), // indices collected for current stage
-    val activePhotoIndex: Int = 0, // currently inspected photo
+    val activePhotoIndex: Int = 0, // currently inspected photo automatically driven by ambient light
     val currentHoldProgress: Float = 0.0f, // 0.0 to 1.0 for active photo hold
     val smoothedLux: Float = 0.0f,
     val isStageCompleted: Boolean = false, // true when all clues for stage collected
     val isPuzzleSolved: Boolean = false,
-    val validity: SensorSample.Validity = SensorSample.Validity.OK
+    val validity: SensorSample.Validity = SensorSample.Validity.UNSUPPORTED
 )
 
 sealed class P3JudgeEvent {
@@ -38,20 +38,25 @@ class P3DarkroomJudge {
     private var isPuzzleSolved = false
     private var lastLux: Float = 0.0f
     private var lastTimestampMs: Long = 0L
+    private var hasReceivedValidSample = false
 
     companion object {
-        val STAGE_KEYWORDS = listOf("VERITAS", "LUX", "MEA")
+        val STAGE_KEYWORDS = listOf("REMEMBER", "OUR", "DAYS")
         val STAGE_FRAGMENTS = listOf(
-            listOf("VER", "IT", "AS"),
-            listOf("L", "U", "X"),
-            listOf("M", "E", "A")
+            listOf("RE", "MEM", "BE", "R"), // 4 photos
+            listOf("O", "UR"),             // 2 photos
+            listOf("D", "A", "YS")         // 3 photos
         )
     }
 
     fun setActivePhoto(photoIndex: Int) {
         val maxIndex = (STAGE_FRAGMENTS.getOrNull(currentStage)?.size ?: 3) - 1
         if (photoIndex in 0..maxIndex) {
-            activePhotoIndex = photoIndex
+            if (photoIndex != activePhotoIndex) {
+                activePhotoIndex = photoIndex
+                movingAverage.clear()
+                holdJudges.forEach { it.reset() }
+            }
         }
     }
 
@@ -80,6 +85,10 @@ class P3DarkroomJudge {
             )
         }
 
+        if (sample.validity == SensorSample.Validity.OK || sample.validity == SensorSample.Validity.RESTARTED) {
+            hasReceivedValidSample = true
+        }
+
         if (sample.validity == SensorSample.Validity.RESTARTED) {
             movingAverage.clear()
             holdJudges.forEach { it.reset() }
@@ -94,7 +103,7 @@ class P3DarkroomJudge {
     fun tick(timestampMs: Long): P3JudgeResult {
         val currentFragments = STAGE_FRAGMENTS.getOrNull(currentStage) ?: emptyList()
 
-        if (isPuzzleSolved) {
+        if (!hasReceivedValidSample || isPuzzleSolved) {
             return P3JudgeResult(
                 P3JudgeState(
                     currentStage = currentStage,
@@ -102,12 +111,35 @@ class P3DarkroomJudge {
                     activePhotoIndex = activePhotoIndex,
                     currentHoldProgress = 0.0f,
                     smoothedLux = lastLux,
-                    isStageCompleted = true,
-                    isPuzzleSolved = true,
-                    validity = SensorSample.Validity.OK
+                    isStageCompleted = collectedClues.size == currentFragments.size && currentFragments.isNotEmpty(),
+                    isPuzzleSolved = isPuzzleSolved,
+                    validity = if (hasReceivedValidSample) SensorSample.Validity.OK else SensorSample.Validity.UNSUPPORTED
                 ),
                 P3JudgeEvent.None
             )
+        }
+
+        // Automatically drive activePhotoIndex based on ambient light (lux)
+        val photosCount = currentFragments.size
+        val computedPhotoIndex = when (photosCount) {
+            4 -> when {
+                lastLux <= 30f -> 0
+                lastLux in 30f..120f -> 1
+                lastLux in 120f..350f -> 2
+                else -> 3
+            }
+            2 -> if (lastLux <= 80f) 0 else 1
+            else -> when {
+                lastLux <= 40f -> 0
+                lastLux in 40f..250f -> 1
+                else -> 2
+            }
+        }
+
+        if (computedPhotoIndex != activePhotoIndex) {
+            activePhotoIndex = computedPhotoIndex
+            movingAverage.clear()
+            holdJudges.forEach { it.reset() }
         }
 
         val isAlreadyCollected = activePhotoIndex in collectedClues
@@ -115,10 +147,22 @@ class P3DarkroomJudge {
         var event: P3JudgeEvent = P3JudgeEvent.None
 
         if (!isAlreadyCollected && currentStage < STAGE_KEYWORDS.size) {
-            val inTarget = when (activePhotoIndex) {
-                0 -> lastLux <= JudgeConfig.P3_LOW_MAX_LUX
-                1 -> lastLux in JudgeConfig.P3_MID_MIN_LUX..JudgeConfig.P3_MID_MAX_LUX
-                else -> lastLux >= JudgeConfig.P3_HIGH_MIN_LUX
+            val inTarget = when (photosCount) {
+                4 -> when (activePhotoIndex) {
+                    0 -> lastLux <= 30f
+                    1 -> lastLux in 30f..120f
+                    2 -> lastLux in 120f..350f
+                    else -> lastLux >= 350f
+                }
+                2 -> when (activePhotoIndex) {
+                    0 -> lastLux <= 80f
+                    else -> lastLux >= 80f
+                }
+                else -> when (activePhotoIndex) {
+                    0 -> lastLux <= JudgeConfig.P3_LOW_MAX_LUX
+                    1 -> lastLux in JudgeConfig.P3_MID_MIN_LUX..JudgeConfig.P3_MID_MAX_LUX
+                    else -> lastLux >= JudgeConfig.P3_HIGH_MIN_LUX
+                }
             }
 
             for (i in holdJudges.indices) {
@@ -168,6 +212,7 @@ class P3DarkroomJudge {
             currentStage++
             collectedClues.clear()
             activePhotoIndex = 0
+            movingAverage.clear()
             holdJudges.forEach { it.reset() }
 
             if (currentStage >= STAGE_KEYWORDS.size) {
@@ -187,5 +232,6 @@ class P3DarkroomJudge {
         isPuzzleSolved = false
         lastLux = 0.0f
         lastTimestampMs = 0L
+        hasReceivedValidSample = false
     }
 }

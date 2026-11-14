@@ -1,35 +1,32 @@
 package com.example.containment.ui.screens.apps
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.containment.R
 import com.example.containment.ui.theme.*
 
 @Composable
 fun GalleryDetailScreen(
     photoId: String,
+    isP3Completed: Boolean,
     onBack: () -> Unit,
-    onNavigateToHome: () -> Unit,
-    onOpenPuzzleP3: () -> Unit
+    onNavigateToHome: () -> Unit
 ) {
-    val title = when (photoId) {
-        "photo_01" -> "Corridor View (Remember)"
-        "photo_02" -> "Stairwell Memory (Our)"
-        else -> "Observatory Room (Days)"
-    }
-
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -74,7 +71,7 @@ fun GalleryDetailScreen(
             }
         }
 
-        // Photo Preview Card
+        // Photo Preview Card (Same image, ContentScale.Fit for original aspect ratio)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -86,57 +83,30 @@ fun GalleryDetailScreen(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(240.dp)
+                    .height(280.dp)
                     .background(DarkBackground, RoundedCornerShape(12.dp)),
                 contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = title,
-                    color = CyanAccent,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 14.sp
+                Image(
+                    painter = painterResource(id = R.drawable.office),
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(RoundedCornerShape(8.dp))
                 )
             }
 
             Spacer(modifier = Modifier.height(16.dp))
 
             Text(
-                text = "Archive ID: $photoId | Album: Remembrance",
+                text = "Item ID: $photoId | Album: CAMERA",
                 color = TextMuted,
                 fontFamily = FontFamily.Monospace,
                 fontSize = 11.sp
             )
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = "Note: Standard archive copy. No direct anomalous traces visible on surface layer.",
-                color = TextPrimary,
-                fontFamily = FontFamily.SansSerif,
-                fontSize = 12.sp
-            )
         }
 
-        // Action Button for P3 Hook
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Button(
-                onClick = onOpenPuzzleP3,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = CyanAccent,
-                    contentColor = DarkBackground
-                ),
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp)
-            ) {
-                Text(
-                    text = "Develop Darkroom Evidence (P3)",
-                    color = DarkBackground,
-                    fontFamily = FontFamily.SansSerif,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 14.sp
-                )
-            }
-        }
+        Spacer(modifier = Modifier.height(16.dp))
     }
 }

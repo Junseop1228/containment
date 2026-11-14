@@ -6,16 +6,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -94,7 +85,6 @@ fun P3PuzzleScreen(
     val judge = remember { P3DarkroomJudge() }
 
     var judgeState by remember { mutableStateOf(P3JudgeState()) }
-    var activePhotoIndex by rememberSaveable { mutableStateOf(0) }
     var inputQuery by rememberSaveable { mutableStateOf("") }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var successStarted by rememberSaveable { mutableStateOf(false) }
@@ -102,33 +92,41 @@ fun P3PuzzleScreen(
     var accumulatedSuccessMs by rememberSaveable { mutableLongStateOf(0L) }
     var saveFailedError by remember { mutableStateOf<Throwable?>(null) }
 
-    // Lottie compositions
-    val veritasComp = rememberLottieComposition(LottieCompositionSpec.Asset("lottie/p3_darkroom_veritas_exposure.json")).value
-    val luxComp = rememberLottieComposition(LottieCompositionSpec.Asset("lottie/p3_darkroom_lux_exposure.json")).value
-    val meaComp = rememberLottieComposition(LottieCompositionSpec.Asset("lottie/p3_darkroom_mea_exposure.json")).value
+    // Lottie compositions for REMEMBER, OUR, DAYS
+    val rememberComp = rememberLottieComposition(LottieCompositionSpec.Asset("lottie/p3_darkroom_remember_exposure.json")).value
+    val ourComp = rememberLottieComposition(LottieCompositionSpec.Asset("lottie/p3_darkroom_our_exposure.json")).value
+    val daysComp = rememberLottieComposition(LottieCompositionSpec.Asset("lottie/p3_darkroom_days_exposure.json")).value
 
     val currentExposureComp = when (judgeState.currentStage) {
-        0 -> veritasComp
-        1 -> luxComp
-        2 -> meaComp
-        else -> meaComp
+        0 -> rememberComp
+        1 -> ourComp
+        2 -> daysComp
+        else -> daysComp
     }
 
     val photosCount = P3DarkroomJudge.STAGE_FRAGMENTS.getOrNull(judgeState.currentStage)?.size ?: 3
     val targetProgress = when (photosCount) {
-        3 -> when (activePhotoIndex) {
+        4 -> when (judgeState.activePhotoIndex) {
+            0 -> 0.125f
+            1 -> 0.375f
+            2 -> 0.625f
+            else -> 0.875f
+        }
+        2 -> when (judgeState.activePhotoIndex) {
+            0 -> 0.25f
+            else -> 0.75f
+        }
+        else -> when (judgeState.activePhotoIndex) {
             0 -> 0.165f
             1 -> 0.50f
             2 -> 0.83f
             else -> 0.165f
         }
-        else -> (activePhotoIndex.toFloat() + 0.5f) / photosCount.toFloat()
     }
 
     LaunchedEffect(isResumed) {
         if (isResumed) {
             sampler.start { sample ->
-                judge.setActivePhoto(activePhotoIndex)
                 val result = judge.onSample(sample)
                 judgeState = result.state
                 if (result.event is P3JudgeEvent.ClueCollected) {
@@ -144,7 +142,6 @@ fun P3PuzzleScreen(
         if (isResumed) {
             while (true) {
                 val nowMs = SystemClock.elapsedRealtimeNanos() / 1_000_000L
-                judge.setActivePhoto(activePhotoIndex)
                 val result = judge.tick(nowMs)
                 judgeState = result.state
                 delay(50.milliseconds)
@@ -152,6 +149,7 @@ fun P3PuzzleScreen(
         }
     }
 
+    // Success timer & persistent save verification
     LaunchedEffect(isResumed, successStarted) {
         if (isResumed && successStarted) {
             var lastNanos = System.nanoTime()
@@ -165,11 +163,24 @@ fun P3PuzzleScreen(
                 }
                 delay(16.milliseconds)
             }
+
             val saveStatus = repository?.saveStatus?.value
             if (saveStatus is SaveStatus.SaveFailed) {
                 saveFailedError = saveStatus.cause
+            } else if (saveStatus is SaveStatus.Saved) {
+                onPuzzleSuccess("CR-9093-C")
             } else {
-                onPuzzleSuccess("CR-9092-B")
+                while (repository?.saveStatus?.value !is SaveStatus.Saved) {
+                    val currentStatus = repository?.saveStatus?.value
+                    if (currentStatus is SaveStatus.SaveFailed) {
+                        saveFailedError = currentStatus.cause
+                        break
+                    }
+                    delay(100.milliseconds)
+                }
+                if (repository?.saveStatus?.value is SaveStatus.Saved) {
+                    onPuzzleSuccess("CR-9093-C")
+                }
             }
         }
     }
@@ -183,25 +194,30 @@ fun P3PuzzleScreen(
 
     val debugModifier = if (BuildConfig.DEBUG && !successStarted) {
         Modifier.clickable {
-            if (activePhotoIndex !in judgeState.collectedClues) {
-                judge.debugCollectCurrentPhoto(activePhotoIndex)
+            val fragments = P3DarkroomJudge.STAGE_FRAGMENTS[judgeState.currentStage.coerceAtMost(2)]
+            if (judgeState.activePhotoIndex !in judgeState.collectedClues) {
+                judge.debugCollectCurrentPhoto(judgeState.activePhotoIndex)
             } else {
-                val keyword = P3DarkroomJudge.STAGE_KEYWORDS.getOrNull(judgeState.currentStage)
-                if (keyword != null) {
-                    val solved = judge.submitAnswer(keyword)
-                    val nowMs = SystemClock.elapsedRealtimeNanos() / 1_000_000L
-                    judgeState = judge.tick(nowMs).state
-                    if (solved) {
-                        inputQuery = ""
-                        errorMessage = null
-                        activePhotoIndex = 0
-                        judge.setActivePhoto(0)
+                // If current photo collected, try advancing or collecting next uncollected photo
+                val nextUncollected = fragments.indices.firstOrNull { it !in judgeState.collectedClues }
+                if (nextUncollected != null) {
+                    judge.debugCollectCurrentPhoto(nextUncollected)
+                } else {
+                    val keyword = P3DarkroomJudge.STAGE_KEYWORDS.getOrNull(judgeState.currentStage)
+                    if (keyword != null) {
+                        val solved = judge.submitAnswer(keyword)
+                        val nowMs = SystemClock.elapsedRealtimeNanos() / 1_000_000L
                         judgeState = judge.tick(nowMs).state
-                        if (judgeState.isPuzzleSolved && !hasDeliveredSuccess) {
-                            hasDeliveredSuccess = true
-                            successStarted = true
-                            scope.launch {
-                                repository?.dispatch(ProgressEvent.PuzzleSucceeded(PuzzleId.P3_DARKROOM))
+                        if (solved) {
+                            inputQuery = ""
+                            errorMessage = null
+                            judgeState = judge.tick(nowMs).state
+                            if (judgeState.isPuzzleSolved && !hasDeliveredSuccess) {
+                                hasDeliveredSuccess = true
+                                successStarted = true
+                                scope.launch {
+                                    repository?.dispatch(ProgressEvent.PuzzleSucceeded(PuzzleId.P3_DARKROOM))
+                                }
                             }
                         }
                     }
@@ -247,7 +263,7 @@ fun P3PuzzleScreen(
                     border = BorderStroke(1.dp, AlertRed)
                 ) {
                     Text(
-                        text = "LIGHT SENSOR UNSUPPORTED ON THIS DEVICE",
+                        text = "LIGHT SENSOR WAITING OR UNSUPPORTED",
                         color = AlertRed,
                         fontSize = 12.sp,
                         fontFamily = FontFamily.Monospace,
@@ -256,50 +272,62 @@ fun P3PuzzleScreen(
                 }
             }
 
-            // Instruction & Dynamic Photo Tabs matching fragment count
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    text = "Adjust ambient light to develop hidden fragments",
-                    color = TextMuted,
-                    fontSize = 12.sp
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceEvenly
+            if (saveFailedError != null) {
+                Surface(
+                    color = AlertRed.copy(alpha = 0.2f),
+                    shape = RoundedCornerShape(8.dp),
+                    border = BorderStroke(1.dp, AlertRed)
                 ) {
-                    val fragments = P3DarkroomJudge.STAGE_FRAGMENTS[judgeState.currentStage.coerceAtMost(2)]
-                    for (i in fragments.indices) {
-                        val isCollected = i in judgeState.collectedClues
-                        val isSelected = activePhotoIndex == i
-                        val fragment = fragments[i]
-
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = "SAVE FAILED: ${saveFailedError?.localizedMessage}",
+                            color = AlertRed,
+                            fontSize = 12.sp
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
                         Button(
                             onClick = {
-                                activePhotoIndex = i
-                                judge.setActivePhoto(i)
+                                scope.launch {
+                                    val success = repository?.retryLastSave() == true
+                                    if (success) {
+                                        saveFailedError = null
+                                        onPuzzleSuccess("CR-9093-C")
+                                    }
+                                }
                             },
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = if (isSelected) CyanAccent else PanelBackground,
-                                contentColor = if (isSelected) DarkBackground else TextPrimary
-                            ),
-                            border = BorderStroke(1.dp, if (isCollected) CyanAccent else BorderDark),
-                            modifier = Modifier.weight(1f).padding(horizontal = 4.dp)
-                        ) {
-                            Text(
-                                text = "Photo 0${i + 1}${if (isCollected) " [$fragment]" else ""}",
-                                fontSize = 10.sp,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                maxLines = 1,
-                                color = if (isSelected) DarkBackground else TextPrimary
+                                containerColor = CyanAccent,
+                                contentColor = DarkBackground
                             )
+                        ) {
+                            Text("Retry Save & Continue", fontWeight = FontWeight.Bold, color = DarkBackground)
                         }
                     }
                 }
             }
 
-            // Taller Lottie View Area (320.dp)
+            // Ambient Light Instruction & Automatic Exposure Zone Indicator (No manual photo buttons)
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = "Adjust ambient light to develop hidden memories",
+                    color = TextMuted,
+                    fontSize = 12.sp
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                val currentFrag = P3DarkroomJudge.STAGE_FRAGMENTS[judgeState.currentStage.coerceAtMost(2)].getOrNull(judgeState.activePhotoIndex) ?: ""
+                val isCollected = judgeState.activePhotoIndex in judgeState.collectedClues
+                Text(
+                    text = "Active Exposure Zone: Photo 0${judgeState.activePhotoIndex + 1} (${if (isCollected) "Collected: $currentFrag" else "Developing..."})",
+                    color = CyanAccent,
+                    fontSize = 11.sp,
+                    fontFamily = FontFamily.Monospace
+                )
+            }
+
+            // Taller Lottie View Area (320.dp) - Driven automatically by ambient light lux
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -314,7 +342,7 @@ fun P3PuzzleScreen(
                     LottieAnimation(composition = successCompState, progress = { successPlayState.progress })
                 } else {
                     val luxFactor = (judgeState.smoothedLux / 600f).coerceIn(0f, 1f)
-                    val animProgress = if (activePhotoIndex in judgeState.collectedClues) {
+                    val animProgress = if (judgeState.activePhotoIndex in judgeState.collectedClues) {
                         targetProgress
                     } else {
                         (0.05f + luxFactor * 0.3f + judgeState.currentHoldProgress * (targetProgress - 0.05f)).coerceIn(0.0f, 1.0f)
@@ -327,10 +355,10 @@ fun P3PuzzleScreen(
             }
 
             // Hold progress indicator for current photo
-            if (!successStarted && activePhotoIndex !in judgeState.collectedClues) {
+            if (!successStarted && judgeState.activePhotoIndex !in judgeState.collectedClues) {
                 Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        text = "Exposure Hold: ${(judgeState.currentHoldProgress * 100).toInt()}%",
+                        text = "Exposure Hold: ${(judgeState.currentHoldProgress * 100).toInt()}% (Lux: ${judgeState.smoothedLux.toInt()})",
                         color = CyanAccent,
                         fontSize = 11.sp,
                         fontFamily = FontFamily.Monospace
@@ -363,10 +391,10 @@ fun P3PuzzleScreen(
                 Spacer(modifier = Modifier.height(14.dp))
 
                 val fullWord = when (judgeState.currentStage) {
-                    0 -> "VERITAS"
-                    1 -> "LUX"
-                    2 -> "MEA"
-                    else -> "VERITAS"
+                    0 -> "REMEMBER"
+                    1 -> "OUR"
+                    2 -> "DAYS"
+                    else -> "REMEMBER"
                 }
 
                 fun getPhotoIndexForChar(stage: Int, charIndex: Int): Int {
@@ -447,8 +475,6 @@ fun P3PuzzleScreen(
                             if (solved) {
                                 inputQuery = ""
                                 errorMessage = null
-                                activePhotoIndex = 0
-                                judge.setActivePhoto(0)
                                 judgeState = judge.tick(nowMs).state
 
                                 if (judgeState.isPuzzleSolved && !hasDeliveredSuccess) {

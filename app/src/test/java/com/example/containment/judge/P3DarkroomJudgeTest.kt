@@ -7,7 +7,8 @@ import org.junit.Test
 
 /**
  * Unit tests for [P3DarkroomJudge].
- * Covers P3 Darkroom light sensor puzzle judgment rules.
+ * Covers P3 Darkroom light sensor puzzle judgment rules for REMEMBER / OUR / DAYS,
+ * including ambient-light driven automatic photo zone selection and strict sample validation.
  */
 class P3DarkroomJudgeTest {
 
@@ -15,45 +16,53 @@ class P3DarkroomJudgeTest {
     fun collectCluesAndSolveStages() {
         val judge = P3DarkroomJudge()
 
-        // Stage 0: VERITAS
-        // Photo 0 (Low lux <= 40)
-        judge.setActivePhoto(0)
+        // First valid sample required before any collection
+        judge.onSample(SensorSample(900L, 0f, null, false, 0f, SensorSample.Validity.OK, 20f))
+
+        // Photo 0 (Low lux <= 30) -> lux = 20f
         var result = judge.onSample(SensorSample(1000L, 0f, null, false, 0f, SensorSample.Validity.OK, 20f))
         assertEquals(0, result.state.currentStage)
         assertFalse(result.state.isStageCompleted)
+        assertEquals(0, result.state.activePhotoIndex)
 
-        // Hold for 1000ms (at 2000ms)
         result = judge.onSample(SensorSample(2000L, 0f, null, false, 0f, SensorSample.Validity.OK, 20f))
         assertTrue(0 in result.state.collectedClues)
 
-        // Photo 1 (Mid lux 40..300)
-        judge.setActivePhoto(1)
-        judge.onSample(SensorSample(2100L, 0f, null, false, 0f, SensorSample.Validity.OK, 150f))
-        result = judge.onSample(SensorSample(3100L, 0f, null, false, 0f, SensorSample.Validity.OK, 150f))
+        // Photo 1 (Mid-low lux 30..120) -> lux = 60f
+        judge.onSample(SensorSample(2050L, 0f, null, false, 0f, SensorSample.Validity.OK, 60f))
+        result = judge.onSample(SensorSample(3100L, 0f, null, false, 0f, SensorSample.Validity.OK, 60f))
         assertTrue(1 in result.state.collectedClues)
+        assertEquals(1, result.state.activePhotoIndex)
 
-        // Photo 2 (High lux >= 300)
-        judge.setActivePhoto(2)
-        judge.onSample(SensorSample(3200L, 0f, null, false, 0f, SensorSample.Validity.OK, 500f))
-        result = judge.onSample(SensorSample(4200L, 0f, null, false, 0f, SensorSample.Validity.OK, 500f))
+        // Photo 2 (Mid-high lux 120..350) -> lux = 200f
+        judge.onSample(SensorSample(3150L, 0f, null, false, 0f, SensorSample.Validity.OK, 200f))
+        result = judge.onSample(SensorSample(4200L, 0f, null, false, 0f, SensorSample.Validity.OK, 200f))
         assertTrue(2 in result.state.collectedClues)
+        assertEquals(2, result.state.activePhotoIndex)
+
+        // Photo 3 (High lux >= 350) -> lux = 500f
+        judge.onSample(SensorSample(4300L, 0f, null, false, 0f, SensorSample.Validity.OK, 500f))
+        judge.onSample(SensorSample(4400L, 0f, null, false, 0f, SensorSample.Validity.OK, 500f))
+        result = judge.onSample(SensorSample(5500L, 0f, null, false, 0f, SensorSample.Validity.OK, 500f))
+        assertTrue(3 in result.state.collectedClues)
         assertTrue(result.state.isStageCompleted)
+        assertEquals(3, result.state.activePhotoIndex)
 
         // Incorrect keyword submission retains clues
         val incorrectSubmit = judge.submitAnswer("WRONG")
         assertFalse(incorrectSubmit)
-        assertEquals(3, result.state.collectedClues.size)
+        assertEquals(4, result.state.collectedClues.size)
 
         // Correct keyword submission advances stage
-        val correctSubmit = judge.submitAnswer("veritas")
+        val correctSubmit = judge.submitAnswer("remember")
         assertTrue(correctSubmit)
-        assertEquals(1, judge.onSample(SensorSample(5000L, 0f, null, false, 0f, SensorSample.Validity.OK, 50f)).state.currentStage)
+        assertEquals(1, judge.onSample(SensorSample(6000L, 0f, null, false, 0f, SensorSample.Validity.OK, 50f)).state.currentStage)
     }
 
     @Test
     fun tickAdvancesHoldProgressWithoutNewSamples() {
         val judge = P3DarkroomJudge()
-        judge.setActivePhoto(0)
+        judge.onSample(SensorSample(900L, 0f, null, false, 0f, SensorSample.Validity.OK, 20f))
         judge.onSample(SensorSample(1000L, 0f, null, false, 0f, SensorSample.Validity.OK, 20f))
 
         val tickResult = judge.tick(2000L)

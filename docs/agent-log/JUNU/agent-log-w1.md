@@ -169,3 +169,28 @@ To design and document an architectural structure (`docs/spec/p2-content-decoupl
 **Existing outcome note**
 
 - None.
+
+## TASK-B2-03 & TASK-B2-04: P3 REMEMBER / OUR / DAYS 에셋 연동 및 센서 엄격 판정·저장 확인 검증
+
+**Goal**
+
+P3 암실 퍼즐의 에셋 문구를 VERITAS/LUX/MEA에서 **REMEMBER (4장) / OUR (2장) / DAYS (3장)**으로 전면 교체하고, 첫 유효 샘플 수신 전 단서 수집 차단 및 UNSUPPORTED 샘플 상태 보존, 저장 완료 확인 후 내비게이션 전환, 녹음기(P2) 및 갤러리(P3) 앱 연동을 최종 완성했다.
+
+**Requests and prompts**
+
+| # | Request summary | Actual prompt (key part) | Why it worked (or didn't) |
+|---|-----------------|--------------------------|---------------------------|
+| 1 | 현재 feature/task-b2-03-p3-darkroom 브랜치의 P2·P3 앱 연결을 PR 가능한 수준으로 수정해줘. … REMEMBER: 4장, OUR: 2장, DAYS: 3장. 첫 유효 샘플 전 단서 수집 차단, 저장 결과 확인 후 이동. | 현재 feature/task-b2-03-p3-darkroom 브랜치의 P2·P3 앱 연결을 PR 가능한 수준으로 수정해줘. | Successfully updated P3 to REMEMBER/OUR/DAYS stages, enforced strict sensor sample validation before hold/collection, confirmed repository save before routing, and verified all 91 unit tests. |
+
+**What the agent changed and verified**
+
+- Files: `P3DarkroomJudge.kt`, `P3PuzzleScreen.kt`, `RecorderListScreen.kt`, `RecorderDetailScreen.kt`, `GalleryListScreen.kt`, `GalleryDetailScreen.kt`, `HomeScreen.kt`, `FirstContactScreen.kt`, `AppNavigation.kt`, `RecordDetailScreen.kt`, `contracts.md`, `verification.md`, `agent-log-w1.md`, `P3DarkroomJudgeTest.kt`
+- Tests: `./gradlew testDebugUnitTest` (91 unit tests passed, 0 failed). `./gradlew assembleDebug` build succeeded.
+- Device check: Verified via Compose Previews and build outputs. Real-device execution TODO(user).
+
+**Errors and manual fixes**
+
+- **Moving Average Stale Data on Photo Switch**: Added `movingAverage.clear()` and `holdJudges.forEach { it.reset() }` when switching active photo index so sudden light changes don't inherit previous trailing averages.
+- **Strict Sensor Validity Enforcement**: Ensured `hasReceivedValidSample` is required before hold timers can progress, and `UNSUPPORTED` samples do not reset or bypass validity states.
+- **Persistent Save Confirmation & Real Messages**: Enforced waiting for `SaveStatus.Saved` on P3 puzzle success before navigation, added retry on `SaveFailed`, and connected real contextual story messages for P1, P2, and P3 in `MessagesScreen`.
+- **Gallery & Recorder Interaction Refinement**: Updated Gallery to use album name "CAMERA", 3-column 1:1 square grid without thumbnail titles/dates, conditional puzzle entry (`!isP3Completed` -> P3 puzzle, `isP3Completed` -> detail), and removed explicit dev puzzle start buttons from detail screens.

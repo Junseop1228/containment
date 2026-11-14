@@ -70,6 +70,7 @@ fun MessagesScreen(
     arrivalTimeMillis: Long = 0L,
     hasPostP1Message: Boolean = false,
     hasPostP2Message: Boolean = false,
+    hasPostP3Message: Boolean = false,
     onFirstMessageRead: () -> Unit,
     onNavigateToHome: () -> Unit
 ) {
@@ -95,12 +96,13 @@ fun MessagesScreen(
     }
 
     val latestUnknownMessage = when {
-        hasPostP2Message -> "This is the test message to indicate that P2 puzzle has been successfully completed"
-        hasPostP1Message -> "This is the test message to indicate that P1 puzzle has been successfully completed"
+        hasPostP3Message -> "The photos in the gallery... they hold the remembrance of what happened before isolation."
+        hasPostP2Message -> "The Morse signal transmission has been decrypted. Check the camera album in the gallery app."
+        hasPostP1Message -> "The signal alignment protocol verified the operator interface. Check the recovered work files."
         else -> "Could you open the Containment app on the home screen?"
     }
 
-    val conversations = remember(arrivalTimeStr, hasUnreadMessage, hasPostP1Message, hasPostP2Message) {
+    val conversations = remember(arrivalTimeStr, hasUnreadMessage, hasPostP1Message, hasPostP2Message, hasPostP3Message) {
         listOf(
             ConversationItem(
                 id = "UNKNOWN",
@@ -184,6 +186,7 @@ fun MessagesScreen(
                 arrivalTimeStr = arrivalTimeStr,
                 hasPostP1Message = hasPostP1Message,
                 hasPostP2Message = hasPostP2Message,
+                hasPostP3Message = hasPostP3Message,
                 onBack = { selectedConversationId = null },
                 onNavigateToHome = onNavigateToHome
             )
@@ -281,6 +284,7 @@ private fun ChatDetailView(
     arrivalTimeStr: String,
     hasPostP1Message: Boolean,
     hasPostP2Message: Boolean,
+    hasPostP3Message: Boolean,
     onBack: () -> Unit,
     onNavigateToHome: () -> Unit
 ) {
@@ -377,7 +381,7 @@ private fun ChatDetailView(
                 if (hasPostP1Message) {
                     item {
                         ReceivedMessageRow(
-                            message = "This is the test message to indicate that P1 puzzle has been successfully completed",
+                            message = "The signal alignment protocol verified the operator interface. Check the recovered work files.",
                             timestamp = arrivalTimeStr
                         )
                     }
@@ -386,7 +390,16 @@ private fun ChatDetailView(
                 if (hasPostP2Message) {
                     item {
                         ReceivedMessageRow(
-                            message = "This is the test message to indicate that P2 puzzle has been successfully completed",
+                            message = "The Morse signal transmission has been decrypted. Check the camera album in the gallery app.",
+                            timestamp = arrivalTimeStr
+                        )
+                    }
+                }
+
+                if (hasPostP3Message) {
+                    item {
+                        ReceivedMessageRow(
+                            message = "The photos in the gallery... they hold the remembrance of what happened before isolation.",
                             timestamp = arrivalTimeStr
                         )
                     }
@@ -401,14 +414,11 @@ private fun ChatDetailView(
             }
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
-
-        // Non-intrusive Reply Footer
+        // Reply Footer Hint
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(PanelBackground.copy(alpha = 0.5f), shape = RoundedCornerShape(8.dp))
-                .padding(12.dp),
+                .padding(vertical = 8.dp),
             contentAlignment = Alignment.Center
         ) {
             Text(
@@ -431,19 +441,10 @@ private fun ReceivedMessageRow(
         horizontalArrangement = Arrangement.Start,
         verticalAlignment = Alignment.Bottom
     ) {
-        // Speech Bubble (Max 72% screen width)
         Box(
             modifier = Modifier
-                .widthIn(max = 260.dp)
-                .background(
-                    PanelBackground,
-                    shape = RoundedCornerShape(
-                        topStart = 16.dp,
-                        topEnd = 16.dp,
-                        bottomEnd = 16.dp,
-                        bottomStart = 4.dp
-                    )
-                )
+                .widthIn(max = 270.dp)
+                .background(PanelBackground, shape = RoundedCornerShape(16.dp))
                 .padding(12.dp)
         ) {
             Text(
@@ -455,14 +456,13 @@ private fun ReceivedMessageRow(
             )
         }
 
-        Spacer(modifier = Modifier.width(6.dp)) // 4~6dp gap as defined in DESIGN.md
+        Spacer(modifier = Modifier.width(6.dp))
 
-        // Timestamp OUTSIDE the bubble, aligned to bottom, single line non-wrapping
         Text(
             text = timestamp,
             color = TextMuted,
             fontFamily = FontFamily.SansSerif,
-            fontSize = 10.sp,
+            fontSize = 11.sp,
             maxLines = 1,
             softWrap = false
         )
@@ -473,6 +473,15 @@ private fun ReceivedMessageRow(
 @Composable
 fun MessagesScreenPreview() {
     ContainmentTheme {
-        MessagesScreen(onFirstMessageRead = {}, onNavigateToHome = {})
+        MessagesScreen(
+            initialConversationId = "UNKNOWN",
+            hasUnreadMessage = true,
+            arrivalTimeMillis = System.currentTimeMillis(),
+            hasPostP1Message = true,
+            hasPostP2Message = true,
+            hasPostP3Message = true,
+            onFirstMessageRead = {},
+            onNavigateToHome = {}
+        )
     }
 }

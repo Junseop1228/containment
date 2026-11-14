@@ -6,8 +6,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -24,8 +22,7 @@ import kotlin.math.sin
 fun RecorderDetailScreen(
     recordingId: String,
     onBack: () -> Unit,
-    onNavigateToHome: () -> Unit,
-    onOpenPuzzleP2: () -> Unit
+    onNavigateToHome: () -> Unit
 ) {
     val title = when (recordingId) {
         "rec_01" -> "Transmission_Signal_07.wav"
@@ -135,27 +132,6 @@ fun RecorderDetailScreen(
             )
         }
 
-        // Action Button for P2 Hook
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Button(
-                onClick = onOpenPuzzleP2,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = CyanAccent,
-                    contentColor = DarkBackground
-                ),
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp)
-            ) {
-                Text(
-                    text = "Analyze Signal Waveform (P2)",
-                    color = DarkBackground,
-                    fontFamily = FontFamily.SansSerif,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 14.sp
-                )
-            }
-        }
+        Spacer(modifier = Modifier.height(16.dp))
     }
 }
