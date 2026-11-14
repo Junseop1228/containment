@@ -44,6 +44,9 @@ import com.example.containment.ui.theme.TextPrimary
 fun HomeScreen(
     isP1Unlocked: Boolean = true,
     hasUnreadMessage: Boolean = true,
+    p1Completed: Boolean = false,
+    p2Completed: Boolean = false,
+    p3Completed: Boolean = false,
     onOpenMessages: () -> Unit,
     onOpenRecorder: () -> Unit,
     onOpenGallery: () -> Unit,
@@ -94,16 +97,19 @@ fun HomeScreen(
                     label = "Messages",
                     iconType = IconType.MESSAGES,
                     hasBadge = hasUnreadMessage,
+                    isCompleted = true,
                     onClick = onOpenMessages
                 )
                 OneUiAppIcon(
                     label = "Recorder",
                     iconType = IconType.RECORDER,
+                    isCompleted = p2Completed,
                     onClick = onOpenRecorder
                 )
                 OneUiAppIcon(
                     label = "Gallery",
                     iconType = IconType.GALLERY,
+                    isCompleted = p3Completed,
                     onClick = onOpenGallery
                 )
             }
@@ -118,16 +124,19 @@ fun HomeScreen(
                 OneUiAppIcon(
                     label = "Settings",
                     iconType = IconType.SETTINGS,
+                    isCompleted = false,
                     onClick = {}
                 )
                 OneUiAppIcon(
                     label = "Archive",
                     iconType = IconType.ARCHIVE,
+                    isCompleted = false,
                     onClick = {}
                 )
                 OneUiAppIcon(
                     label = "Containment",
                     iconType = if (isP1Unlocked) IconType.CONTAINMENT_UNLOCKED else IconType.CONTAINMENT_LOCKED,
+                    isCompleted = isP1Unlocked,
                     onClick = {
                         if (isP1Unlocked) {
                             onOpenP1Puzzle()
@@ -137,35 +146,7 @@ fun HomeScreen(
             }
         }
 
-        // Bottom Fixed Dock Area (One UI Hotseat)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(PanelBackground.copy(alpha = 0.6f), shape = RoundedCornerShape(24.dp))
-                .padding(vertical = 12.dp, horizontal = 16.dp),
-            horizontalArrangement = Arrangement.SpaceAround,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            OneUiAppIcon(
-                label = "Messages",
-                iconType = IconType.MESSAGES,
-                hasBadge = hasUnreadMessage,
-                showLabel = false,
-                onClick = onOpenMessages
-            )
-            OneUiAppIcon(
-                label = "Recorder",
-                iconType = IconType.RECORDER,
-                showLabel = false,
-                onClick = onOpenRecorder
-            )
-            OneUiAppIcon(
-                label = "Gallery",
-                iconType = IconType.GALLERY,
-                showLabel = false,
-                onClick = onOpenGallery
-            )
-        }
+        Spacer(modifier = Modifier.height(32.dp))
     }
 }
 
@@ -178,9 +159,12 @@ private fun OneUiAppIcon(
     label: String,
     iconType: IconType,
     hasBadge: Boolean = false,
+    isCompleted: Boolean = false,
     showLabel: Boolean = true,
     onClick: () -> Unit
 ) {
+    val iconColor = if (isCompleted) CyanAccent else TextPrimary
+
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier.clickable { onClick() }
@@ -200,7 +184,7 @@ private fun OneUiAppIcon(
                     IconType.MESSAGES -> {
                         // Speech bubble icon
                         drawRoundRect(
-                            color = CyanAccent,
+                            color = iconColor,
                             topLeft = Offset(0f, 0f),
                             size = Size(w, h * 0.75f),
                             cornerRadius = CornerRadius(8.dp.toPx(), 8.dp.toPx()),
@@ -212,20 +196,20 @@ private fun OneUiAppIcon(
                             lineTo(w * 0.4f, h * 0.75f)
                             close()
                         }
-                        drawPath(path, color = CyanAccent)
+                        drawPath(path, color = iconColor)
                     }
 
                     IconType.RECORDER -> {
                         // Microphone icon
                         drawRoundRect(
-                            color = CyanAccent,
+                            color = iconColor,
                             topLeft = Offset(w * 0.35f, h * 0.15f),
                             size = Size(w * 0.3f, h * 0.45f),
                             cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx()),
                             style = Stroke(width = 2.dp.toPx())
                         )
                         drawArc(
-                            color = CyanAccent,
+                            color = iconColor,
                             startAngle = 0f,
                             sweepAngle = 180f,
                             useCenter = false,
@@ -233,19 +217,19 @@ private fun OneUiAppIcon(
                             size = Size(w * 0.6f, h * 0.4f),
                             style = Stroke(width = 2.dp.toPx())
                         )
-                        drawLine(color = CyanAccent, start = Offset(w * 0.5f, h * 0.7f), end = Offset(w * 0.5f, h * 0.9f), strokeWidth = 2.dp.toPx())
+                        drawLine(color = iconColor, start = Offset(w * 0.5f, h * 0.7f), end = Offset(w * 0.5f, h * 0.9f), strokeWidth = 2.dp.toPx())
                     }
 
                     IconType.GALLERY -> {
                         // Picture frame icon
                         drawRoundRect(
-                            color = CyanAccent,
+                            color = iconColor,
                             topLeft = Offset(w * 0.1f, h * 0.15f),
                             size = Size(w * 0.8f, h * 0.7f),
                             cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx()),
                             style = Stroke(width = 2.dp.toPx())
                         )
-                        drawCircle(color = CyanAccent, radius = 3.dp.toPx(), center = Offset(w * 0.35f, h * 0.35f))
+                        drawCircle(color = iconColor, radius = 3.dp.toPx(), center = Offset(w * 0.35f, h * 0.35f))
                         val path = Path().apply {
                             moveTo(w * 0.1f, h * 0.7f)
                             lineTo(w * 0.4f, h * 0.45f)
@@ -253,7 +237,7 @@ private fun OneUiAppIcon(
                             lineTo(w * 0.8f, h * 0.5f)
                             lineTo(w * 0.9f, h * 0.85f)
                         }
-                        drawPath(path, color = CyanAccent, style = Stroke(width = 2.dp.toPx()))
+                        drawPath(path, color = iconColor, style = Stroke(width = 2.dp.toPx()))
                     }
 
                     IconType.FILES -> {
@@ -267,37 +251,37 @@ private fun OneUiAppIcon(
                             lineTo(0f, h * 0.9f)
                             close()
                         }
-                        drawPath(path, color = TextPrimary, style = Stroke(width = 2.dp.toPx()))
+                        drawPath(path, color = iconColor, style = Stroke(width = 2.dp.toPx()))
                     }
 
                     IconType.DEVICE_INFO -> {
                         // Phone icon
                         drawRoundRect(
-                            color = TextPrimary,
+                            color = iconColor,
                             topLeft = Offset(w * 0.2f, 0f),
                             size = Size(w * 0.6f, h),
                             cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx()),
                             style = Stroke(width = 2.dp.toPx())
                         )
-                        drawCircle(color = TextPrimary, radius = 2.dp.toPx(), center = Offset(w * 0.5f, h * 0.85f))
+                        drawCircle(color = iconColor, radius = 2.dp.toPx(), center = Offset(w * 0.5f, h * 0.85f))
                     }
 
                     IconType.SETTINGS -> {
                         // Gear icon
-                        drawCircle(color = TextPrimary, radius = w * 0.35f, center = Offset(w / 2f, h / 2f), style = Stroke(width = 2.dp.toPx()))
-                        drawCircle(color = TextPrimary, radius = w * 0.15f, center = Offset(w / 2f, h / 2f))
+                        drawCircle(color = iconColor, radius = w * 0.35f, center = Offset(w / 2f, h / 2f), style = Stroke(width = 2.dp.toPx()))
+                        drawCircle(color = iconColor, radius = w * 0.15f, center = Offset(w / 2f, h / 2f))
                     }
 
                     IconType.ARCHIVE -> {
                         // Box icon
                         drawRoundRect(
-                            color = TextPrimary,
+                            color = iconColor,
                             topLeft = Offset(0f, h * 0.2f),
                             size = Size(w, h * 0.7f),
                             cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx()),
                             style = Stroke(width = 2.dp.toPx())
                         )
-                        drawLine(color = TextPrimary, start = Offset(w * 0.3f, h * 0.45f), end = Offset(w * 0.7f, h * 0.45f), strokeWidth = 2.dp.toPx())
+                        drawLine(color = iconColor, start = Offset(w * 0.3f, h * 0.45f), end = Offset(w * 0.7f, h * 0.45f), strokeWidth = 2.dp.toPx())
                     }
 
                     IconType.CONTAINMENT_LOCKED -> {
@@ -331,8 +315,8 @@ private fun OneUiAppIcon(
                             lineTo(0f, h * 0.25f)
                             close()
                         }
-                        drawPath(path, color = CyanAccent, style = Stroke(width = 2.dp.toPx()))
-                        drawCircle(color = CyanAccent, radius = 4.dp.toPx(), center = Offset(w * 0.5f, h * 0.5f))
+                        drawPath(path, color = iconColor, style = Stroke(width = 2.dp.toPx()))
+                        drawCircle(color = iconColor, radius = 4.dp.toPx(), center = Offset(w * 0.5f, h * 0.5f))
                     }
                 }
             }
@@ -367,6 +351,9 @@ fun HomeScreenPreview() {
         HomeScreen(
             isP1Unlocked = true,
             hasUnreadMessage = true,
+            p1Completed = true,
+            p2Completed = false,
+            p3Completed = false,
             onOpenMessages = {},
             onOpenRecorder = {},
             onOpenGallery = {},

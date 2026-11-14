@@ -306,6 +306,9 @@ private fun ActualNavHost(
                 notificationPreview = notificationPreview,
                 hasUnreadMessage = firstMessage.hasUnreadMessage || snapshot.pendingMessages.isNotEmpty(),
                 isP1Unlocked = isP1Unlocked,
+                p1Completed = snapshot.progress.p1Completed,
+                p2Completed = snapshot.progress.p2Completed,
+                p3Completed = snapshot.progress.p3Completed,
                 onDismissNotification = { firstMessage = firstMessage.dismissBanner() },
                 onOpenNotification = {
                     safeNavigate {
