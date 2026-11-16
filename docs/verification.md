@@ -67,3 +67,31 @@ story 전체 테스트와 assembleDebug exit 0 / 49s. 추가 저장·코덱 검�
 | INT-DLG-MIGRATE | v2AndV3MigrationPreserveIncompleteChoiceHistoryAndCompletedOutcome, 기존 v1 변환/보존, v4IntroFactsRoundTripAndOldDtoCannotClaimMissingFacts | 기존 사실·불완전 선택·당시 엔딩 보존 및 새 열람 false 검사 성공 | 신규 해금 규칙을 복원 필터로 사용하지 않음 |
 | INT-DLG-REGRESSION | story 전체, 기존 ChatEndingModelTest·WipAccessRulesTest 포함 | 테스트 작업 성공, assembleDebug 성공 | release/전체 앱 테스트 미실행 |
 | INT-DLG-DEVICE | B 연결 후 도입 본문 표시→확인 요청→D1 선택→재실행; P1/기록 확인→D2; D3 잠금 및 저장 실패 재시도 확인 | 미실행 | TODO(user): B UI 연결 후 실기기 검증 |
+
+## PR #21 compatibilityStart 회귀 검증 (2026-11-16, Task ID 미정)
+기준 feature/run-progress-integration / 1c07ed9 + 이번 로컬 수정. 팀원의 기존 실패 보고와 이번 실행을 분리한다.
+- 팀원 보고: 1c07ed9에서 두 재현 실패(성공 반환 후 진행 미초기화, 명시적 Start 이후 WRONG_RUN).
+- 이번 에이전트 수정 전: 제공 두 테스트만 실행, exit 1 / 37s / 2 tests completed, 2 failed.
+- 이번 에이전트 수정 후: 제공 두 테스트와 동일 호환 요청 재시도 검사 한 개 실행, exit 0 / 8s. story 전체(Repository·실제 DataStore 통합 포함) exit 0 / 5s. XML별 수치 미집계.
+- 커밋 전 최종 확인: 현재 회귀 클래스(revision/receipt/성공 후 반복 호출 검사 포함) exit 0 / 3s. 운영 코드 변경이 없어 story 전체는 재실행하지 않았다. git diff --check 통과. 앱 패키징 빌드·실기기 미실행이며 전체 테스트 수는 추정하지 않는다.
+
+| AC/검증 항목 | 테스트·방법 | 이번 실제 결과 | 남은 범위 |
+| --- | --- | --- | --- |
+| AC-A3-WIP-02/04/05: WIP 취소 복구 후 새 게임 | ReviewResetRegressionTest.newGameAfterReconciledWipMustResetProgress | 수정 전 실패, 수정 후 통과 | 저장 취소 fake 주입 |
+| AC-A3-WIP-04/05: 명시적 Start 후 새 게임 | ReviewResetRegressionTest.newGameAfterExplicitStartMustNotReuseOldCompatibilityRequest | 수정 전 실패, 수정 후 통과 | PR #22 후속 반영 필요 |
+| AC-A3-WIP-02/04: 같은 호환 새 게임 실패·재시도 | ReviewResetRegressionTest.failedCompatibilityResetReusesCandidateAndDoesNotCreateAnotherRun | 같은 후보·ID 생성 수 유지, 성공 후 중복 호출에서 추가 회차·쓰기 없음 검사 통과 | 공개 우회 API 없음 |
+| AC-A3-WIP-05: Repository·저장 회귀 | story 전체, ProgressRepositoryTest/RunIntegrationTest/RunStorageIntegrationTest 포함 | 테스트 작업 성공 | 앱 패키징 빌드·전체 앱 테스트 미실행 |
+| 실기기 확인 | B군 연결 후 새 게임→튜토리얼 완료→저장 취소/재시도→새 게임의 진행 초기화 및 새 runId 확인; 명시적 Start 후 새 게임도 확인 | 미실행 | TODO(user): 실기기/오류 주입 경로 확인 |
+
+## PR #22에 PR #21 수정 병합 검증 (2026-11-16, Task ID 미정)
+- 대상: feature/dialogue-access-rules(740f8de9)에 origin/feature/run-progress-integration(23136e54) 병합. 위 두 검증 절의 동시 추가 충돌은 양쪽 이력을 모두 보존하여 해결했다.
+- 이번 실제 실행: :app:testDebugUnitTest --tests 'com.example.containment.story.*' :app:assembleDebug --console=plain, exit 0 / BUILD SUCCESSFUL in 24s. 전체 테스트 수 미집계. 아래 결과는 과거 성공 기록과 별개다.
+
+| 검증 항목 | 방법 | 실제 결과 |
+| --- | --- | --- |
+| AC-A3-WIP-02/04/05: 호환 새 게임 회귀·같은 요청 재시도 | ReviewResetRegressionTest 제공 2개 + 추가 재시도 1개를 story 전체에 포함 | 테스트 작업 성공 |
+| INT-DLG-LOCK/INTRO/MIGRATE | DialogueAccessTest, RunProgressCodecTest, RunStorageIntegrationTest 포함 | 테스트 작업 성공, 해금/복원 검증 완화 없음 |
+| 병합 보존 | PR #22 해금·v4·관련 테스트·w1 파일의 HEAD 대비 diff, PR #21 회귀 테스트 원본 대비 diff | 두 비교 exit 0, Repository 두 기능 공존 검토 |
+| 앱 호환 | assembleDebug | 성공 |
+| 형식 | git diff --check | 통과 |
+| 실기기·release·전체 앱 테스트 | 이번 미실행 | TODO(user): B 연결 후 실기기 재확인 |

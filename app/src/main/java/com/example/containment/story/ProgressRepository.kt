@@ -180,6 +180,10 @@ class ProgressRepository(
             return RunCommandResult.ValidationFailed(error)
         }
         val before = mutableRun.value!!
+        // A different validated mutation ends the compatibility request's retry lifetime.
+        // Retire it before publishing or suspending in storage, including cancelled writes.
+        // The same Start retains its IDs/candidate through failure, retry, and duplicate calls.
+        if (key != compatibilityStart) compatibilityStart = null
         pending = Pending(key, candidate, before.revision, memoryApplied, operation)
         mutablePending.value = PendingSaveState(
             candidate.currentFacts.runId, before.revision, candidate.revision, operation, memoryApplied,
@@ -253,7 +257,6 @@ class ProgressRepository(
             if (saved is RunCommandResult.ValidationFailed) {
                 return@serial rejected(ProgressEventResult.Prerequisite.STORAGE_VALIDATION)
             }
-            compatibilityStart = null
         }
         result
     }
@@ -379,7 +382,6 @@ class ProgressRepository(
             }
             is RunCommand.Start -> error("Start was handled above")
         }
-        compatibilityStart = null
         return begin(command, revised(before, CurrentRun.Active(next)), PendingOperation.RUN_COMMAND)
     }
 
