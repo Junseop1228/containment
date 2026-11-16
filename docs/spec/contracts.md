@@ -284,6 +284,8 @@ A2가 받는 것: 2절의 성공 이벤트만. 상태 값으로 진행을 바꾸
 - Start(requestId, expectedRunId, newRunId)는 회차를 교체하며 WIP/선택/큐/회차 근거를 초기화하고 완료 이력은 보존한다. 포기는 완료 이력을 만들지 않는다. 로컬 완료 엔딩 집합을 새 RunStartHistory에 캡처한다.
 - 마지막 Start의 세 식별자를 lastStart 하나로 영속화한다. 같은 요청 응답 유실 후 재전달은 같은 결과이고, 같은 requestId의 다른 값은 CONFLICT다. 더 오래된 요청은 expectedRunId 불일치로 거절한다. 호출자는 요청마다 새로운 requestId/newRunId를 생성하고 재시도에는 같은 값을 사용한다. 임의의 과거 ID 재사용은 계약 위반이다.
 - resetNewGame()도 같은 Start 경로를 사용하며 메모리 내 호환 요청 식별자를 유지한다. 프로세스 재생성 이후 runId 없는 함수만으로 이전 사용자 의도와 새 사용자 의도를 구분할 수 없으므로 응답 유실 보호가 필요한 신규 호출자는 명시적 Start를 사용한다.
+- PR #21 새 게임 재시도 수명 보완(2026-11-16): compatibilityStart는 같은 Start의 실패·취소·재시도와 진행 없는 반복 호출 동안 유지한다. 다른 요청의 후보가 검증을 통과해 begin에서 저장 후보로 접수되면, 메모리 공개/저장 suspend 이전에 해제한다. WIP·표시 확인·선택/조건/완료·다른 명시적 Start를 포함한다. 거절/중복/후보 검증 실패만으로는 해제하지 않는다. 저장에 실패한 새 후보는 기존 pending 경로가 소유하므로 후보·식별자는 계속 재사용한다.
+- 저장 전 취소된 WIP의 retryLastSave 복구 후 resetNewGame은 새 요청을 만들고 실제 진행을 초기화한다. 다른 명시적 Start 후에도 과거 compatibility 요청을 재사용하지 않는다. 저장 형식·Mutex·revision/재확인 계약은 바꾸지 않는다. PR #22는 기존 1c07ed9를 기반으로 하므로 이 수정의 후속 반영이 필요하다.
 
 ### 활성 형식·마이그레이션
 - schema_version=3 + byteArrayPreferencesKey("run_progress_payload")를 같은 기존 파일에 저장한다. magic과 내부 버전은 PR #20 코덱을 유지하되 v3는 v2 본문 뒤 revision long, lastStart 존재 flag 및 requestId/expectedRunId/newRunId를 추가한다. 배점·판정 버전은 각각 1을 유지한다.
