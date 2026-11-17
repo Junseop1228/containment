@@ -7,8 +7,8 @@ import java.io.DataOutputStream
 import java.io.IOException
 
 /**
- * Versioned, length-prefixed binary candidate format. No Java object serialization or delimiter
- * parsing. Uses only JVM/Android core APIs; it is not connected to a DataStore file or key.
+ * Versioned, length-prefixed binary format used by the existing Preferences storage adapter.
+ * No Java object serialization or delimiter parsing. Uses only JVM/Android core APIs.
  */
 object RunProgressCodec {
     private const val MAGIC = 0x4354524E
@@ -35,6 +35,13 @@ object RunProgressCodec {
                 text(it.ending)
                 writeLong(it.completedAtMillis)
             }
+            out.writeLong(data.revision)
+            out.writeBoolean(data.lastStart != null)
+            data.lastStart?.let {
+                out.text(it.requestId)
+                out.text(it.expectedRunId)
+                out.text(it.newRunId)
+            }
         }
         return bytes.toByteArray()
     }
@@ -45,7 +52,7 @@ object RunProgressCodec {
             DataInputStream(ByteArrayInputStream(bytes)).use { input ->
                 if (input.readInt() != MAGIC) malformed()
                 val version = input.readInt()
-                if (version != RunProgressData.SCHEMA_VERSION) {
+                if (version !in 2..RunProgressData.SCHEMA_VERSION) {
                     throw InvalidRunDataException(RunDataError.UNSUPPORTED_SCHEMA)
                 }
                 val owner = input.text()
@@ -55,8 +62,14 @@ object RunProgressCodec {
                 val completed = input.items {
                     StoredCompletedRun(facts(), readInt(), readInt(), text(), readLong())
                 }
+                val revision = if (version >= 3) input.readLong() else 0L
+                val receipt = if (version >= 3 && input.flag()) {
+                    RunStartReceipt(input.text(), input.text(), input.text())
+                } else null
                 if (input.available() != 0) malformed()
-                return RunProgressMapping.restore(RunProgressData(version, owner, facts, reference, completed))
+                return RunProgressMapping.restore(
+                    RunProgressData(version, owner, facts, reference, completed, revision, receipt),
+                )
             }
         } catch (error: IOException) {
             malformed()

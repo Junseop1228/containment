@@ -124,6 +124,7 @@ store.acknowledgeMessage(MessageId.FIRST_UNKNOWN_MESSAGE)
 UI는 진행 사실을 직접 변경하지 않는다. C군 판정 상태 값·애니메이션 종료는 성공 이벤트를 대체하지 않는다.
 
 ### A3-01/A3-02 로컬 저장 연결 규약 — B·C군 공유
+아래 타입 키 설명은 운영 v1의 이력이다. 이번 회차 통합의 활성 저장·실패·새 게임 정책은 8절을 따른다.
 - **단일 저장 파일 및 타비의 타입 키 저장**:
   - 저장소 파일(`progress_data`)에 대해 앱 내 단일 `ProgressRepository` 인스턴스를 공유한다.
   - 정규식 JSON 파싱을 제거하고 Preferences DataStore의 타입 키(`schema_version`, `tutorial_completed`, `p1_completed`, `first_record_viewed`, `pending_messages`)를 사용한다.
@@ -133,7 +134,7 @@ UI는 진행 사실을 직접 변경하지 않는다. C군 판정 상태 값·�
   - 준비 전 `dispatch` 호출 시 `ProgressEventResult.Rejected(Prerequisite.NOT_INITIALIZED)`를 반환하며, 이는 유실 방지가 아닌 호출자 상태 미준수 거부이다.
 - **미배포 WIP 구형 JSON 형식 감지 및 복구**:
   - 미배포 WIP 단계의 구형 JSON 키(`progress_data`) 감지 시 `LegacyDataFormatException`을 발생시켜 `InitializationState.Error` 상태로 진입하며 원본을 자동 덮어쓰지 않는다.
-  - 사용자는 `resetNewGame()`을 호출하여 구형 키를 제거하고 새 게임으로 초기화하여 정상 복구할 수 있다.
+  - 회차 통합 이후 `resetNewGame()`은 오류 상태에서 거절한다. 구형 키·알 수 없는 데이터의 삭제 복구 경로는 제공하지 않는다.
 - **저장 상태 관찰 및 실패 처리**:
   - `repository.saveStatus` (`Idle`, `Saving`, `Saved`, `SaveFailed`) 상태를 읽기 전용으로 제공한다.
   - 저장 실패(`SaveFailed`) 시 UI/앱은 `repository.retryLastSave()`를 호출하여 최신 진행 상태 저장을 재시도할 수 있다 (자동 무한 재시도 금지).
@@ -222,6 +223,7 @@ A2가 받는 것: 2절의 성공 이벤트만. 상태 값으로 진행을 바꾸
 - RecoveredFromCorruption 복구 경로 부재는 기존 별도 이슈이며 이번 모델에서 수정하지 않는다.
 
 ## 7. 회차 저장 준비 모델 / Task ID 미정
+이 절은 PR #20 준비 단계의 이력이다. 활성화된 통합 형식과 명령 계약은 8절을 따른다.
 - PR #19 (https://github.com/Junseop1228/containment/pull/19), 6913957에 의존한다. 6절의 ChatChoices/EndingRules를 그대로 재사용한다.
 - 준비 단계만 구현: 도메인 ↔ 저장 DTO ↔ ByteArray, 순수 v1 후보 변환. 운영 Repository/Storage/ProgressData의 읽기·쓰기·새 게임 및 실제 DataStore 파일은 변경하지 않는다. 앱은 계속 기존 schema_version=1 경로로 동작한다.
 
@@ -259,3 +261,40 @@ A2가 받는 것: 2절의 성공 이벤트만. 상태 값으로 진행을 바꾸
 - 완료 저장과 새 회차 시작의 원자성, 중복 재시도·회차 ID 일치·응답 유실, 저장 실패 후 메모리/디스크 일관성을 구현·검증해야 한다. 이번 단위 테스트가 이 동작을 검증한 것은 아니다.
 - 계정 담당자는 검증된 조건 스냅샷을 제공하며 A는 로컬 원장과 회차 근거를 구분한다. 로컬 기록을 실제 계정에 귀속시키는 인증/이전/동기화는 별도 합의가 필요하다.
 - 기존 메시지 ID 역할, D1~D5 대사·해금 순서, 격리 센서 조작, UI/Navigation, Firebase/로그인/QR/날씨/위치 API는 변경하지 않는다. Android UI 컴포넌트 추가 작업이 아니다.
+
+## 8. 실제 회차 저장 통합 / Task ID 미정
+사용자 승인 A군 범위이며 B·C·외부 담당자 리뷰 전 연결 계약이다. PR #19 → #20 기준을 이어받았고 원격 머지 상태는 확인하지 않았다.
+
+### 원본·호환 진입점
+- 기존 AppContainer의 ProgressRepository 하나와 progress_data Preferences DataStore 하나를 유지한다. RunProgress가 유일한 수정 원본이며 snapshot은 같은 값의 WIP 파생 StateFlow다. ProgressStore는 순수한 일회 전이 계산에만 사용한다.
+- loadInitialData 성공 후 Ready를 공개한다. 파일 오류·미지원·모순에서는 Error를 유지하고 일반 새 게임으로 덮어쓰지 않는다. RecoveredFromCorruption 자동 복구는 구현하지 않는다.
+- 기존 dispatch(event), acknowledgeMessage(id), resetNewGame(), snapshot, initializationState, saveStatus 호출은 유지한다. runId 없는 이벤트는 호출 순간 회차에 묶이므로 새 회차 이후 호출된 오래된 콜백은 식별할 수 없다. 신규 연결은 dispatch(expectedRunId, event), acknowledgeMessage(expectedRunId, id)를 사용한다.
+- 신규 변경은 execute(RunCommand), 조회는 runProgress/pendingSave, 저장 재시도는 retryLastSave()를 사용한다. Choose/Special/ConfirmCondition/SelectFinal/Complete/Start 모두 expectedRunId가 필수다. 대화 해금 순서는 아직 미정이며 Choose는 신뢰할 수 있는 담당자가 이미 해금한 대화에만 호출한다.
+
+### 저장·실패·취소
+- WIP dispatch/표시 확인은 기존 메모리 우선 의미를 유지한다. 저장 실패 후보와 base/target revision을 보관하고 같은 이벤트 중복도 재저장한다. 다른 WIP 변경은 미해결 후보가 있으면 차단한다.
+- 신규 명령은 미저장 WIP를 먼저 저장한다. 실패하면 새 명령은 반영하지 않는다. 신규 후보는 디스크 성공 뒤 공개·Committed 반환한다. IOException은 SaveFailed로 재시도 가능하며 검증/충돌은 ValidationFailed와 Error로 분리한다. 다른 신규 명령은 미해결 신규 후보 중에는 PENDING_SAVE로 거절한다.
+- 자동 무한 재시도는 없다. 동일 명령 또는 retryLastSave로 동일 후보를 재시도한다. 명령 후보·완료 시각·식별자는 재생성하지 않는다. revision은 저장마다 증가하며 파일의 기존 revision/owner와 대조하고 동일 payload 재전달은 멱등 처리한다.
+- Repository 자체 worker와 Mutex가 요청을 직렬화한다. 호출자의 await 취소는 worker 저장을 취소하지 않는다. 저장 작업 자체 CancellationException은 전파하고 ReconciliationRequired를 노출한다. 다음 변경 전에 직렬화된 무변경 DataStore edit로 저장 여부를 재확인한다. 파일 I/O는 IO dispatcher에서 수행하며 UI 콜백을 받지 않는다. 저장소/테스트 소유자는 종료 시 close()를 호출한다.
+
+### 완료·새 회차
+- 검증된 외부 완료 사건만 ConfirmCondition으로 전달한다. REQUIRED_PROGRESS는 첫 기록 확인을 선행 조건으로 요구하나 P1/기록 완료에서 자동 추론하지 않는다.
+- Complete(expectedRunId, choice, completedAtMillis)는 최종 선택과 실제 최종 조작 확인을 받고 기존 EndingRules를 재사용한다. 완료 근거·엔딩·CompletedRun 이력·현재 완료 참조를 한 후보로 저장한다. Active에 조작만 완료된 상태는 저장하지 않는다.
+- 같은 현재 완료 요청은 기존 결과, 상충 요청은 CONFLICT, 완료 이후 선택/조건/결과 변경은 COMPLETED로 거절한다. 이전 회차 명령은 WRONG_RUN이다.
+- Start(requestId, expectedRunId, newRunId)는 회차를 교체하며 WIP/선택/큐/회차 근거를 초기화하고 완료 이력은 보존한다. 포기는 완료 이력을 만들지 않는다. 로컬 완료 엔딩 집합을 새 RunStartHistory에 캡처한다.
+- 마지막 Start의 세 식별자를 lastStart 하나로 영속화한다. 같은 요청 응답 유실 후 재전달은 같은 결과이고, 같은 requestId의 다른 값은 CONFLICT다. 더 오래된 요청은 expectedRunId 불일치로 거절한다. 호출자는 요청마다 새로운 requestId/newRunId를 생성하고 재시도에는 같은 값을 사용한다. 임의의 과거 ID 재사용은 계약 위반이다.
+- resetNewGame()도 같은 Start 경로를 사용하며 메모리 내 호환 요청 식별자를 유지한다. 프로세스 재생성 이후 runId 없는 함수만으로 이전 사용자 의도와 새 사용자 의도를 구분할 수 없으므로 응답 유실 보호가 필요한 신규 호출자는 명시적 Start를 사용한다.
+- PR #21 새 게임 재시도 수명 보완(2026-11-16): compatibilityStart는 같은 Start의 실패·취소·재시도와 진행 없는 반복 호출 동안 유지한다. 다른 요청의 후보가 검증을 통과해 begin에서 저장 후보로 접수되면, 메모리 공개/저장 suspend 이전에 해제한다. WIP·표시 확인·선택/조건/완료·다른 명시적 Start를 포함한다. 거절/중복/후보 검증 실패만으로는 해제하지 않는다. 저장에 실패한 새 후보는 기존 pending 경로가 소유하므로 후보·식별자는 계속 재사용한다.
+- 저장 전 취소된 WIP의 retryLastSave 복구 후 resetNewGame은 새 요청을 만들고 실제 진행을 초기화한다. 다른 명시적 Start 후에도 과거 compatibility 요청을 재사용하지 않는다. 저장 형식·Mutex·revision/재확인 계약은 바꾸지 않는다. PR #22는 기존 1c07ed9를 기반으로 하므로 이 수정의 후속 반영이 필요하다.
+
+### 활성 형식·마이그레이션
+- schema_version=3 + byteArrayPreferencesKey("run_progress_payload")를 같은 기존 파일에 저장한다. magic과 내부 버전은 PR #20 코덱을 유지하되 v3는 v2 본문 뒤 revision long, lastStart 존재 flag 및 requestId/expectedRunId/newRunId를 추가한다. 배점·판정 버전은 각각 1을 유지한다.
+- 운영 v1은 기존 4개 타입 키를 엄격하게 읽는다. 알려진 v1 키에 버전 키만 없으면 암묵적 v1이다. 최초 실행도 새 회차를 같은 edit에서 저장한다. 사실·큐는 보존하고 과거 선택·단서·엔딩·요청 기록은 만들지 않는다.
+- PR #20 바이너리 v2는 외부 marker=2/내부=2가 일치할 때 읽고 revision=0, lastStart=null로 v3 승격한다. 후보 저장·v1 알려진 키 제거는 같은 edit에서 처리하며 관계없는 키는 보존한다.
+- 원시 타입 오류, 논리 모순, v1/바이너리 공존, marker/payload 불일치·누락, 구형 JSON, 미지원 버전, 읽기 실패는 자동 정리하지 않고 원본을 보존한다. 기존 1 MiB/목록 1,000/ID 길이 제한을 유지하며 초과 이력을 자동 삭제하지 않는다.
+
+### 외부·UI 경계와 남은 일
+- RunEvidence는 회차 판단 근거다. 기존 EndingConditions 어댑터를 사용할 뿐 실제 계정 원장이 아니다. ConfirmCondition은 외부 담당자가 검증한 사실만 받는 최소 계약이며 Firebase/로그인/날씨/QR/위치 API는 구현하지 않는다.
+- 영구 단서의 회차 간 보존은 외부 원장 연결 전까지 미완료다. 새 회차에 날씨/타인 연결/위치 근거를 복사하지 않으며 로컬 이력을 실제 계정에 자동 귀속하지 않는다.
+- 기존 튜토리얼/P1/기록/큐 연결은 유지한다. 신규 선택·특별 조건·최종 선택·최종 조작·명시적 Start는 UI 미연결이다. 새 Android UI 컴포넌트·대사·센서 판정은 추가하지 않았다.
+- 실기기에서는 기존 튜토리얼→P1→기록 확인 후 앱 강제 종료/재실행하여 사실과 대기열 복원, 표시 확인 후 재실행하여 큐 제거 유지, 새 게임 실패 시 기존 화면 진행 유지와 재시도를 확인해야 한다. 신규 명령은 담당 화면 연결 후 동일 절차를 추가 검증한다.

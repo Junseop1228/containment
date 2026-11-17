@@ -7,6 +7,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.first
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -24,27 +25,28 @@ class ProgressRepositoryTest {
         var data: ProgressData? = null
         var readError: Throwable? = null
         var writeError: Throwable? = null
-        var clearError: Throwable? = null
         var legacyJsonContent: String? = null
 
-        override suspend fun readData(): ProgressData? {
+        var run: RunProgress? = null
+
+        override suspend fun loadOrMigrate(runId: String, localOwnerId: String): RunProgress {
             readError?.let { throw it }
             if (legacyJsonContent != null) {
                 throw LegacyDataFormatException("Legacy JSON progress_data key detected")
             }
-            return data
+            return run ?: RunProgressMapping.fromV1(data ?: ProgressData(), runId, localOwnerId)
+                .also { writeError?.let { error -> throw error }; run = it }
         }
 
-        override suspend fun writeData(data: ProgressData) {
+        override suspend fun readCurrent(): RunProgress {
+            readError?.let { throw it }
+            return checkNotNull(run)
+        }
+
+        override suspend fun writeData(data: RunProgress, expectedRevision: Long) {
             writeError?.let { throw it }
-            this.legacyJsonContent = null
-            this.data = data
-        }
-
-        override suspend fun clear() {
-            clearError?.let { throw it }
-            this.legacyJsonContent = null
-            this.data = null
+            check(run!!.revision == expectedRevision)
+            run = data
         }
     }
 
@@ -79,7 +81,7 @@ class ProgressRepositoryTest {
         assertEquals(ProgressState(), snapshot.progress)
         assertTrue(snapshot.pendingMessages.isEmpty())
         assertEquals(SaveStatus.Saved, repository.saveStatus.value)
-        assertEquals(ProgressData.SCHEMA_VERSION, storage.data!!.version)
+        assertEquals(RunProgressData.SCHEMA_VERSION, RunProgressMapping.store(storage.run!!).schemaVersion)
     }
 
     @Test
@@ -193,12 +195,12 @@ class ProgressRepositoryTest {
         val repositoryVer = ProgressRepository(storageVer)
         val stateVer = repositoryVer.loadInitialData()
         assertTrue(stateVer is InitializationState.Error)
-        assertTrue((stateVer as InitializationState.Error).cause is UnsupportedSchemaVersionException)
+        assertTrue((stateVer as InitializationState.Error).cause is InvalidRunDataException)
         assertEquals(999, storageVer.data!!.version)
     }
 
     @Test
-    fun inconsistentDataTriggersErrorAndAllowsRecoveryViaNewGameReset() = runBlocking {
+    fun inconsistentDataIsPreservedAndNewGameIsBlocked() = runBlocking {
         val storage = FakeProgressStorage()
         // Inconsistent: p1Completed is true but tutorialCompleted is false
         storage.data = ProgressData(version = 1, tutorialCompleted = false, p1Completed = true)
@@ -206,19 +208,18 @@ class ProgressRepositoryTest {
 
         val initState = repository.loadInitialData()
         assertTrue(initState is InitializationState.Error)
-        assertTrue((initState as InitializationState.Error).cause is InvalidProgressDataException)
+        assertTrue((initState as InitializationState.Error).cause is InvalidRunDataException)
         assertEquals(false, storage.data!!.tutorialCompleted)
         assertEquals(true, storage.data!!.p1Completed)
 
-        // Recovery path: user resets game
-        val resetResult = repository.resetNewGame()
-        assertEquals(ProgressResetResult.Success, resetResult)
-        assertTrue(repository.initializationState.value is InitializationState.Ready)
-        assertEquals(ProgressState(), repository.snapshot.value.progress)
+        // Read errors must never authorize destructive recovery.
+        assertEquals(ProgressResetResult.NotInitialized, repository.resetNewGame())
+        assertTrue(repository.initializationState.value is InitializationState.Error)
+        assertEquals(true, storage.data!!.p1Completed)
     }
 
     @Test
-    fun legacyJsonDataTriggersErrorAndAllowsNewGameReset() = runBlocking {
+    fun legacyJsonDataIsPreservedAndNewGameIsBlocked() = runBlocking {
         val storage = FakeProgressStorage()
         storage.legacyJsonContent = "{\"version\":1,\"tutorialCompleted\":true}"
         val repository = ProgressRepository(storage)
@@ -227,11 +228,9 @@ class ProgressRepositoryTest {
         assertTrue(initState is InitializationState.Error)
         assertTrue((initState as InitializationState.Error).cause is LegacyDataFormatException)
 
-        // Recovery path: resetNewGame clears legacy data and writes fresh format
-        val resetResult = repository.resetNewGame()
-        assertEquals(ProgressResetResult.Success, resetResult)
-        assertTrue(repository.initializationState.value is InitializationState.Ready)
-        assertEquals(ProgressState(), repository.snapshot.value.progress)
+        assertEquals(ProgressResetResult.NotInitialized, repository.resetNewGame())
+        assertTrue(repository.initializationState.value is InitializationState.Error)
+        assertTrue(storage.legacyJsonContent != null)
     }
 
     @Test
@@ -329,10 +328,9 @@ class ProgressRepositoryTest {
         assertTrue(initState is InitializationState.Error)
         assertTrue((initState as InitializationState.Error).cause is LegacyDataFormatException)
 
-        // Recovery path
-        val resetResult = repository1.resetNewGame()
-        assertEquals(ProgressResetResult.Success, resetResult)
-        assertTrue(repository1.initializationState.value is InitializationState.Ready)
+        assertEquals(ProgressResetResult.NotInitialized, repository1.resetNewGame())
+        assertTrue(repository1.initializationState.value is InitializationState.Error)
+        assertEquals("{\"version\":1}", dataStore1.data.first()[DataStoreProgressStorage.KEY_LEGACY_JSON])
 
         job1.cancel()
         job1.join()

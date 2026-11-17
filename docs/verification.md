@@ -37,3 +37,32 @@ P1 final-device preflight (2026-11-10): `:app:testDebugUnitTest :app:assembleDeb
 | TODO(user) | TODO(user) | 중력 | 손에 들고 왼쪽 가장자리를 내림 | 기울기 값: TODO(user) | — |
 | TODO(user) | TODO(user) | 중력 | 화면을 바닥으로 엎음 | gz 값: TODO(user) | `FACE_DOWN_THRESHOLD_MS2` (현재 −5.0 잠정) |
 | TODO(user) | TODO(user) | 선형가속도 | 가볍게 흔들기 | `linAccel` 최대값: TODO(user) | 흔들기 임계값(DEC-02) 확인 |
+
+## 회차 저장 통합 검증 (2026-11-12, 공식 Task ID 미정)
+아래 INT는 이번 검증 항목이며 공식 AC를 새로 배정한 것이 아니다. 기준 HEAD 94498fd + 보존한 미커밋 변경. story 전체 테스트와 assembleDebug 성공(exit 0, 52s), 추가 실제 복원 테스트 후 RunStorageIntegrationTest 성공(exit 0, 9s). XML별 수치 미집계.
+
+| AC/INT ID | 입력·검증 방법 | 실제 결과 | 남은 확인 |
+| --- | --- | --- | --- |
+| AC-A3-WIP-01 / INT-RUN-RESTORE | ProgressRepositoryTest의 실제 WIP 파일 복원, RunStorageIntegrationTest의 v1/v2 변환 및 완료·선택·receipt 새 인스턴스 복원 | 테스트 작업 성공 | 실기기 TODO(user) |
+| AC-A3-WIP-02 / INT-RUN-FAILURE | RunIntegrationTest의 선택/특별/조건/완료/새 회차 실패·공개 상태 유지·후보 차단·동일 재시도 | 테스트 작업 성공 | UI 신규 명령 미연결 |
+| AC-A3-WIP-03 / INT-RUN-PRESERVE | 실제 DataStore 미지원/혼합/내외 버전 불일치/타입/모순, 마이그레이션 commit 전 실패 주입 | 오류·원본 보존 테스트 작업 성공 | 물리 디스크 고장 주입은 미실행; 손상 자동 복구 없음 |
+| AC-A3-WIP-04 / INT-RUN-START | Start 실패·응답 유실 중복·다음 회차 이후 과거 요청·이력/큐 초기화 | 테스트 작업 성공 | runId 없는 호환 함수의 프로세스 간 식별 한계 |
+| AC-A3-WIP-05 / INT-RUN-ORDER | WIP 중복 재저장, 동시 요청, 호출자 취소, 저장 후 CancellationException 및 readCurrent 재확인 | 테스트 작업 성공 | 프로세스 강제 종료 시점별 기기 시험 TODO(user) |
+| INT-RUN-TERMINAL | 완료 실패 시 Active 유지, 성공 시 이력과 참조 동시 확정, 같은 완료/상충 완료/완료 후 변경/이전 회차 거절 | 테스트 작업 성공 | 최종 조작 UI·센서 미연결 |
+| INT-RUN-COMPILE | :app:assembleDebug | 성공 | release 빌드 미실행 |
+| INT-RUN-DEVICE | 튜토리얼→P1→기록 확인→강제 종료→재실행; 메시지 표시 확인→재실행; 새 게임 실패→재시도 | 미실행 | TODO(user): 사실/큐 복원·큐 제거 유지·실패 전 회차 유지 확인 |
+
+## PR #21 compatibilityStart 회귀 검증 (2026-11-16, Task ID 미정)
+기준 feature/run-progress-integration / 1c07ed9 + 이번 로컬 수정. 팀원의 기존 실패 보고와 이번 실행을 분리한다.
+- 팀원 보고: 1c07ed9에서 두 재현 실패(성공 반환 후 진행 미초기화, 명시적 Start 이후 WRONG_RUN).
+- 이번 에이전트 수정 전: 제공 두 테스트만 실행, exit 1 / 37s / 2 tests completed, 2 failed.
+- 이번 에이전트 수정 후: 제공 두 테스트와 동일 호환 요청 재시도 검사 한 개 실행, exit 0 / 8s. story 전체(Repository·실제 DataStore 통합 포함) exit 0 / 5s. XML별 수치 미집계.
+- 커밋 전 최종 확인: 현재 회귀 클래스(revision/receipt/성공 후 반복 호출 검사 포함) exit 0 / 3s. 운영 코드 변경이 없어 story 전체는 재실행하지 않았다. git diff --check 통과. 앱 패키징 빌드·실기기 미실행이며 전체 테스트 수는 추정하지 않는다.
+
+| AC/검증 항목 | 테스트·방법 | 이번 실제 결과 | 남은 범위 |
+| --- | --- | --- | --- |
+| AC-A3-WIP-02/04/05: WIP 취소 복구 후 새 게임 | ReviewResetRegressionTest.newGameAfterReconciledWipMustResetProgress | 수정 전 실패, 수정 후 통과 | 저장 취소 fake 주입 |
+| AC-A3-WIP-04/05: 명시적 Start 후 새 게임 | ReviewResetRegressionTest.newGameAfterExplicitStartMustNotReuseOldCompatibilityRequest | 수정 전 실패, 수정 후 통과 | PR #22 후속 반영 필요 |
+| AC-A3-WIP-02/04: 같은 호환 새 게임 실패·재시도 | ReviewResetRegressionTest.failedCompatibilityResetReusesCandidateAndDoesNotCreateAnotherRun | 같은 후보·ID 생성 수 유지, 성공 후 중복 호출에서 추가 회차·쓰기 없음 검사 통과 | 공개 우회 API 없음 |
+| AC-A3-WIP-05: Repository·저장 회귀 | story 전체, ProgressRepositoryTest/RunIntegrationTest/RunStorageIntegrationTest 포함 | 테스트 작업 성공 | 앱 패키징 빌드·전체 앱 테스트 미실행 |
+| 실기기 확인 | B군 연결 후 새 게임→튜토리얼 완료→저장 취소/재시도→새 게임의 진행 초기화 및 새 runId 확인; 명시적 Start 후 새 게임도 확인 | 미실행 | TODO(user): 실기기/오류 주입 경로 확인 |

@@ -54,10 +54,14 @@ data class CompletedRun(
  * Abandonment replaces Active with a new run ID without inserting a completion.
  * A completed run stays in completedRuns when another run begins.
  */
+data class RunStartReceipt(val requestId: String, val expectedRunId: String, val newRunId: String)
+
 class RunProgress(
     val owner: LocalRunOwner,
     val current: CurrentRun,
     completedRuns: Map<String, CompletedRun> = emptyMap(),
+    val revision: Long = 0,
+    val lastStart: RunStartReceipt? = null,
 ) {
     val completedRuns: Map<String, CompletedRun> =
         Collections.unmodifiableMap(LinkedHashMap(completedRuns))
