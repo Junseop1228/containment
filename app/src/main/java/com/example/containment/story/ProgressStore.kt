@@ -47,6 +47,19 @@ class ProgressStore(
                         }
                         progress.copy(p1Completed = true)
                     }
+                    PuzzleId.P2_MORSE -> {
+                        if (progress.p2Completed) return ProgressEventResult.IgnoredDuplicate
+                        if (!progress.tutorialCompleted) return ProgressEventResult.Rejected(
+                            ProgressEventResult.Prerequisite.TUTORIAL_COMPLETED,
+                        )
+                        if (!progress.p1Completed) return ProgressEventResult.Rejected(
+                            ProgressEventResult.Prerequisite.P1_COMPLETED,
+                        )
+                        if (!WipAccessRules.canAccessPuzzle(progress, event.puzzleId)) {
+                            return ProgressEventResult.Rejected(ProgressEventResult.Prerequisite.FIRST_RECORD_VIEWED)
+                        }
+                        progress.copy(p2Completed = true)
+                    }
                 }
 
                 is ProgressEvent.RecordViewed -> when (event.recordId) {
@@ -66,10 +79,20 @@ class ProgressStore(
                         }
                         progress.copy(firstRecordViewed = true)
                     }
+                    RecordId.SECOND_WORKSHOP_RECORD -> {
+                        if (progress.secondRecordViewed) return ProgressEventResult.IgnoredDuplicate
+                        if (!WipAccessRules.canAccessRecord(progress, event.recordId)) {
+                            return ProgressEventResult.Rejected(ProgressEventResult.Prerequisite.P2_COMPLETED)
+                        }
+                        progress.copy(secondRecordViewed = true)
+                    }
                 }
             }
             val pending = if (event is ProgressEvent.RecordViewed) {
-                before.pendingMessages + MessageId.FIRST_UNKNOWN_MESSAGE
+                before.pendingMessages + when (event.recordId) {
+                    RecordId.FIRST_WORKSHOP_RECORD -> MessageId.FIRST_UNKNOWN_MESSAGE
+                    RecordId.SECOND_WORKSHOP_RECORD -> MessageId.SECOND_UNKNOWN_MESSAGE
+                }
             } else {
                 before.pendingMessages
             }

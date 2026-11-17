@@ -46,6 +46,13 @@ object RunProgressCodec {
             val readRuns = listOfNotNull(data.activeRun?.takeIf { it.introMessageRead }?.runId) +
                 data.completedRuns.filter { it.facts.introMessageRead }.map { it.facts.runId }
             out.items(readRuns.sorted()) { text(it) }
+            // v5 tail: per-run P2 facts, absent entries mean both facts are unconfirmed.
+            val p2Runs = listOfNotNull(data.activeRun) + data.completedRuns.map { it.facts }
+            out.items(p2Runs.filter { it.p2Completed || it.secondRecordViewed }.sortedBy { it.runId }) {
+                text(it.runId)
+                writeBoolean(it.p2Completed)
+                writeBoolean(it.secondRecordViewed)
+            }
         }
         return bytes.toByteArray()
     }
@@ -74,12 +81,22 @@ object RunProgressCodec {
                 if (readRuns.distinct().size != readRuns.size) malformed()
                 val knownRuns = listOfNotNull(facts?.runId) + completed.map { it.facts.runId }
                 if (readRuns.any { it !in knownRuns }) malformed()
+                val p2Runs = if (version >= 5) input.items { Triple(text(), flag(), flag()) } else emptyList()
+                if (p2Runs.map { it.first }.distinct().size != p2Runs.size ||
+                    p2Runs.any { it.first !in knownRuns }
+                ) malformed()
+                val p2ById = p2Runs.associate { it.first to (it.second to it.third) }
+                fun restored(data: StoredRunFacts) = data.copy(
+                    introMessageRead = data.runId in readRuns,
+                    p2Completed = p2ById[data.runId]?.first ?: false,
+                    secondRecordViewed = p2ById[data.runId]?.second ?: false,
+                )
                 if (input.available() != 0) malformed()
                 return RunProgressMapping.restore(
                     RunProgressData(
                         version, owner,
-                        facts?.copy(introMessageRead = facts.runId in readRuns), reference,
-                        completed.map { it.copy(facts = it.facts.copy(introMessageRead = it.facts.runId in readRuns)) },
+                        facts?.let { restored(it) }, reference,
+                        completed.map { it.copy(facts = restored(it.facts)) },
                         revision, receipt,
                     ),
                 )

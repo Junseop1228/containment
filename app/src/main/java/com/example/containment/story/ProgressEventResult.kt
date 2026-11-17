@@ -12,6 +12,8 @@ sealed interface ProgressEventResult {
         NOT_INITIALIZED,
         TUTORIAL_COMPLETED,
         P1_COMPLETED,
+        FIRST_RECORD_VIEWED,
+        P2_COMPLETED,
         WRONG_RUN,
         RUN_COMPLETED,
         PENDING_SAVE,

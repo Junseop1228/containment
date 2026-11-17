@@ -62,3 +62,32 @@ PR #21 버그 수정 23136e54f98e8412152c833afd8647d7820da0ed를 PR #22의 대�
 ### Errors and manual fixes
 - 유일한 충돌은 검증 문서의 병렬 추가였다. 양쪽 검증 이력과 이번 병합 검증을 분리해 보존했다.
 - Git 도구 응답 지연은 중복 명령 없이 기다렸다. 테스트·빌드 실패 없음. 사용자 수동 수정은 이번 병합 작업에서 보고되지 않았다.
+
+## P2 진행·두 번째 기록·회차 저장 / Task ID 미정 (2026-11-16)
+
+### Purpose of agent use
+P2 성공·실제 기록 확인·후속 메시지를 분리하고 기존 RunProgress 회차 저장으로 통합하며, 팀원 형식과 v1~v4 변환에서 원본을 보존하기 위해 사용했다.
+
+### Key prompts
+1. PR #22 기반에서 feature/p2-run-progress 생성 조건 확인. P2 성공은 완료만, rec_01 상세 확인 버튼은 두 번째 기록 확인, 저장 뒤 갤러리 안내 메시지, P2 후 녹음 목록 이동으로 정책 확정.
+2. 팀원 원격 정의 재사용, P3 키 무시/삭제 금지, 과거 true 호환 보존 및 메시지 재생성 금지, 기존 회차/해금/새 게임 버그 수정 유지.
+3. A군 모델·이벤트·저장·테스트·B 계약 문서만 구현. UI/Navigation/본문/에셋·P3·빌드 환경·stage/commit/push/merge 금지. 실제 검증과 남은 연결을 기록.
+
+### What the agent changed and verified
+- 도구: Android Studio Built-in Agent 환경의 studio_* MCP. 실제 표시 모델명 미확인(TODO(user)), 추정하지 않았다. verify-ac/agent-log 절차 적용, 기존 로그 보존.
+- 시작: feature/dialogue-access-rules / 67d4d129aeb33b88864cdf4f04c843253cd54fde, 추적 변경/staged 없음, 미추적 Gradle 파일만 존재. 같은 이름 로컬 브랜치 없음 확인 후 git switch -c feature/p2-run-progress 성공. PR #22 후속 작업이며 main/P3 merge·stage/commit/push/pull/rebase/reset 미실행.
+- 재사용 출처: origin/main 614b9d33 및 origin/feature/task-b2-03-p3-darkroom 7f01a83의 StoryIds/WipAccessRules, P3 브랜치의 ProgressData/Storage P2 필드/키를 git show로 읽었다. P2_MORSE/SECOND_WORKSHOP_RECORD/SECOND_UNKNOWN_MESSAGE 및 P2 선행 조건·키 이름 유지. P2 성공의 기록 자동 true/메시지 등록은 새 정책에 따라 채택하지 않았다. P3 타입/판정/화면은 가져오지 않았다.
+- 구현 파일: ProgressState/ProgressStore/WipAccessRules/StoryIds/ProgressEventResult, 구형 ProgressData, RunProgressData/Codec, ProgressStorage. RunProgress.currentFacts.wip가 단일 원본이며 Repository는 기존 직렬화/expectedRunId/실패/재시도/취소/완료 보호 경로를 그대로 사용한다.
+- 정책: P2 성공은 p2Completed만, 명시적 RecordViewed(SECOND_WORKSHOP_RECORD)는 secondRecordViewed와 SECOND_UNKNOWN_MESSAGE 후보를 원자 반영. 동일 이벤트/소비 후 중복은 재발송하지 않는다. UI에는 Applied가 메모리 반영임과 Saved + pendingSave=null 확인 뒤 이동/메시지 표시를 요구한다.
+- 형식: SCHEMA_VERSION=5. v4 본문 뒤 (runId, P2 Boolean, 기록 Boolean) 목록 추가, 중복/없는 회차·모순 검사. v1~v4 없는 사실 false. 팀원 P2-only Preferences의 과거 true·큐 보존하되 실제 버튼 조작 증거로 표현하지 않는다. P3 키는 false 포함 UNSUPPORTED_PROGRESS로 원본 보존 거절. 후보 저장·구형 지원 키 제거는 동일 edit. 기존 완료에 P2 필수 조건 소급 없음.
+- 테스트: 신규 P2ProgressTest/P2StorageTest. P2 전제/사건 분리/중복/회차/완료/저장 실패/재시도/새 게임, v5 왕복, 실제 DataStore 단계별 재개방, 버전 명시/암묵 v1 P2 변환, v2/v3/v4 선택/이력/receipt/도입 보존, P3/모순/타입/혼합 키/변환 실패 원본 보존. 각 DataStore scope cancelAndJoin 후 재생성.
+- 기존 테스트 조정 이유: HistoricalRunFixtures의 v3/v4 구조에서 새 v5 빈 목록을 제외, 승격 기대 4→5 및 미래 버전 거절 입력 5→6. 테스트 삭제·기대 거절 완화 없음. ReviewResetRegressionTest/DialogueAccessTest/ChatEndingModelTest는 변경하지 않았다.
+- 실행 1: :app:testDebugUnitTest --tests 'com.example.containment.story.P2*Test' --console=plain → exit 0 / BUILD SUCCESSFUL in 23s.
+- 실행 2: :app:testDebugUnitTest --tests 'com.example.containment.story.*' :app:assembleDebug --console=plain → exit 0 / BUILD SUCCESSFUL in 8s. PR #21 새 게임·PR #22 해금·기존 저장/9엔딩 회귀 포함. 전체 XML별 수치 미집계.
+- 실행 3 (저장 완료 API 검증): :app:testDebugUnitTest --tests 'com.example.containment.story.P2SaveConfirmationTest' → 4 passed, 0 skipped, 0 failed / BUILD SUCCESSFUL. (isWipEventSaved 단독 검증: 이전 저장/회차 오인 방지, 직렬화 대기, I/O 취소/재진입 복원, 완료 회차 차단)
+- 문서: contracts.md 10절(SECOND_WORKSHOP_RECORD↔rec_01, P2 후 목록, 확인 버튼, Saved 조건, 표시 후 ack, 기존 자동 확인/첫 기록 이동 교체), A.md Task ID 미정, verification.md 매핑, 이 로그.
+- 미완료: B UI 연결·본문/알림 안내 통일·P3 저장 지원·실기기. 이번 브랜치에는 팀원 녹음 화면/Navigation을 가져오지 않았으므로 새 전체 플레이 흐름 완성으로 보고하지 않는다. release/전체 앱 테스트도 미실행. Gradle 파일·AGP/Kotlin/SDK/Wrapper·의존성 미변경.
+
+### Errors and manual fixes
+- 이미 v5로 변경된 상수를 다시 v4→v5 교체하려던 중복 편집 요청은 도구가 target 없음으로 거절했다. 현재 내용 재확인 후 추가 변경하지 않았다.
+- 신규 관련 테스트와 story/빌드는 첫 실행에 성공. 컴파일러 메타데이터 및 DataStore protobuf Unsafe deprecation 경고는 남았으나 설정 변경·무한 재시도 없음. 사용자 수동 수정은 이번 작업에서 보고되지 않았다.

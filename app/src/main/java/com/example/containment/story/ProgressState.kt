@@ -10,4 +10,6 @@ data class ProgressState(
     val tutorialCompleted: Boolean = false,
     val p1Completed: Boolean = false,
     val firstRecordViewed: Boolean = false,
+    val p2Completed: Boolean = false,
+    val secondRecordViewed: Boolean = false,
 )

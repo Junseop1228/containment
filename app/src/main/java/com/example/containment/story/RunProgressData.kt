@@ -17,6 +17,8 @@ data class StoredRunFacts(
     val scoreRulesVersion: Int = ChatScoreRules.VERSION,
     val endingRulesVersion: Int = EndingRules.VERSION,
     val introMessageRead: Boolean = false,
+    val p2Completed: Boolean = false,
+    val secondRecordViewed: Boolean = false,
 )
 
 data class StoredCompletedRun(
@@ -38,14 +40,14 @@ data class RunProgressData(
 ) {
     companion object {
         /** Active binary format; v2 preparation payloads remain readable. */
-        const val SCHEMA_VERSION = 4
+        const val SCHEMA_VERSION = 5
     }
 }
 
 enum class RunDataError {
     UNSUPPORTED_SCHEMA, UNSUPPORTED_RULES, INVALID_ID, DUPLICATE_ENTRY,
     INVALID_PROGRESS, INVALID_SPECIAL, INVALID_REFERENCE, INVALID_COMPLETION,
-    MALFORMED_FORMAT,
+    MALFORMED_FORMAT, UNSUPPORTED_PROGRESS,
 }
 
 class InvalidRunDataException(val reason: RunDataError) :
@@ -86,12 +88,16 @@ object RunProgressMapping {
             (data.p1Completed && !data.tutorialCompleted) ||
             (data.firstRecordViewed && !data.p1Completed) ||
             (pending.isNotEmpty() && !data.firstRecordViewed) ||
+            (data.p2Completed && !data.firstRecordViewed) ||
+            (data.secondRecordViewed && !data.p2Completed) ||
+            (MessageId.SECOND_UNKNOWN_MESSAGE in pending && !data.secondRecordViewed) ||
             (data.evidence.requiredProgressCompleted && !data.firstRecordViewed)
         ) invalid(RunDataError.INVALID_PROGRESS)
         val facts = RunFacts(
             data.runId,
             ProgressSnapshot(
-                ProgressState(data.tutorialCompleted, data.p1Completed, data.firstRecordViewed),
+                ProgressState(data.tutorialCompleted, data.p1Completed, data.firstRecordViewed,
+                    data.p2Completed, data.secondRecordViewed),
                 pending,
             ),
             ChatChoiceRecord(choices, special),
@@ -118,6 +124,9 @@ object RunProgressMapping {
         }
         if (data.schemaVersion < 4 &&
             (data.activeRun?.introMessageRead == true || data.completedRuns.any { it.facts.introMessageRead })
+        ) invalid(RunDataError.INVALID_PROGRESS)
+        if (data.schemaVersion < 5 && (data.activeRun?.let { it.p2Completed || it.secondRecordViewed } == true ||
+                data.completedRuns.any { it.facts.p2Completed || it.facts.secondRecordViewed })
         ) invalid(RunDataError.INVALID_PROGRESS)
         id(data.localOwnerId)
         if ((data.activeRun == null) == (data.completedRunReference == null)) {
@@ -175,6 +184,8 @@ object RunProgressMapping {
         scoreRulesVersion = facts.scoreRulesVersion,
         endingRulesVersion = facts.endingRulesVersion,
         introMessageRead = facts.introMessageRead,
+        p2Completed = facts.wip.progress.p2Completed,
+        secondRecordViewed = facts.wip.progress.secondRecordViewed,
     )
 
     fun store(progress: RunProgress): RunProgressData {
@@ -206,6 +217,8 @@ object RunProgressMapping {
                 tutorialCompleted = data.tutorialCompleted,
                 p1Completed = data.p1Completed,
                 firstRecordViewed = data.firstRecordViewed,
+                p2Completed = data.p2Completed,
+                secondRecordViewed = data.secondRecordViewed,
                 pendingMessages = data.pendingMessages,
             ),
         ))

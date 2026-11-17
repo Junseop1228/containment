@@ -95,3 +95,23 @@ story 전체 테스트와 assembleDebug exit 0 / 49s. 추가 저장·코덱 검�
 | 앱 호환 | assembleDebug | 성공 |
 | 형식 | git diff --check | 통과 |
 | 실기기·release·전체 앱 테스트 | 이번 미실행 | TODO(user): B 연결 후 실기기 재확인 |
+
+## P2 진행·기록·회차 저장 (2026-11-16, Task ID 미정)
+기준 67d4d129 + feature/p2-run-progress 로컬 변경. 사용자 확정 정책 검증이며 아래 INT는 공식 Task ID/AC를 새로 배정한 것이 아니다.
+- 실제 실행 1: :app:testDebugUnitTest --tests 'com.example.containment.story.P2*Test' --console=plain → exit 0 / BUILD SUCCESSFUL in 23s.
+- 실제 실행 2: :app:testDebugUnitTest --tests 'com.example.containment.story.*' :app:assembleDebug --console=plain → exit 0 / BUILD SUCCESSFUL in 8s.
+- 실제 실행 3 (저장 완료 API 검증): :app:testDebugUnitTest --tests 'com.example.containment.story.P2SaveConfirmationTest' → 4 passed, 0 skipped, 0 failed / BUILD SUCCESSFUL. (isWipEventSaved 단독 검증: 이전 저장/회차 오인 방지, 직렬화 대기, I/O 취소/재진입 복원, 완료 회차 차단)
+- 전체 XML별 tests/failures/skipped 수치는 집계하지 않았다. 과거 성공과 이번 실행을 구분한다.
+
+| 검증 항목 | 대응 검사 | 실제 결과 | 한계 |
+| --- | --- | --- | --- |
+| INT-P2-ACCESS | P2ProgressTest.accessAndStoreRequireEveryPrerequisite | 선행 조합·성공/기록/큐 분리·접근·중복·소비 후 재등록 없음 검사 성공 | B UI 미연결 |
+| INT-P2-FAILURE | failedP2AndRecordWritesRetainWipCandidateAndRetryOnlyOnce | 두 이벤트 각각 메모리 반영·디스크 실패·후보 차단·동일 재시도·revision·새 게임·이전 회차 거절 검사 성공 | fake I/O 실패 주입 |
+| INT-P2-COMPLETED | completedHistoryRemainsImmutableAndNewRunResetsOnlyCurrentP2Facts | 완료 회차 거절·새 회차 초기화·이력 보존 성공 | 신규 플레이 엔딩 제한은 유지 |
+| INT-P2-CODEC | mappingAndCodecPreserveP2QueueAndRejectContradictions | v5 왕복·큐/선택/도입/receipt·모순·구형 DTO의 가짜 새 사실 거절 성공 | 기존 해금·엔딩 검증 유지 |
+| INT-P2-RESTORE | P2StorageTest.puzzleAndExplicitRecordEachRestoreInANewDataStore | P2만 완료/명시적 기록 확인/큐 소비 각각 실제 파일 재개방 성공 | 첫 scope cancelAndJoin 후 다음 생성 |
+| INT-P2-LEGACY | teammateV1PreservesTrueAndQueueWithoutGeneratingMessages | 버전 명시/암묵적 v1·과거 true·빈 큐/기존 큐·관계없는 키 보존 성공 | 과거 true는 버튼 조작 증거 아님 |
+| INT-P2-BINARY | v2V3V4PreserveChoicesArchiveReceiptAndIntroWithoutInventingP2 | v2~v4 이력·선택·receipt·도입 보존 및 없는 P2 false 검사 성공 | v1 부재 변환은 기존 회귀도 포함 |
+| INT-P2-PRESERVE | unsupportedP3ContradictionsWrongTypesAndMixedKeysKeepOriginalPreferences, failedLegacyP2MigrationIsAtomic | P3 true/false·타입·선후 모순·혼합 키·변환 저장 실패 원본 보존 성공 | P3 키 포함 형식은 지원 범위 밖 |
+| INT-P2-REGRESSION | story 전체의 ReviewResetRegressionTest, DialogueAccessTest 및 기존 저장/9엔딩 검사 | 테스트 작업 성공, assembleDebug 성공 | 전체 앱 테스트/release 미실행 |
+| INT-P2-DEVICE | B 연결 후 P2→녹음 목록→rec_01 확인→갤러리 안내→재실행, 확인 전 이탈·실패 재시도·표시 후 acknowledge 확인 | 미실행 | TODO(user): UI 연결 후 실기기 검증 |

@@ -227,6 +227,31 @@ class ProgressRepository(
         savePending() is RunCommandResult.Committed
     }
 
+    /**
+     * Confirms that this run's event fact is durably present at this serialized check.
+     * This is not a receipt for a new write: an already saved duplicate also returns true.
+     * Never applies an event or retries a failed write. Unknown cancelled outcomes are read first.
+     */
+    suspend fun isWipEventSaved(expectedRunId: String, event: ProgressEvent): Boolean = serial {
+        if (!reconcile() || !ready() || pending != null || mutableSaveStatus.value !is SaveStatus.Saved) {
+            return@serial false
+        }
+        val facts = (mutableRun.value!!.current as? CurrentRun.Active)?.facts ?: return@serial false
+        if (facts.runId != expectedRunId) return@serial false
+        val progress = facts.wip.progress
+        when (event) {
+            ProgressEvent.TutorialCompleted -> progress.tutorialCompleted
+            is ProgressEvent.PuzzleSucceeded -> when (event.puzzleId) {
+                PuzzleId.P1_TILT -> progress.p1Completed
+                PuzzleId.P2_MORSE -> progress.p2Completed
+            }
+            is ProgressEvent.RecordViewed -> when (event.recordId) {
+                RecordId.FIRST_WORKSHOP_RECORD -> progress.firstRecordViewed
+                RecordId.SECOND_WORKSHOP_RECORD -> progress.secondRecordViewed
+            }
+        }
+    }
+
     /** Legacy callers bind at invocation; a callback invoked after a reset cannot be identified. */
     suspend fun dispatch(event: ProgressEvent): ProgressEventResult {
         val captured = mutableRun.value?.currentFacts?.runId

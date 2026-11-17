@@ -96,5 +96,14 @@ B·C군 리뷰 전 연결 제안을 유지하며, 기존 후반부 AC는 이번 
 - 실행: story 전체 + assembleDebug exit 0 / BUILD SUCCESSFUL in 49s. 추가 저장·코덱 검사 후 두 클래스 재실행 exit 0 / BUILD SUCCESSFUL in 13s. XML별 수치 미집계. 상세 매핑은 verification.md.
 - 제한: D3~D5 미배정으로 현재 신규 플레이는 엔딩까지 도달 불가. 신규 도입 확인·채팅 UI 미연결, 실제 기기/전체 앱 테스트/release 빌드 미실행. UI·Navigation·본문·센서·배점·엔딩·빌드 버전 변경 없음. B군 계약은 contracts.md 9절.
 
+## P2 진행·두 번째 기록·회차 저장 / Task ID 미정
+- PR #22 후속. 67d4d129에서 feature/p2-run-progress 생성. main/P3 브랜치 merge 없음, stage/commit/push 없음.
+- 팀원 origin/main 614b9d33와 P3 브랜치 7f01a83의 P2_MORSE/SECOND_WORKSHOP_RECORD/SECOND_UNKNOWN_MESSAGE 및 선행 조건을 재사용한다. A군의 단일 RunProgress 경로로 조정하며 P3는 구현하지 않는다.
+- 정책: P2 성공은 p2Completed만, rec_01 상세 명시적 확인은 secondRecordViewed와 후속 메시지 후보를 함께 반영. 기록 확인 저장 완료 뒤 갤러리 안내 표시. 음성 재생 완료는 조건이 아니다.
+- 구현: ProgressState/Store/접근 조건·ID/거절 사유, v1 DTO·Run DTO/Mapping·Codec v5·실제 DataStore. 기존 회차 ID·실패·취소·완료 보호·새 게임 재시도 경로 재사용. Repository·배점/엔딩·D3~D5 잠금 변경 없음.
+- 변환: v1~v4 없는 사실 false, P2-only 팀원 Preferences의 기존 true/큐 보존(실제 버튼 증거로 표현하지 않음), 선택/완료/요청/도입 사실 보존. P3 키(거짓 포함)·타입/모순/혼합/미지원은 원본 보존 후 명시적 오류. 변환으로 큐 생성 없음.
+- 검증: P2ProgressTest/P2StorageTest 성공(exit 0, 23s), story 전체 및 assembleDebug 성공(exit 0, 8s). 과거 완료와 PR #21/#22 회귀 포함. 구형 fixture와 버전 기대만 v5에 맞춰 조정했으며 테스트 기대 완화/삭제 없음. 상세는 verification.md.
+- 남은 작업: B군 P2→녹음 목록 이동, rec_01 확인 버튼과 runId 전달, 메시지 본문 표시 후 acknowledge, 알림 문구 역할 통일. UI/Navigation/본문/에셋·P3 구현 및 실제 새 흐름 연결은 미완료. contracts.md 10절을 전달한다. 실기기/release/전체 앱 테스트 미실행.
+
 ## 주차 목표
 - 2주차: 콘텐츠 목록·홈 골격, P1 후 메시지, 저장 모델 / 3주차: P2 조건, 잠금·손상, 이어하기 / 4주차: P3·P4·최종 진입, 엔딩 저장 / 5주차: 검증

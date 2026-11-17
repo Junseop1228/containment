@@ -15,6 +15,8 @@ data class ProgressData(
     val p1Completed: Boolean = false,
     val firstRecordViewed: Boolean = false,
     val pendingMessages: List<String> = emptyList(),
+    val p2Completed: Boolean = false,
+    val secondRecordViewed: Boolean = false,
 ) {
     @Throws(UnsupportedSchemaVersionException::class, InvalidProgressDataException::class)
     fun toSnapshot(): ProgressSnapshot {
@@ -29,10 +31,15 @@ data class ProgressData(
             throw InvalidProgressDataException("Inconsistent progress: firstRecordViewed is true but p1Completed is false")
         }
 
+        if ((p2Completed && !firstRecordViewed) || (secondRecordViewed && !p2Completed)) {
+            throw InvalidProgressDataException("Inconsistent P2 progress")
+        }
         val state = ProgressState(
             tutorialCompleted = tutorialCompleted,
             p1Completed = p1Completed,
             firstRecordViewed = firstRecordViewed,
+            p2Completed = p2Completed,
+            secondRecordViewed = secondRecordViewed,
         )
 
         // Parse pending messages: preserve order, eliminate duplicates, drop unknown IDs
@@ -57,6 +64,8 @@ data class ProgressData(
                 tutorialCompleted = snapshot.progress.tutorialCompleted,
                 p1Completed = snapshot.progress.p1Completed,
                 firstRecordViewed = snapshot.progress.firstRecordViewed,
+                p2Completed = snapshot.progress.p2Completed,
+                secondRecordViewed = snapshot.progress.secondRecordViewed,
                 pendingMessages = snapshot.pendingMessages.map { it.name }.distinct(),
             )
         }

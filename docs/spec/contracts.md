@@ -329,9 +329,66 @@ A2가 받는 것: 2절의 성공 이벤트만. 상태 값으로 진행을 바꾸
 6. SaveFailed에서는 동일 runId/대화/선택 명령으로 재시도한다. 다른 선택으로 후보를 교체하지 않는다. 취소로 응답을 놓치면 공개 상태를 재확인한다. ValidationFailed는 저장 재시도 가능한 I/O 실패와 구분한다.
 7. 기록 이후 큐는 해당 본문을 실제 표시한 뒤 별도 acknowledgeMessage(expectedRunId, messageId)로 확인한다. 도입 열람·채팅 선택만으로 확인하지 않는다.
 
-### 활성 저장 v4와 구형 변환
+### PR #22 저장 v4와 구형 변환
+이 절은 v4 도입 당시의 계약이다. P2를 포함하는 현재 활성 저장 형식은 10절의 v5다.
 - 기존 파일·키·DataStore 인스턴스를 유지하며 외부 schema_version=4와 내부 버전=4를 일치시킨다. v3 본문/수정 revision/Start receipt 뒤에 길이 포함 목록(int 개수 + UTF runId)을 추가한다. 목록은 introMessageRead=true인 현재 또는 완료 회차 ID만 정렬하여 담는다. DTO/도메인은 각 RunFacts에 Boolean으로 소유한다.
 - v2/v3의 구조와 경계는 그대로 읽고 없는 열람은 false로 둔다. v1 변환도 false다. v2 revision=0/receipt=null, v3 revision/receipt는 보존한다. v4의 중복/없는 회차 ID·잘못된 길이는 거절하며 열람=true인데 튜토리얼이 미완료인 모순도 거절한다.
 - 후보 저장·marker 승격·v1 키 제거는 동일 edit에서 처리하고 성공 전 Ready를 공개하지 않는다. 혼합 키·내외 버전 불일치·미지원/모순 오류는 원본을 보존한다.
 - 기존 WIP·큐·선택·특별 근거·완료 시각·완료 참조·당시 엔딩을 보존한다. 기존 동일 배점/엔딩 규칙의 복원 무결성 검사는 유지하지만 새 대화 해금 규칙으로 과거 선택을 삭제하거나 완료 결과를 재분류하지 않는다.
 - 영구 단서·계정 원장·외부 API 및 신규 채팅 UI 연결은 이번 범위 밖이다.
+
+## 10. P2 진행·두 번째 기록·회차 저장 / Task ID 미정
+- PR #22 후속 작업. 기준 feature/dialogue-access-rules 67d4d129aeb33b88864cdf4f04c843253cd54fde에서 feature/p2-run-progress를 생성했다. main이나 팀원 P3 브랜치는 merge하지 않았다.
+- 재사용 출처: origin/main 614b9d33 및 origin/feature/task-b2-03-p3-darkroom 7f01a83의 P2_MORSE, SECOND_WORKSHOP_RECORD, SECOND_UNKNOWN_MESSAGE, p2Completed/secondRecordViewed 및 WipAccessRules 선행 조건. 동일 책임의 ID·Repository는 새로 만들지 않았다.
+- 팀원 코드에서 조정한 부분: P2 성공의 기록 자동 확인·메시지 등록 제거, 잘못된 선행 조건 오류를 FIRST_RECORD_VIEWED/P2_COMPLETED로 구분. 팀원 Preferences P2 키 이름은 유지하고 기존 RunProgress 단일 저장 구조로 변환한다. P3 모델·판정·화면은 가져오지 않는다.
+
+### A군 이벤트·접근 조건
+| 사건 | 선행 조건 | 반영 사실 | 메시지 |
+| --- | --- | --- | --- |
+| PuzzleSucceeded(P2_MORSE) | tutorialCompleted + p1Completed + firstRecordViewed | p2Completed만 true | 등록하지 않음 |
+| RecordViewed(SECOND_WORKSHOP_RECORD) | 위 조건 + p2Completed | secondRecordViewed만 true | SECOND_UNKNOWN_MESSAGE 최초 1회 등록 |
+| acknowledgeMessage(SECOND_UNKNOWN_MESSAGE) | 실제 표시한 큐의 첫 항목 | 대기열만 제거 | 해금·기록·선택 유지 |
+
+- P2 완료는 녹음 목록의 해금 상태 및 두 번째 기록 접근 조건으로 사용한다. SECOND_WORKSHOP_RECORD의 B군 대상은 rec_01(Transmission_Signal_07.wav)이다. CR-9093-C는 P3의 세 번째 기록이며 재사용하지 않는다.
+- 기록 확인의 정의는 rec_01 상세 화면의 명시적인 확인 버튼이다. 화면 진입·뒤로가기·퍼즐 성공·실제 음성 재생 완료를 확인으로 취급하지 않는다.
+- 동일 이벤트는 IgnoredDuplicate이고 기록 재확인으로 소비된 메시지를 다시 등록하지 않는다. 기존 큐 순서는 유지한다.
+- 신규 호출은 화면 진입 시 보관한 runId를 포함해 repository.dispatch(expectedRunId, event)를 사용한다. 이전 회차/완료 회차는 거절한다. runId 없는 기존 호환 함수는 유지하지만 오래된 콜백 식별에 한계가 있다.
+- 채팅 Choose/도입 열람/acknowledge는 각각 별도 사건이다. D1/D2 해금·D3~D5 미배정 잠금·배점/엔딩 조건·PR #21 새 게임 요청 수명 수정은 변경하지 않는다. P2 완료를 requiredProgressCompleted나 finalOperationCompleted로 자동 승격하지 않는다.
+
+### 메모리 반영·저장·B군 다음 화면
+- 기존 WIP 계약을 유지한다. dispatch의 Applied는 메모리 반영이며 저장 성공을 뜻하지 않는다. 실패 시에도 WIP와 그 후보 큐가 메모리에 남고 pendingSave/SaveFailed로 추적된다.
+- 기록 확인 사실과 후속 큐는 하나의 원자적 저장 후보에 들어간다. 별도의 두 번째 저장이나 병렬 진행 원본을 만들지 않는다. 후보가 디스크에 저장된 뒤에만 B군이 후속 메시지를 실제 표시한다.
+- 공개 API는 runProgress, saveStatus, pendingSave의 읽기 전용 StateFlow다. private pending 후보는 UI에서 접근하지 않는다. Saved와 pendingSave=null은 사건 식별자가 아니며, 각각을 Compose에서 따로 관찰한 값만 조합하거나 이전 Saved를 이번 저장 완료로 취급하지 않는다.
+- B군은 해당 dispatch(expectedRunId, event)를 await하고 Rejected는 중단한다. Applied/IgnoredDuplicate만으로 이동하지 말고 이어서 suspend 조회 isWipEventSaved(expectedRunId, event)를 await한다. true일 때만 이 회차의 해당 사실이 저장돼 있음을 확인한 것으로 처리한다.
+- 이 조회는 기존 worker/Mutex 안에서 취소 결과를 먼저 재확인하고 Ready·미해결 후보 없음·Saved·같은 진행 중 회차·해당 이벤트 사실을 한 번에 검사한다. 사건을 새로 반영하거나 저장 실패를 자동 재시도하지 않는다. 이미 저장된 중복도 true이므로 “이번 입력이 새 쓰기를 생성했다”는 영수증은 아니다.
+- 새 공개 조회는 일반 Saved를 P2/기록 확인 증거로 오인하지 않는다. 예를 들어 P2가 저장됐어도 RecordViewed(SECOND_WORKSHOP_RECORD) 조회는 실제 secondRecordViewed가 저장되기 전까지 false다. 다른 미해결 후보가 있으면 보수적으로 false다.
+- Applied 뒤 SaveFailed이면 메모리 사실이 true여도 조회는 false다. retryLastSave 또는 동일 expectedRunId/event를 await한 뒤 같은 조회를 다시 호출한다. 저장 전 취소라면 조회는 false·후보 유지, 저장 후 응답만 취소됐다면 재확인 뒤 true가 될 수 있다. 자동 무한 재시도하지 않는다.
+- 화면 재진입은 초기 loadInitialData 완료 뒤 조회한다. 디스크에 남은 사실은 true, 메모리에만 있던 실패 후보는 false다. 프로세스 종료로 잃은 저장 후보를 true로 복구하지 않는다. 조회 후 화면 이동 직전에도 화면이 같은 runId/수명주기에 있는지 확인하며 새 회차로 바뀌면 이동/표시를 취소한다. 조회는 반환 이후의 회차 전환까지 잠그거나 UI 콜백을 잠금 안에서 실행하지 않는다.
+- 표시 후 큐를 acknowledge한다. 해금/메모리 큐를 보았다는 이유만으로 Navigation 진입 시 자동 소비하지 않는다. 큐 표시 중 runId가 바뀌면 기존 표시·콜백을 중단한다.
+
+### B군이 교체할 호출부 (이번 작업에서는 UI 미수정)
+1. P2PuzzleScreen 성공 시 dispatch(runId, PuzzleSucceeded(P2_MORSE))를 await하고 isWipEventSaved(runId, 동일 사건)가 true일 때 녹음 목록으로 돌아간다. 기존 onPuzzleSuccess("CR-9092-B")의 첫 기록 이동은 교체한다.
+2. RecorderListScreen은 p2Completed로 대상 녹음 해금/상세 접근을 표시한다. rec_01 상세에는 명시적 확인 버튼을 두고 RecordViewed(SECOND_WORKSHOP_RECORD)를 전달한다. rec_02/rec_03에는 이 사건을 연결하지 않는다.
+3. 확인 후보 저장 완료 후 SECOND_UNKNOWN_MESSAGE를 표시한다. 이 메시지의 역할은 갤러리 확인 안내이며 이번에는 대사·본문을 새로 작성하지 않는다. 기존 알림의 녹음기 안내와 본문의 갤러리 안내 불일치는 B군이 같은 역할로 맞춘다.
+4. MessagesScreen이 실제 해당 본문을 표시한 뒤 acknowledgeMessage(보관한 runId, SECOND_UNKNOWN_MESSAGE)를 호출한다. 기존 AppNavigation의 UNKNOWN 경로 진입만으로 자동 확인하는 경로는 교체한다.
+5. 팀원 ProgressStore의 P2 성공 시 secondRecordViewed=true 및 즉시 큐 등록 코드는 사용하지 않는다. 후속 메시지를 p2Completed OR secondRecordViewed만으로 새로 생성하지 않는다.
+- 위 화면·버튼·Navigation·알림 본문·에셋은 이번 브랜치에서 변경하지 않았다. 현재 앱에서 이 새 플레이 흐름 전체가 완성된 것은 아니다. 녹음기·갤러리 화면이 있는 팀원 P3 브랜치와 UI 담당자가 후속 연결해야 한다.
+
+### 활성 저장 v5와 마이그레이션
+- RunFacts.wip의 ProgressState가 유일한 현재 진행 원본이다. ProgressData(v1 호환 DTO)·StoredRunFacts·Mapping·Codec·DataStore 모두 P2 두 사실을 반영한다. 새 회차는 두 사실/현재 큐를 false/빈 상태로 초기화하며 완료 이력은 보존한다.
+- 외부 schema_version=5와 내부 버전=5를 일치시킨다. v4 본문·도입 열람 ID 목록 뒤에 P2 사실 목록(int 개수, 각 항목은 UTF runId + p2Completed Boolean + secondRecordViewed Boolean)을 추가한다. 둘 중 하나가 true인 현재/완료 회차만 정렬해 저장하고, 없는 항목은 false다. 중복·알 수 없는 회차 ID·잘린 값·범위 초과는 거절한다.
+- v2/v3/v4의 기존 바이트 경계를 유지해 읽고 없는 P2 두 사실은 false로 둔다. v1의 P2 키 부재도 false이며 큐·화면·완료 엔딩에서 선행 사실을 추론하지 않는다. 기존 선택·완료 당시 결과·규칙 버전·시각·revision·Start receipt·도입 열람은 보존한다.
+- 팀원 Preferences의 schema 1(알려진 키에 버전 키만 없을 때 포함)은 p2_completed/second_record_viewed를 실제 Boolean 타입으로 읽고 선행 관계를 검증한다. secondRecordViewed=true인 기존 값은 호환성을 위해 보존하지만 실제 확인 버튼 조작의 증거라고 해석하지 않는다. 별도의 확인 출처를 조작해 생성하지 않는다.
+- 기존 큐는 순서대로 그대로 보존하며 마이그레이션으로 새 메시지를 등록/재발송하지 않는다. 큐가 비어 있고 기존 기록 값이 true이면 재확인 이벤트도 중복으로 처리하여 메시지를 재발송하지 않는다.
+- P2=true인데 첫 기록 미확인, 두 번째 기록=true인데 P2 미완료, 두 번째 큐가 있는데 두 번째 기록 미확인은 모순으로 거절한다. 선행 사실을 자동 생성하지 않는다.
+- known P3 키 p3_completed/third_record_viewed가 있으면 값이 false라도 UNSUPPORTED_PROGRESS로 거절하고 원본을 보존한다. P3 키까지 쓰는 팀원 브랜치의 전체 파일은 이번 지원 범위 밖이다. 알 수 없는 P3 메시지 ID도 삭제하지 않고 거절한다.
+- 통합 차단 제약(7f01a83 코드 확인): 팀원 ProgressStorage.writeData는 매번 P3 두 키를 무조건 쓴다. 새 설치는 loadInitialData의 기본 저장에서 false 키가 생성된다. 기존 파일은 단순 읽기만으로 키가 추가되지는 않지만 튜토리얼/P1/P2/기록 등 일반 저장·큐 확인·새 게임·저장 재시도 성공 시 P3 미플레이 상태에서도 false 키가 생성된다.
+- 따라서 “P3를 플레이한 데이터만 거절”하는 것이 아니다. 해당 어댑터로 기본/일반 저장을 한 신규 사용자, P1/P2까지만 진행한 사용자도 현재 v5 초기화에서 Error(UNSUPPORTED_PROGRESS)로 차단되며 Ready/새 게임 초기화로 넘기지 않는다. 키 없는 기존 main v1 또는 P2-only 파일과 구분한다.
+- 이 제약 때문에 A군 P2 기능을 검토용 PR로 공유할 수는 있으나, 팀원 P3 브랜치와 기존 사용자 데이터까지 통합 가능한 릴리스로 승인할 수는 없다. 통합 전 P3 확장 값을 손실 없이 보존할 저장 모델/변환 또는 합의된 별도 원본 보존 호환 경로가 필요하다. 이번에는 false 키 삭제/무시·P3 구현·강제 초기화를 하지 않는다.
+- 바이너리와 v1/P2 키 공존·marker/payload 불일치·미지원 버전·타입 오류·읽기 실패는 원본을 보존한다. 후보 저장과 지원하는 v1 키 제거만 동일 edit에서 수행한다. 관계없는 Preferences 키는 유지한다. 실패 시 Ready를 공개하거나 일반 새 게임으로 덮어쓰지 않는다.
+- 기존 완료 이력에 새로운 P2 필수 조건을 소급하지 않는다. 기존 EndingRules의 복원 무결성 검사를 유지하며 정상 과거 엔딩을 새 접근 규칙으로 재분류하지 않는다.
+
+### 검증과 남은 통합
+- P2ProgressTest/P2StorageTest: 접근·사건 분리·중복·실패/재시도·회차 경계·완료 이후 거절·실제 파일 단계별 재생성·v1/v2/v3/v4 및 P2 Preferences·기존 true/큐/선택/완료 이력 보존·P3/모순 원본 보존.
+- 기존 역사 fixture는 활성 v5의 추가 목록을 제외해 실제 v3/v4 구조를 만들도록 조정했다. 미래 버전 거절 입력은 5에서 6으로 옮겼고 승격 기대만 v5로 변경했다. 기존 검증·해금·9개 엔딩 검사는 완화하지 않았다.
+- 이번 실제 실행: P2 관련 테스트 exit 0 / 23s, story 전체 및 assembleDebug exit 0 / 8s. 실기기·release·story 외 전체 앱 테스트는 미실행. 사용자 UI 연결 후 P2→목록→rec_01 확인→갤러리 안내→재실행을 기기에서 검증해야 한다.
