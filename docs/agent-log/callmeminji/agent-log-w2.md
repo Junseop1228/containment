@@ -38,3 +38,27 @@
 - 외부 변경 알림 후 실제 상태 재확인: feature/run-progress-integration, HEAD 1c07ed9, 기존 staged 없음. 운영 코드 diff는 이전 검증과 동일하며 관련 없는 추적 변경 없음. 회귀 테스트의 revision/receipt/성공 후 반복 호출 검사까지 현재 내용으로 확인했다.
 - 최종 회귀 클래스 재확인: :app:testDebugUnitTest --tests 'com.example.containment.story.ReviewResetRegressionTest' --console=plain → exit 0 / BUILD SUCCESSFUL in 3s. 운영 코드 변경이 없어 story 전체는 반복하지 않고 앞선 실제 성공(5s)을 유지했다. 전체 테스트 수 추정 없음.
 - 앱 패키징 빌드·실기기 미실행. Gradle 미추적 파일은 포함하지 않는다. push URL은 https://github.com/Junseop1228/containment.git과 일치 확인. 커밋·push의 최종 결과는 완료 응답에 보고한다.
+
+## PR #21 수정의 PR #22 브랜치 병합 / Task ID 미정 (2026-11-16)
+
+### Purpose of agent use
+PR #21 버그 수정 23136e54f98e8412152c833afd8647d7820da0ed를 PR #22의 대화 해금·도입 열람·v4 저장과 함께 보존하여 병합·검증하기 위해 사용했다.
+
+### Key prompts
+1. origin 주소 일치 시 fetch, 추적 변경 없음 및 로컬/원격 일치 확인 후 feature/dialogue-access-rules 전환. 해당 브랜치에 origin/feature/run-progress-integration 병합만 허용.
+2. 양쪽 코드·회귀 테스트·문서/로그 보존, story 테스트와 assembleDebug 및 diff 검사 성공 후 필요한 경로만 stage하여 병합/기록 커밋 및 같은 브랜치 push. main/rebase/reset/force push·PR merge/base 변경/댓글 금지.
+
+### What the agent changed and verified
+- 도구/모델: Android Studio Built-in Agent 환경의 studio_* MCP 사용. 실제 표시 모델명 미확인(TODO(user)); 추측하지 않음.
+- 준비: origin fetch/push 주소가 지정 HTTPS 저장소와 일치. git fetch origin exit 0. 시작 추적 변경 없음, 미추적 Gradle 파일만 존재. PR #22 로컬/원격 모두 740f8de9, 차이 0/0 확인 후 전환 성공.
+- 지정 수정 커밋은 origin/feature/run-progress-integration에 포함, PR #22에는 미포함 확인 후 git merge --no-commit origin/feature/run-progress-integration 실행. main은 병합하지 않았다.
+- 충돌: docs/verification.md의 PR #22 해금 검증 절과 PR #21 회귀 검증 절이 동일 위치에 추가되어 내용 충돌. 양쪽 절을 모두 유지하고 충돌 표시만 제거했다. 정책/기대값 변경 및 ours/theirs 전체 덮어쓰기 없음.
+- Repository 자동 병합 검토: begin의 compatibilityStart 수명 수정과 Choose의 공통 해금 검사·ConfirmIntroMessageRead가 공존. PR #22 해금/저장 v4 파일·관련 테스트·기존 w1 로그는 병합 전 HEAD와 동일함을 diff exit 0으로 확인. ReviewResetRegressionTest는 PR #21 원본과 동일함을 확인.
+- 실제 검증: .\gradlew.bat :app:testDebugUnitTest --tests 'com.example.containment.story.*' :app:assembleDebug --console=plain → exit 0 / BUILD SUCCESSFUL in 24s. 새 게임 제공 회귀 2개·동일 요청 재시도 1개, DialogueAccessTest, 구형 복원/실제 DataStore 통합 및 배점·엔딩 회귀 포함. 확인하지 않은 전체 테스트 수는 기재하지 않았다.
+- git diff --check 통과. 해금 규칙·저장 검증·스키마/의존성·UI·센서 변경 없음. 기록은 contracts.md/verification.md/이 w2 로그에 추가하며 기존 기록은 보존했다.
+- 실기기·release 빌드·story 이외 전체 앱 테스트는 미실행. 기존 deprecation 경고만 있었고 환경 설정 변경·무한 재시도 없음.
+- 병합 커밋 ID와 push 결과는 완료 응답에서 실제 결과로 보고한다. PR merge/base 변경/댓글은 수행하지 않는다.
+
+### Errors and manual fixes
+- 유일한 충돌은 검증 문서의 병렬 추가였다. 양쪽 검증 이력과 이번 병합 검증을 분리해 보존했다.
+- Git 도구 응답 지연은 중복 명령 없이 기다렸다. 테스트·빌드 실패 없음. 사용자 수동 수정은 이번 병합 작업에서 보고되지 않았다.

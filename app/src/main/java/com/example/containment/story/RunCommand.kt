@@ -6,6 +6,9 @@ enum class VerifiedRunCondition { WEATHER_CLUE, OTHER_RECORD_LINKED, LOCATION_TA
 sealed interface RunCommand {
     val expectedRunId: String
 
+    /** Sent only after the existing introduction body was actually displayed this run. */
+    data class ConfirmIntroMessageRead(override val expectedRunId: String) : RunCommand
+
     data class Choose(
         override val expectedRunId: String, val dialogue: DialogueId, val choice: ChoiceId,
     ) : RunCommand
@@ -29,12 +32,15 @@ sealed interface RunCommand {
 
 enum class RunCommandRejection {
     NOT_INITIALIZED, WRONG_RUN, COMPLETED, PENDING_SAVE, CONFLICT, PREREQUISITES,
-    INVALID_REQUEST, STORAGE_VALIDATION, RECOVERY_REQUIRED,
+    INVALID_REQUEST, STORAGE_VALIDATION, RECOVERY_REQUIRED, DIALOGUE_LOCKED,
 }
 
 sealed interface RunCommandResult {
     data class Committed(val progress: RunProgress, val duplicate: Boolean = false) : RunCommandResult
-    data class Rejected(val reason: RunCommandRejection) : RunCommandResult
+    data class Rejected(
+        val reason: RunCommandRejection,
+        val dialogueLock: DialogueLockReason? = null,
+    ) : RunCommandResult
     data class SaveFailed(val cause: java.io.IOException) : RunCommandResult
     data class ValidationFailed(val cause: Throwable) : RunCommandResult
 }

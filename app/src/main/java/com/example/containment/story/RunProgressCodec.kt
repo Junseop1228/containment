@@ -42,6 +42,10 @@ object RunProgressCodec {
                 out.text(it.expectedRunId)
                 out.text(it.newRunId)
             }
+            // v4 tail: IDs whose run facts contain an explicitly confirmed introduction read.
+            val readRuns = listOfNotNull(data.activeRun?.takeIf { it.introMessageRead }?.runId) +
+                data.completedRuns.filter { it.facts.introMessageRead }.map { it.facts.runId }
+            out.items(readRuns.sorted()) { text(it) }
         }
         return bytes.toByteArray()
     }
@@ -66,9 +70,18 @@ object RunProgressCodec {
                 val receipt = if (version >= 3 && input.flag()) {
                     RunStartReceipt(input.text(), input.text(), input.text())
                 } else null
+                val readRuns = if (version >= 4) input.items { text() } else emptyList()
+                if (readRuns.distinct().size != readRuns.size) malformed()
+                val knownRuns = listOfNotNull(facts?.runId) + completed.map { it.facts.runId }
+                if (readRuns.any { it !in knownRuns }) malformed()
                 if (input.available() != 0) malformed()
                 return RunProgressMapping.restore(
-                    RunProgressData(version, owner, facts, reference, completed, revision, receipt),
+                    RunProgressData(
+                        version, owner,
+                        facts?.copy(introMessageRead = facts.runId in readRuns), reference,
+                        completed.map { it.copy(facts = it.facts.copy(introMessageRead = it.facts.runId in readRuns)) },
+                        revision, receipt,
+                    ),
                 )
             }
         } catch (error: IOException) {

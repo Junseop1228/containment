@@ -202,3 +202,34 @@ PR #19(6913957)에 의존하는 후속 저장 준비 모델을 기존 앱 v1 경
 - 기존 테스트의 Flow first 호출을 잘못된 패키지 함수 형태로 편집해 IDE 오류 2건이 발생했으나 확장 함수 import와 data.first()로 고친 뒤 컴파일 성공했다.
 - git diff가 기본 pager에서 대기하여 q로 종료하고 --no-pager 읽기 명령으로 다시 확인했다. 파일/Git 상태 변경 없음.
 - 컴파일러 메타데이터 및 DataStore protobuf Unsafe deprecation 경고는 남았으나 빌드 성공. Gradle 환경 설정 변경·우회·무한 재시도 없음. 사용자 수동 수정은 이번 대화에서 보고되지 않았다.
+
+## 핵심 대화 해금 규칙·Repository 검사 / Task ID 미정 (2026-11-12)
+
+### Purpose of agent use
+기존 플레이를 유지하면서 D1/D2 해금과 D3~D5 미배정 잠금, 도입 열람의 회차 저장, Repository 내부 입력 검사를 구현하고 저장 호환성과 회귀를 검증했다.
+
+### Key prompts
+1. PR #19~#21 생성 후 읽기 전용으로 실제 흐름·미구현 기능·D1~D5 배치·A/B 경계 설계 확인. 이 단계는 파일 수정·테스트 실행 없이 조회·제안만 수행.
+2. 조건 일치 시 현재 HEAD에서 feature/dialogue-access-rules 생성·전환. D1을 P1 필수로 추가하지 않고 D1=튜토리얼+도입 읽음, D2=D1+P1+첫 기록, D3~D5 미배정 잠금 구현.
+3. 명시적 도입 열람 명령·공통 해금 규칙·Choose 내부 검사·새 형식 버전·구형 선택/이력 보존·실제 테스트·B군 계약 기록. UI/본문/센서/배점/엔딩/빌드 환경 변경 금지.
+
+### What the agent changed and verified
+- 도구: 사용자 확인 기준 Android Studio Built-in Agent, studio_* MCP 사용. 실제 표시 모델명은 미확인(TODO(user)), 추정하지 않았다.
+- 시작: feature/run-progress-integration, HEAD 1c07ed98ac73029b404c61caa8f682027df1dc87, 추적 파일 변경/staged 없음, 미추적 gradle/gradle-daemon-jvm.properties만 존재. 같은 이름의 브랜치 없음 확인 후 사용자 승인대로 git switch -c feature/dialogue-access-rules 실행 성공.
+- PR #21 의존 작업. 원격 조회·머지 상태 판단 없음. commit/push/pull/merge/rebase/reset/clean/add 미실행. 기존 미추적 Gradle 파일 읽기·수정·삭제 없음.
+- 신규 story/DialogueAccessRules.kt: Locked(reason)/Available/Confirmed(choice), D1/D2 선행 조건과 D3~D5 CONTENT_UNASSIGNED. 기존 확정 선택은 선행 누락과 무관하게 보존·조회. 별도 해금 Boolean 저장 없음.
+- story/RunCommand.kt, ProgressRepository.kt: ConfirmIntroMessageRead(expectedRunId)와 DIALOGUE_LOCKED 세부 사유 추가. 도입 확인은 튜토리얼 선행·초기화/회차/완료 검사 후 기존 디스크 우선 확정 경로 사용. Choose는 같은 Mutex 경로에서 조회와 같은 규칙으로 신규 선택을 검사. 중복·변경 거절·미해결 후보·취소 계약 유지.
+- RunProgress.kt, RunProgressData.kt, RunProgressCodec.kt, ProgressStorage.kt: introMessageRead 회차 사실, v4 활성화. v3 본문 뒤 도입 열람 확인 회차 ID 목록 추가. v1~v3의 새 사실은 false로 변환하며 기존 WIP/선택/큐/완료 이력/시각/receipt 보존. 새 해금 규칙을 복원 무결성 검사에 넣지 않았다.
+- 신규 테스트: DialogueAccessTest, HistoricalRunFixtures(test 소스만). 기존 RunIntegrationTest/RunStorageIntegrationTest의 완료·특별 선택 시나리오는 과거 저장을 복원한 상황으로 구분했다. 운영 Repository에 우회 API는 추가하지 않았다. 순수 ChatEndingModelTest와 9개 엔딩 검사는 변경하지 않았다.
+- RunStorageIntegrationTest: 실제 v2/v3 파일 승격에서 선행 D1 없는 D4·WIP·큐·완료 결과 보존, 도입 열람/선택 저장 후 새 인스턴스 복원. 첫 scope를 cancelAndJoin한 후 다음 DataStore 생성. RunProgressCodecTest: v4 Active/완료 열람 왕복 및 구형 DTO의 가짜 새 사실 거절, 미래 버전 입력 4→5 변경.
+- 실행 1: `.\gradlew.bat :app:testDebugUnitTest --tests 'com.example.containment.story.*' :app:assembleDebug --console=plain`, exit 0 / BUILD SUCCESSFUL in 49s. story 회귀와 기존 호출부 debug 빌드 성공.
+- 실행 2: 추가 저장·코덱 테스트 후 `.\gradlew.bat :app:testDebugUnitTest --tests 'com.example.containment.story.RunProgressCodecTest' --tests 'com.example.containment.story.RunStorageIntegrationTest' --console=plain`, exit 0 / BUILD SUCCESSFUL in 13s. XML은 IDE 검색에 노출되지 않아 수치 집계하지 않았고 제외 정책을 우회하지 않았다.
+- 문서: contracts.md 9절 B군 연결·형식·호환 계약, A.md 공식 Task ID 미정 항목, verification.md 테스트 매핑 추가. 기존 로그 보존.
+- 제한: 도입 확인/채팅 선택 UI 미연결. D3~D5 미배정으로 신규 플레이 엔딩 도달 불가. P1 접근 조건·UI·Navigation·대사·실제 기록 본문·센서 판정·배점/엔딩 규칙·라이브러리/빌드 버전 미변경. 새 Android UI 컴포넌트 구현 아님.
+- 실기기·전체 앱 테스트·release 빌드는 미실행. B 연결 후 확인 절차와 TODO(user)는 verification.md에 기록했다.
+
+### Errors and manual fixes
+- 파일 병렬 수정 과정에서 새 필드를 아직 적용하기 전의 일시적인 미해결 참조 IDE 진단이 있었으며 관련 모델 적용 후 컴파일·테스트 성공. 실제 테스트 실패는 없었다.
+- 기존 미래 버전 테스트의 4는 이번 지원 버전이므로 실행 전 5로 이동했다. 기존 완료·특별 선택 테스트의 fixture/선행 조건을 새 정책에 맞춰 구분했고 테스트 삭제·거절 기대 약화 없음.
+- docs/tasks/A.md의 범위 밖 줄 번호로 읽기를 시도해 invalid range가 반환되어 실제 존재 범위로 확인했다. 파일 변경 유실 없음.
+- 컴파일러 메타데이터/DataStore protobuf Unsafe deprecation 경고는 남았지만 두 실행 모두 성공. 환경 설정 변경·무한 재시도 없음. 사용자 수동 수정은 이번 작업에서 보고되지 않았다.

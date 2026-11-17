@@ -325,10 +325,25 @@ class ProgressRepository(
         if (before.current is CurrentRun.Completed) return reject(RunCommandRejection.COMPLETED)
         var next = facts
         when (command) {
-            is RunCommand.Choose -> when (val result = facts.record.confirm(command.dialogue, command.choice)) {
-                is ChatChoiceResult.Applied -> next = facts.copy(record = result.record)
-                ChatChoiceResult.IgnoredDuplicate -> return RunCommandResult.Committed(before, true)
-                is ChatChoiceResult.Rejected -> return reject(RunCommandRejection.CONFLICT)
+            is RunCommand.ConfirmIntroMessageRead -> {
+                if (!facts.wip.progress.tutorialCompleted) return reject(RunCommandRejection.PREREQUISITES)
+                if (facts.introMessageRead) return RunCommandResult.Committed(before, true)
+                next = facts.copy(introMessageRead = true)
+            }
+            is RunCommand.Choose -> {
+                when (val access = DialogueAccessRules.status(before, command.dialogue)) {
+                    is DialogueAccess.Locked -> return RunCommandResult.Rejected(
+                        RunCommandRejection.DIALOGUE_LOCKED, access.reason,
+                    )
+                    is DialogueAccess.Confirmed -> return if (access.choice == command.choice) {
+                        RunCommandResult.Committed(before, true)
+                    } else reject(RunCommandRejection.CONFLICT)
+                    DialogueAccess.Available -> {
+                        val result = facts.record.confirm(command.dialogue, command.choice)
+                        check(result is ChatChoiceResult.Applied)
+                        next = facts.copy(record = result.record)
+                    }
+                }
             }
             is RunCommand.Special -> when (val result = facts.record.confirmSpecial(command.choice, facts.endingConditions())) {
                 is ChatChoiceResult.Applied -> next = facts.copy(record = result.record)

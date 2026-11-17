@@ -269,7 +269,7 @@ A2가 받는 것: 2절의 성공 이벤트만. 상태 값으로 진행을 바꾸
 - 기존 AppContainer의 ProgressRepository 하나와 progress_data Preferences DataStore 하나를 유지한다. RunProgress가 유일한 수정 원본이며 snapshot은 같은 값의 WIP 파생 StateFlow다. ProgressStore는 순수한 일회 전이 계산에만 사용한다.
 - loadInitialData 성공 후 Ready를 공개한다. 파일 오류·미지원·모순에서는 Error를 유지하고 일반 새 게임으로 덮어쓰지 않는다. RecoveredFromCorruption 자동 복구는 구현하지 않는다.
 - 기존 dispatch(event), acknowledgeMessage(id), resetNewGame(), snapshot, initializationState, saveStatus 호출은 유지한다. runId 없는 이벤트는 호출 순간 회차에 묶이므로 새 회차 이후 호출된 오래된 콜백은 식별할 수 없다. 신규 연결은 dispatch(expectedRunId, event), acknowledgeMessage(expectedRunId, id)를 사용한다.
-- 신규 변경은 execute(RunCommand), 조회는 runProgress/pendingSave, 저장 재시도는 retryLastSave()를 사용한다. Choose/Special/ConfirmCondition/SelectFinal/Complete/Start 모두 expectedRunId가 필수다. 대화 해금 순서는 아직 미정이며 Choose는 신뢰할 수 있는 담당자가 이미 해금한 대화에만 호출한다.
+- 신규 변경은 execute(RunCommand), 조회는 runProgress/pendingSave, 저장 재시도는 retryLastSave()를 사용한다. 모든 RunCommand는 expectedRunId가 필수다. 핵심 대화의 현재 해금·Repository 검사 계약은 9절을 따른다.
 
 ### 저장·실패·취소
 - WIP dispatch/표시 확인은 기존 메모리 우선 의미를 유지한다. 저장 실패 후보와 base/target revision을 보관하고 같은 이벤트 중복도 재저장한다. 다른 WIP 변경은 미해결 후보가 있으면 차단한다.
@@ -286,8 +286,10 @@ A2가 받는 것: 2절의 성공 이벤트만. 상태 값으로 진행을 바꾸
 - resetNewGame()도 같은 Start 경로를 사용하며 메모리 내 호환 요청 식별자를 유지한다. 프로세스 재생성 이후 runId 없는 함수만으로 이전 사용자 의도와 새 사용자 의도를 구분할 수 없으므로 응답 유실 보호가 필요한 신규 호출자는 명시적 Start를 사용한다.
 - PR #21 새 게임 재시도 수명 보완(2026-11-16): compatibilityStart는 같은 Start의 실패·취소·재시도와 진행 없는 반복 호출 동안 유지한다. 다른 요청의 후보가 검증을 통과해 begin에서 저장 후보로 접수되면, 메모리 공개/저장 suspend 이전에 해제한다. WIP·표시 확인·선택/조건/완료·다른 명시적 Start를 포함한다. 거절/중복/후보 검증 실패만으로는 해제하지 않는다. 저장에 실패한 새 후보는 기존 pending 경로가 소유하므로 후보·식별자는 계속 재사용한다.
 - 저장 전 취소된 WIP의 retryLastSave 복구 후 resetNewGame은 새 요청을 만들고 실제 진행을 초기화한다. 다른 명시적 Start 후에도 과거 compatibility 요청을 재사용하지 않는다. 저장 형식·Mutex·revision/재확인 계약은 바꾸지 않는다. PR #22는 기존 1c07ed9를 기반으로 하므로 이 수정의 후속 반영이 필요하다.
+- PR #22 후속 반영(2026-11-16): 23136e54의 수명 수정·회귀 테스트를 feature/dialogue-access-rules에 병합하여 9절 해금 검사/도입 열람/v4와 함께 검증했다. story 전체 및 assembleDebug 성공(exit 0, 24s). 기존 규칙·저장 검증을 완화하지 않았으며 실기기는 미실행이다.
 
-### 활성 형식·마이그레이션
+### 통합 당시 형식·마이그레이션
+아래 v3 설명은 PR #21의 기준이다. 현재 활성 형식은 9절의 v4이며 v1~v3 원본 보존 정책을 유지한다.
 - schema_version=3 + byteArrayPreferencesKey("run_progress_payload")를 같은 기존 파일에 저장한다. magic과 내부 버전은 PR #20 코덱을 유지하되 v3는 v2 본문 뒤 revision long, lastStart 존재 flag 및 requestId/expectedRunId/newRunId를 추가한다. 배점·판정 버전은 각각 1을 유지한다.
 - 운영 v1은 기존 4개 타입 키를 엄격하게 읽는다. 알려진 v1 키에 버전 키만 없으면 암묵적 v1이다. 최초 실행도 새 회차를 같은 edit에서 저장한다. 사실·큐는 보존하고 과거 선택·단서·엔딩·요청 기록은 만들지 않는다.
 - PR #20 바이너리 v2는 외부 marker=2/내부=2가 일치할 때 읽고 revision=0, lastStart=null로 v3 승격한다. 후보 저장·v1 알려진 키 제거는 같은 edit에서 처리하며 관계없는 키는 보존한다.
@@ -298,3 +300,38 @@ A2가 받는 것: 2절의 성공 이벤트만. 상태 값으로 진행을 바꾸
 - 영구 단서의 회차 간 보존은 외부 원장 연결 전까지 미완료다. 새 회차에 날씨/타인 연결/위치 근거를 복사하지 않으며 로컬 이력을 실제 계정에 자동 귀속하지 않는다.
 - 기존 튜토리얼/P1/기록/큐 연결은 유지한다. 신규 선택·특별 조건·최종 선택·최종 조작·명시적 Start는 UI 미연결이다. 새 Android UI 컴포넌트·대사·센서 판정은 추가하지 않았다.
 - 실기기에서는 기존 튜토리얼→P1→기록 확인 후 앱 강제 종료/재실행하여 사실과 대기열 복원, 표시 확인 후 재실행하여 큐 제거 유지, 새 게임 실패 시 기존 화면 진행 유지와 재시도를 확인해야 한다. 신규 명령은 담당 화면 연결 후 동일 절차를 추가 검증한다.
+
+## 9. 핵심 대화 접근 규칙 / Task ID 미정
+- PR #21(https://github.com/Junseop1228/containment/pull/21)에 의존한다. 기준 HEAD 1c07ed98ac73029b404c61caa8f682027df1dc87에서 feature/dialogue-access-rules로 분기했다. 원격 머지 상태는 조회하지 않았다.
+- A군 story 범위의 구현이다. B군 UI/Navigation·본문·대사·센서·배점·엔딩 규칙은 변경하지 않는다. 이번 명령은 아직 UI에서 호출하지 않는다.
+
+### 조회와 승인
+- B군은 repository.runProgress를 관찰하고 같은 스냅샷에 DialogueAccessRules.status(run, dialogueId)를 적용한다. Loading/Error에서는 입력하지 않는다.
+- 반환은 DialogueAccess.Locked(reason), Available, Confirmed(choice)다. 이미 저장된 선택은 선행 조건이 현재 없더라도 Confirmed다. 완료 회차에서 미확정 대화는 RUN_COMPLETED로 잠근다.
+- D1: tutorialCompleted + introMessageRead. D2: D1 확정 + p1Completed + firstRecordViewed. D3~D5: CONTENT_UNASSIGNED로 잠금. D2의 현재 정책에 도입 읽음이나 튜토리얼 조건을 추가 중복 요구하지 않는다.
+- 해금은 현재 사실과 선택에서 파생하며 별도 수정 가능한 해금 Boolean을 저장하지 않는다. Locked 사유는 TUTORIAL_INCOMPLETE, INTRO_MESSAGE_UNCONFIRMED, D1_UNCONFIRMED, P1_INCOMPLETE, FIRST_RECORD_UNCONFIRMED, CONTENT_UNASSIGNED, RUN_COMPLETED다.
+- Choose는 동일 직렬화 경로 안에서 회차/완료/공통 접근 규칙을 검사한다. 잠긴 신규 선택은 Rejected(DIALOGUE_LOCKED, dialogueLock=해당 사유)로 거절한다. 기존 동일 선택은 duplicate=true, 다른 선택은 CONFLICT다. 완료 회차 변경은 기존 계약대로 COMPLETED다.
+- 기존 저장의 선택에 현재 신규 해금 조건을 소급 적용하지 않는다. 선행 D1이 없는 D4도 보존하고 Confirmed로 조회한다. 선행 대화·완료 사실을 자동 생성하지 않는다.
+- P1 접근 조건은 유지한다. D1 확정을 P1 필수 조건으로 추가하지 않는다. D3~D5 미배정으로 현재 신규 플레이는 핵심 대화를 전부 채워 엔딩까지 도달할 수 없다. 과거 선택 기록의 완료·복원과 순수 모델의 9개 엔딩 판정은 계속 지원한다.
+
+### 도입 본문 열람 확인
+- 새 명령: RunCommand.ConfirmIntroMessageRead(expectedRunId). 현재 회차의 기존 도입 본문을 실제 표시한 뒤 B군이 호출한다. 대화 목록 진입·배너 닫기·기존 rememberSaveable 값 복사만으로 호출하지 않는다.
+- tutorialCompleted를 선행 조건으로 요구한다. 초기화 전/이전 회차/완료 회차는 거절한다. 반복 확인은 duplicate=true이고 저장을 추가하지 않는다.
+- RunFacts.introMessageRead만 변경하며 기존 저장 후보 경로로 디스크 성공 뒤 공개한다. 실패 시 기존 확정 상태 유지·다른 신규 요청 차단·동일 명령/후보 재시도 및 취소 결과 재확인 계약을 따른다.
+- 새 회차는 false로 초기화한다. FIRST_UNKNOWN_MESSAGE 이름/용도·기록 이후 큐는 바꾸거나 소비하지 않는다. acknowledgeMessage와 Choose도 각각 독립 사건이다.
+
+### B군 연결 순서
+1. 화면 진입 때의 runId를 ViewModel/화면 요청 문맥에 보관한다. 같은 화면의 뒤늦은 콜백을 현재 새 회차 ID로 바꿔 보내지 않는다. 회차가 교체되면 기존 화면의 입력을 중단한다.
+2. 도입 본문 실제 표시 확인 후 ConfirmIntroMessageRead(보관한 runId)를 전송한다. 이미 저장된 열람은 중복 안전하다.
+3. 같은 runProgress 스냅샷에서 대화 상태를 조회한다. Confirmed는 저장된 답변을 표시하고 변경을 허용하지 않는다. Locked는 사유를 표시하고 선택을 막는다.
+4. Available에서 Choose(runId, dialogueId, choiceId)를 보낸다. 저장 중에는 선택 버튼을 잠그고 중복 요청을 억제한다. saveStatus/pendingSave도 관찰한다.
+5. Committed 또는 해당 선택이 공개 runProgress에 저장된 것을 확인한 뒤 답변을 확정하고 다음 기능을 표시한다. 낙관적으로 점수·선택을 수정하지 않는다.
+6. SaveFailed에서는 동일 runId/대화/선택 명령으로 재시도한다. 다른 선택으로 후보를 교체하지 않는다. 취소로 응답을 놓치면 공개 상태를 재확인한다. ValidationFailed는 저장 재시도 가능한 I/O 실패와 구분한다.
+7. 기록 이후 큐는 해당 본문을 실제 표시한 뒤 별도 acknowledgeMessage(expectedRunId, messageId)로 확인한다. 도입 열람·채팅 선택만으로 확인하지 않는다.
+
+### 활성 저장 v4와 구형 변환
+- 기존 파일·키·DataStore 인스턴스를 유지하며 외부 schema_version=4와 내부 버전=4를 일치시킨다. v3 본문/수정 revision/Start receipt 뒤에 길이 포함 목록(int 개수 + UTF runId)을 추가한다. 목록은 introMessageRead=true인 현재 또는 완료 회차 ID만 정렬하여 담는다. DTO/도메인은 각 RunFacts에 Boolean으로 소유한다.
+- v2/v3의 구조와 경계는 그대로 읽고 없는 열람은 false로 둔다. v1 변환도 false다. v2 revision=0/receipt=null, v3 revision/receipt는 보존한다. v4의 중복/없는 회차 ID·잘못된 길이는 거절하며 열람=true인데 튜토리얼이 미완료인 모순도 거절한다.
+- 후보 저장·marker 승격·v1 키 제거는 동일 edit에서 처리하고 성공 전 Ready를 공개하지 않는다. 혼합 키·내외 버전 불일치·미지원/모순 오류는 원본을 보존한다.
+- 기존 WIP·큐·선택·특별 근거·완료 시각·완료 참조·당시 엔딩을 보존한다. 기존 동일 배점/엔딩 규칙의 복원 무결성 검사는 유지하지만 새 대화 해금 규칙으로 과거 선택을 삭제하거나 완료 결과를 재분류하지 않는다.
+- 영구 단서·계정 원장·외부 API 및 신규 채팅 UI 연결은 이번 범위 밖이다.

@@ -15,7 +15,7 @@ class RunIntegrationTest {
         var fail = false
         var cancelAfterWrite = false
         var gate: CompletableDeferred<Unit>? = null
-        val entered = CompletableDeferred<Unit>()
+        var entered = CompletableDeferred<Unit>()
         override suspend fun loadOrMigrate(runId: String, localOwnerId: String): RunProgress {
             if (fail) throw IOException("migration")
             return disk ?: RunProgressMapping.fromV1(ProgressData(), runId, localOwnerId).also { disk = it }
@@ -34,8 +34,15 @@ class RunIntegrationTest {
         }
     }
 
-    private suspend fun ready(storage: Storage): ProgressRepository =
-        ProgressRepository(storage).also { assertTrue(it.loadInitialData() is InitializationState.Ready) }
+    private suspend fun ready(storage: Storage, allowD1: Boolean = true): ProgressRepository {
+        val repository = ProgressRepository(storage)
+        assertTrue(repository.loadInitialData() is InitializationState.Ready)
+        if (allowD1) {
+            repository.dispatch(repository.id(), ProgressEvent.TutorialCompleted)
+            repository.execute(RunCommand.ConfirmIntroMessageRead(repository.id()))
+        }
+        return repository
+    }
 
     private fun ProgressRepository.id() = runProgress.value!!.currentFacts.runId
     private fun choose(id: String) = RunCommand.Choose(id, DialogueId.entries.first(), ChoiceId.A)
@@ -53,7 +60,8 @@ class RunIntegrationTest {
     }
 
     @Test fun conditionAndSpecialFailuresPreserveConfirmedFacts() = runBlocking {
-        val storage = Storage()
+        // Special prerequisites are exercised from a valid historical full choice record.
+        val storage = Storage().also { it.disk = HistoricalRunFixtures.active() }
         val repository = ready(storage)
         try {
             val id = repository.id()
@@ -95,7 +103,7 @@ class RunIntegrationTest {
 
     @Test fun duplicateWipRetriesAndNewCommandFlushesUnsavedWip() = runBlocking {
         val storage = Storage()
-        val repository = ready(storage)
+        val repository = ready(storage, allowD1 = false)
         try {
             val id = repository.id()
             storage.fail = true
@@ -111,7 +119,8 @@ class RunIntegrationTest {
     }
 
     @Test fun completionIsAtomicRetryStableAndTerminal() = runBlocking {
-        val storage = Storage()
+        // D3-D5 are unassigned for new input; completion still supports existing records.
+        val storage = Storage().also { it.disk = HistoricalRunFixtures.active() }
         val repository = ready(storage)
         try {
             val id = repository.id()
@@ -193,6 +202,7 @@ class RunIntegrationTest {
         val storage = Storage()
         val repository = ready(storage)
         try {
+            storage.entered = CompletableDeferred()
             storage.gate = CompletableDeferred()
             val id = repository.id()
             val caller = async { repository.execute(choose(id)) }
@@ -201,7 +211,7 @@ class RunIntegrationTest {
             val next = async { repository.execute(RunCommand.SelectFinal(id, FinalChoice.RESET)) }
             storage.gate!!.complete(Unit)
             assertTrue(next.await() is RunCommandResult.Committed)
-            assertEquals(2L, repository.runProgress.value!!.revision)
+            assertEquals(4L, repository.runProgress.value!!.revision)
             assertTrue(repository.runProgress.value!!.currentFacts.record.choices.isNotEmpty())
         } finally { repository.close() }
     }

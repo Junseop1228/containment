@@ -90,7 +90,7 @@ class DataStoreProgressStorage(
                 val existing = binary(prefs)
                 val run = existing ?: RunProgressMapping.fromV1(legacy(prefs), runId, localOwnerId)
                 // No transaction changes are published if encoding/validation or disk writing fails.
-                if (existing == null || prefs.typed(KEY_VERSION) == 2) {
+                if (existing == null || prefs.typed(KEY_VERSION) != RunProgressData.SCHEMA_VERSION) {
                     prefs[KEY_PAYLOAD] = RunProgressCodec.encode(run)
                     prefs[KEY_VERSION] = RunProgressData.SCHEMA_VERSION
                     oldKeys.forEach { prefs.remove(it) }

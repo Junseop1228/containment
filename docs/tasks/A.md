@@ -85,5 +85,16 @@ B·C군 리뷰 전 연결 제안을 유지하며, 기존 후반부 AC는 이번 
 - 미완료/미연결: 신규 명령 UI, D1~D5 해금 순서, 최종 센서 조작, 영구 단서 외부 원장·계정 귀속, 외부 API. 실제 기기·전체 앱 테스트·release 빌드는 미실행. Android UI 컴포넌트를 추가한 작업이 아니다.
 - 기존 초기화 실패에서 새 게임으로 복구하던 정책은 원본 보존으로 변경했다. runId 없는 기존 콜백 보호 한계와 resetNewGame의 프로세스 간 요청 식별 한계를 contracts.md 8절에 기록했다.
 
+## 핵심 대화 해금 규칙·Repository 검사 / Task ID 미정
+- PR #21에 의존. 기준 1c07ed98ac73029b404c61caa8f682027df1dc87에서 feature/dialogue-access-rules 생성·전환. 원격 머지 상태 미조회.
+- 공통 DialogueAccessRules: Locked(reason)/Available/Confirmed(choice). D1=튜토리얼+도입 본문 열람, D2=D1+실제 P1+첫 기록 확인, D3~D5=CONTENT_UNASSIGNED. 기존 P1 접근 조건 유지.
+- ConfirmIntroMessageRead(expectedRunId): 본문 실제 표시 뒤 B군이 호출할 저장 성공 후 확정 명령. 선행·회차·완료 검사, 중복·실패·재시도·취소 경로 재사용, 새 회차 false. UI 자동 호출 없음.
+- Choose는 동일 직렬화 경로에서 조회와 같은 규칙으로 승인. 잠긴 신규 선택은 DIALOGUE_LOCKED + 세부 사유. 기존 동일 선택 중복·다른 선택 충돌 계약 유지.
+- 저장 v4: v3 본문 뒤 도입 열람 확인 회차 ID 목록 추가. v1/v2/v3의 열람은 false, WIP·큐·선택·이력 보존. 현재 해금 규칙을 과거 선택 복원에 소급하지 않는다.
+- 검증: DialogueAccessTest의 조건 조합/직접 호출 잠금/중복·변경/열람 실패·재시도·복원·새 회차/완료·이전 회차/큐 분리/취소. 실제 DataStore의 v2/v3→v4 보존 및 열람·선택 재개방, Codec v4 왕복/모순 검사. 기존 순수 ChatEndingModelTest의 배점·9개 엔딩 검사는 변경 없음.
+- 기존 완료·특별 선택 통합 테스트는 신규 D3~D5 잠금 때문에 과거 저장 fixture 복원 상황으로 구분했다. 테스트 삭제나 운영 Repository 잠금 우회 API 추가 없음. 미래 버전 거절 입력만 4→5로 이동.
+- 실행: story 전체 + assembleDebug exit 0 / BUILD SUCCESSFUL in 49s. 추가 저장·코덱 검사 후 두 클래스 재실행 exit 0 / BUILD SUCCESSFUL in 13s. XML별 수치 미집계. 상세 매핑은 verification.md.
+- 제한: D3~D5 미배정으로 현재 신규 플레이는 엔딩까지 도달 불가. 신규 도입 확인·채팅 UI 미연결, 실제 기기/전체 앱 테스트/release 빌드 미실행. UI·Navigation·본문·센서·배점·엔딩·빌드 버전 변경 없음. B군 계약은 contracts.md 9절.
+
 ## 주차 목표
 - 2주차: 콘텐츠 목록·홈 골격, P1 후 메시지, 저장 모델 / 3주차: P2 조건, 잠금·손상, 이어하기 / 4주차: P3·P4·최종 진입, 엔딩 저장 / 5주차: 검증
