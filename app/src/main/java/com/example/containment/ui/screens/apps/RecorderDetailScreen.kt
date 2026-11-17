@@ -6,8 +6,15 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -15,15 +22,25 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.containment.story.ProgressEvent
+import com.example.containment.story.ProgressRepository
+import com.example.containment.story.RecordId
+import com.example.containment.story.SaveStatus
 import com.example.containment.ui.theme.*
+import kotlinx.coroutines.launch
 import kotlin.math.sin
 
 @Composable
 fun RecorderDetailScreen(
+    repository: ProgressRepository?,
     recordingId: String,
     onBack: () -> Unit,
     onNavigateToHome: () -> Unit
 ) {
+    val scope = rememberCoroutineScope()
+    var isSaving by remember { mutableStateOf(false) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+
     val title = when (recordingId) {
         "rec_01" -> "Transmission_Signal_07.wav"
         "rec_02" -> "System_Diagnostic_Backup.m4a"
@@ -132,6 +149,65 @@ fun RecorderDetailScreen(
             )
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        if (recordingId == "rec_01") {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                if (errorMessage != null) {
+                    Text(
+                        text = errorMessage ?: "",
+                        color = AlertRed,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 11.sp
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
+                Button(
+                    onClick = {
+                        if (isSaving) return@Button
+                        isSaving = true
+                        errorMessage = null
+                        scope.launch {
+                            try {
+                                repository?.dispatch(ProgressEvent.RecordViewed(RecordId.SECOND_WORKSHOP_RECORD))
+                                val saveStatus = repository?.saveStatus?.value
+                                if (saveStatus is SaveStatus.SaveFailed) {
+                                    val retried = repository.retryLastSave()
+                                    if (!retried) {
+                                        errorMessage = "SAVE FAILED. PLEASE RETRY."
+                                        isSaving = false
+                                        return@launch
+                                    }
+                                }
+                                onBack()
+                            } catch (e: Exception) {
+                                errorMessage = "ERROR: ${e.localizedMessage}"
+                                isSaving = false
+                            }
+                        }
+                    },
+                    enabled = !isSaving,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = CyanAccent,
+                        contentColor = DarkBackground
+                    )
+                ) {
+                    Text(
+                        text = if (isSaving) "SAVING..." else "Confirm & Mark Recording Viewed",
+                        color = DarkBackground,
+                        fontFamily = FontFamily.SansSerif,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp
+                    )
+                }
+            }
+        } else {
+            Spacer(modifier = Modifier.height(16.dp))
+        }
     }
 }

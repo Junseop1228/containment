@@ -382,9 +382,9 @@ private fun ActualNavHost(
                             navController.popBackStack()
                         }
                     },
-                    onPuzzleSuccess = { recordId ->
+                    onPuzzleSuccess = { _ ->
                         safeNavigate {
-                            navController.navigate(Routes.recordDetail(recordId)) {
+                            navController.navigate(Routes.RECORDER) {
                                 popUpTo(Routes.PUZZLE_P2) { inclusive = true }
                             }
                         }
@@ -449,6 +449,7 @@ private fun ActualNavHost(
             val isP2Completed = snapshot.progress.p2Completed
             if (isP2Completed) {
                 RecorderDetailScreen(
+                    repository = repository,
                     recordingId = recordingId,
                     onBack = { safeNavigate { navController.popBackStack() } },
                     onNavigateToHome = ::returnHome
