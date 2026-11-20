@@ -71,6 +71,7 @@ import com.example.containment.BuildConfig
 import com.example.containment.story.ProgressEvent
 import com.example.containment.story.ProgressRepository
 import com.example.containment.story.PuzzleId
+import com.example.containment.story.SaveStatus
 import com.example.containment.ui.components.PuzzleFrame
 import com.example.containment.ui.theme.AlertRed
 import com.example.containment.ui.theme.BorderDark
@@ -157,7 +158,11 @@ fun P2PuzzleScreen(
                 }
                 delay(16.milliseconds)
             }
-            onPuzzleSuccess("CR-9092-B")
+            val saveStatus = repository?.saveStatus?.value
+            if (saveStatus is SaveStatus.SaveFailed) {
+                repository?.retryLastSave()
+            }
+            onPuzzleSuccess("rec_01")
         }
     }
 
