@@ -8,6 +8,8 @@
 ### 1.1 경로 목록 (Route Definitions)
 | 경로 이름 (Route) | 화면 설명 | 전달 인수 | 비고 |
 | :--- | :--- | :--- | :--- |
+| `title_sign_in` | 타이틀·Google 로그인 화면 (`TitleSignInScreen`) | 없음 | 게임 밖 진입 화면, Google Sign-In 연동 대기 |
+| `lobby` | 로그인 후 로비 화면 (`LobbyScreen`) | 없음 | 게임 밖 로비 (New Game / Continue / Sign Out) |
 | `intro` | 도입 (중고폰 구매 스토리 & 초기화 진행) | 없음 | 시작 화면 |
 | `reset_error` | 초기화 오류 화면 (`S02 Reset Error`) | 없음 | 오류 코드 `07-114-C` 표시 |
 | `tutorial` | 센서 진단 튜토리얼 (`S03 Recovery Diagnostic`) | 없음 | 센서 정렬 상호작용 연습, `BuildConfig.DEBUG` 전용 수동 진행 지원 (release는 C군 흔들기 판정 연동 전까지 진행 차단) |
@@ -58,6 +60,24 @@
 - **연속 탭 중복 이동 방지 (Debounce)**:
   - 모든 버튼 및 터치 이벤트에 `SingleClick` Guard (500ms 쿨다운) 적용.
   - Navigation 수행 중 상태 플래그를 두어 백스택에 동일 Destination이 중복 생성되는 현상 차단.
+
+### 1.5 로그인 및 로비 상태·콜백 계약 (Google Auth & Lobby Contract)
+- **화면 역할 및 진입 연동**:
+  - `title_sign_in` 및 `lobby`는 게임 안 가상 OS/홈 화면과 구분되는 게임 밖 진입 화면이다.
+  - 로그인 성공 전에는 `title_sign_in`, 로그인 성공 후에는 `lobby`가 표출된다.
+- **저장 로드 및 복원 기능의 책임 구분 (Local Startup Load vs Continue Restore)**:
+  - **앱 시작 시 로컬 저장 로드**: `AppNavigation` 시작 시 `repository.loadInitialData()`가 자동으로 로컬 DataStore 저장을 로드하여 `SaveCheckStatus` (`HasSave` / `NoSave` / `Error`)를 결정함.
+  - **로비 Continue 이어하기 버튼**: 클라우드/계정 동기화 복원 요청용으로 설계됨. 외부 복원 제공자가 전달한 검증된 목적지(`targetRoute`) 수신 시에만 이동하며, 미연동 시 `LobbyActionStatus.ActionFailed` 에러 상태를 표출하고 로비에 머무름 (UI 단에서 임의로 `HOME`/`INTRO`를 추측하지 않음).
+- **구현 사실 (UI/Navigation Layer)**:
+  - `TitleSignInScreen` 및 `LobbyScreen` Composable, `TitleLobbyState`, `TitleLobbyViewModel`, `SignInStatus`, `SaveCheckStatus`, `LobbyActionStatus` 불변 상태 모델 구현 완료.
+  - New Game 덮어쓰기 확인 대화상자, 로컬 저장 손상 시 복구 리셋 대화상자(Reset Save & Recover), 리셋 성공 토큰 기반 UI 상태 초기화 연동 구현 완료.
+  - `BuildConfig.DEBUG` 전용 개발용 우회 로그인 진입점 지원.
+- **A군 데이터 계약 요청 (Group A Contract Request)**:
+  - 현재 B군 UI 단에서는 첫 메시지 읽음·수신 시각을 `rememberSaveable` 메모리 상태로 보유함.
+  - 앱 완전히 종료 후 재실행 시 첫 메시지 읽음 상태가 유지되도록 A군의 `story/ProgressData` 및 `ProgressState`에 `firstMessageIsRead: Boolean` 및 `firstMessageArrivedAtMillis: Long?` 영속 저장을 요청함.
+- **연동 대기 사항 (External Integration Pending)**:
+  - **실제 Google Sign-In / Firebase Auth**: `requestSignIn` 콜백에 실제 Google SDK 연동 필요.
+  - **계정별 저장 / 클라우드 동기화**: `performContinueRestore` 콜백에 계정 귀속 클라우드 복원 제공자 연동 필요.
 
 ## 2. 게임 이벤트 (A2-01, 담당 A) — WIP 연결 제안
 **B·C군 리뷰 전인 제안 상태. 콘텐츠 ID와 열람 기준은 임시 연결안이며 확정 규약이 아니다.**
