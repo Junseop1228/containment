@@ -1,16 +1,6 @@
 package com.example.containment.navigation
 
 import android.content.Context
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -21,21 +11,20 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.preferencesDataStore
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.containment.story.DataStoreProgressStorage
@@ -49,9 +38,14 @@ import com.example.containment.story.WipAccessRules
 import com.example.containment.ui.screens.FirstContactScreen
 import com.example.containment.ui.screens.FirstMessageUiState
 import com.example.containment.ui.screens.IntroScreen
+import com.example.containment.ui.screens.LobbyScreen
 import com.example.containment.ui.screens.MessagesScreen
 import com.example.containment.ui.screens.RecordDetailScreen
 import com.example.containment.ui.screens.ResetErrorScreen
+import com.example.containment.ui.screens.SaveCheckStatus
+import com.example.containment.ui.screens.TitleLobbyStateHolder
+import com.example.containment.ui.screens.TitleLobbyViewModel
+import com.example.containment.ui.screens.TitleSignInScreen
 import com.example.containment.ui.screens.TutorialScreen
 import com.example.containment.ui.screens.apps.GalleryDetailScreen
 import com.example.containment.ui.screens.apps.GalleryListScreen
@@ -60,9 +54,6 @@ import com.example.containment.ui.screens.apps.RecorderListScreen
 import com.example.containment.ui.screens.puzzles.P1PuzzleScreen
 import com.example.containment.ui.screens.puzzles.P2PuzzleScreen
 import com.example.containment.ui.screens.puzzles.P3PuzzleScreen
-import com.example.containment.ui.theme.AlertRed
-import com.example.containment.ui.theme.CyanAccent
-import com.example.containment.ui.theme.DarkBackground
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -81,6 +72,8 @@ object AppContainer {
 }
 
 object Routes {
+    const val TITLE_SIGN_IN = "title_sign_in"
+    const val LOBBY = "lobby"
     const val INTRO = "intro"
     const val RESET_ERROR = "reset_error"
     const val TUTORIAL = "tutorial"
@@ -110,63 +103,17 @@ fun AppNavigation(
     val repository = remember { AppContainer.getRepository(context) }
     val initializationState by repository.initializationState.collectAsState()
     val snapshot by repository.snapshot.collectAsState()
-    val scope = rememberCoroutineScope()
 
     LaunchedEffect(Unit) {
         repository.loadInitialData()
     }
 
-    when (val state = initializationState) {
-        is InitializationState.Loading -> {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(DarkBackground),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = "LOADING SYSTEM MEMORY...",
-                    color = CyanAccent,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 14.sp
-                )
-            }
-        }
-        is InitializationState.Error -> {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(DarkBackground)
-                    .padding(24.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = "SYSTEM ERROR:\n${state.cause.localizedMessage}",
-                        color = AlertRed,
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 13.sp
-                    )
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Button(
-                        onClick = { scope.launch { repository.loadInitialData() } },
-                        colors = ButtonDefaults.buttonColors(containerColor = CyanAccent, contentColor = DarkBackground)
-                    ) {
-                        Text("Retry Last Save")
-                    }
-                }
-            }
-        }
-        is InitializationState.Ready, is InitializationState.RecoveredFromCorruption -> {
-            val startDestination = if (snapshot.progress.tutorialCompleted) Routes.HOME else Routes.INTRO
-            ActualNavHost(
-                navController = navController,
-                repository = repository,
-                snapshot = snapshot,
-                startDestination = startDestination
-            )
-        }
-    }
+    ActualNavHost(
+        navController = navController,
+        repository = repository,
+        snapshot = snapshot,
+        initializationState = initializationState
+    )
 }
 
 @Composable
@@ -174,8 +121,19 @@ private fun ActualNavHost(
     navController: NavHostController,
     repository: ProgressRepository,
     snapshot: ProgressSnapshot,
-    startDestination: String
+    initializationState: InitializationState
 ) {
+    val scope = rememberCoroutineScope()
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val lifecycleState by lifecycleOwner.lifecycle.currentStateAsState()
+    val currentBackStackEntry by navController.currentBackStackEntryAsState()
+    val defaultState = remember { mutableStateOf(Lifecycle.State.INITIALIZED) }
+    val entryLifecycleState by (currentBackStackEntry?.lifecycle?.currentStateAsState() ?: defaultState)
+
+    val viewModel: TitleLobbyViewModel = viewModel()
+    val stateHolder: TitleLobbyStateHolder = viewModel.stateHolder
+    val uiState by viewModel.state.collectAsState()
+
     var firstMessage by rememberSaveable(
         stateSaver = listSaver<FirstMessageUiState, Any>(
             save = { listOf(it.arrivedAtMillis ?: -1L, it.bannerDismissed, it.isRead) },
@@ -189,10 +147,61 @@ private fun ActualNavHost(
         )
     ) { mutableStateOf(FirstMessageUiState()) }
 
-    // Outgoing entries stop being RESUMED during the existing fade transition.
-    fun safeNavigate(action: () -> Unit) {
+    LaunchedEffect(uiState.pendingSessionReset) {
+        if (uiState.pendingSessionReset) {
+            viewModel.consumePendingSessionReset()
+            firstMessage = FirstMessageUiState()
+        }
+    }
+
+    val hasSavedProgress = snapshot.progress.tutorialCompleted ||
+        snapshot.progress.p1Completed ||
+        snapshot.progress.p2Completed ||
+        snapshot.progress.p3Completed ||
+        snapshot.progress.firstRecordViewed
+
+    val saveCheckStatus: SaveCheckStatus = when (initializationState) {
+        is InitializationState.Loading -> SaveCheckStatus.Loading
+        is InitializationState.Error -> SaveCheckStatus.Error(
+            initializationState.cause.localizedMessage ?: "Failed to read save"
+        )
+        is InitializationState.Ready, is InitializationState.RecoveredFromCorruption -> {
+            if (hasSavedProgress) {
+                SaveCheckStatus.HasSave(hasCompletedTutorial = snapshot.progress.tutorialCompleted)
+            } else {
+                SaveCheckStatus.NoSave
+            }
+        }
+    }
+
+    LaunchedEffect(saveCheckStatus) {
+        stateHolder.updateSaveCheckStatus(saveCheckStatus)
+    }
+
+    fun safeNavigate(action: () -> Unit): Boolean {
         if (navController.currentBackStackEntry?.lifecycle?.currentState == Lifecycle.State.RESUMED) {
             action()
+            return true
+        }
+        return false
+    }
+
+    // Lifecycle-aware pending navigation consumption observing destination readiness
+    LaunchedEffect(lifecycleState, entryLifecycleState, uiState.pendingNavigationRoute) {
+        if (lifecycleState == Lifecycle.State.RESUMED && entryLifecycleState == Lifecycle.State.RESUMED) {
+            viewModel.consumePendingNavigation { targetRoute ->
+                safeNavigate {
+                    val popTarget = when (targetRoute) {
+                        Routes.INTRO -> Routes.LOBBY
+                        Routes.LOBBY -> Routes.TITLE_SIGN_IN
+                        Routes.TITLE_SIGN_IN -> Routes.LOBBY
+                        else -> Routes.LOBBY
+                    }
+                    navController.navigate(targetRoute) {
+                        popUpTo(popTarget) { inclusive = true }
+                    }
+                }
+            }
         }
     }
 
@@ -200,10 +209,80 @@ private fun ActualNavHost(
         safeNavigate { navController.popBackStack(Routes.HOME, inclusive = false) }
     }
 
+    val startDestination = if (uiState.isAuthenticated) Routes.LOBBY else Routes.TITLE_SIGN_IN
+
     NavHost(
         navController = navController,
         startDestination = startDestination
     ) {
+        composable(Routes.TITLE_SIGN_IN) {
+            TitleSignInScreen(
+                status = uiState.signInStatus,
+                onSignInRequested = {
+                    viewModel.requestSignIn()
+                },
+                onDevSimulateSignIn = {
+                    viewModel.simulateDevSignIn()
+                }
+            )
+        }
+
+        composable(Routes.LOBBY) {
+            LobbyScreen(
+                user = uiState.authUser,
+                saveCheckStatus = saveCheckStatus,
+                actionStatus = uiState.actionStatus,
+                showOverwriteDialog = uiState.showOverwriteDialog,
+                showResetRecoveryDialog = uiState.showResetRecoveryDialog,
+                onNewGameClicked = {
+                    viewModel.onNewGameClicked()
+                    if (!uiState.showOverwriteDialog && saveCheckStatus !is SaveCheckStatus.HasSave) {
+                        viewModel.performNewGameReset(
+                            repository = repository,
+                            isOverwriting = false
+                        )
+                    }
+                },
+                onContinueClicked = {
+                    if (saveCheckStatus is SaveCheckStatus.HasSave) {
+                        viewModel.performContinueRestore(
+                            restoreTrigger = null // Unbound in production; transitions to ActionFailed("Restore provider unlinked.")
+                        )
+                    }
+                },
+                onSignOutRequested = {
+                    viewModel.requestSignOut()
+                },
+                onRetrySaveCheck = {
+                    scope.launch { repository.loadInitialData() }
+                },
+                onShowResetRecoveryDialog = {
+                    viewModel.onShowResetRecoveryDialog()
+                },
+                onDismissOverwriteDialog = {
+                    viewModel.onDismissOverwriteDialog()
+                },
+                onConfirmNewGame = {
+                    viewModel.performNewGameReset(
+                        repository = repository,
+                        isOverwriting = true
+                    )
+                },
+                onDismissResetRecoveryDialog = {
+                    viewModel.onDismissResetRecoveryDialog()
+                },
+                onConfirmResetRecovery = {
+                    viewModel.performNewGameReset(
+                        repository = repository,
+                        isOverwriting = true
+                    )
+                },
+                onRetryAction = {
+                    viewModel.onRetryAction()
+                }
+            )
+        }
+
         composable(Routes.INTRO) {
             IntroScreen(
                 onStartReset = {
@@ -287,7 +366,7 @@ private fun ActualNavHost(
                     }
                 }
             }
-            val isP1Unlocked = snapshot.progress.tutorialCompleted && firstMessage.isRead
+            val isP1Unlocked = snapshot.progress.p1Completed || (snapshot.progress.tutorialCompleted && firstMessage.isRead)
             val hasPostP1Message = snapshot.progress.firstRecordViewed || snapshot.progress.p1Completed
             val hasPostP2Message = snapshot.progress.secondRecordViewed || snapshot.progress.p2Completed
             val hasPostP3Message = snapshot.progress.thirdRecordViewed || snapshot.progress.p3Completed
@@ -336,7 +415,7 @@ private fun ActualNavHost(
                 },
                 onOpenP1Puzzle = {
                     val progress = snapshot.progress
-                    val canAccessP1 = progress.tutorialCompleted && firstMessage.isRead && WipAccessRules.canAccessPuzzle(progress, PuzzleId.P1_TILT)
+                    val canAccessP1 = progress.p1Completed || (progress.tutorialCompleted && firstMessage.isRead && WipAccessRules.canAccessPuzzle(progress, PuzzleId.P1_TILT))
 
                     safeNavigate {
                         if (canAccessP1) {
@@ -348,7 +427,7 @@ private fun ActualNavHost(
         }
 
         composable(Routes.PUZZLE_P1) {
-            val canAccess = snapshot.progress.tutorialCompleted && firstMessage.isRead && WipAccessRules.canAccessPuzzle(snapshot.progress, PuzzleId.P1_TILT)
+            val canAccess = snapshot.progress.p1Completed || (snapshot.progress.tutorialCompleted && firstMessage.isRead && WipAccessRules.canAccessPuzzle(snapshot.progress, PuzzleId.P1_TILT))
             if (canAccess) {
                 P1PuzzleScreen(
                     repository = repository,

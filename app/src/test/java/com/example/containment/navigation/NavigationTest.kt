@@ -14,6 +14,8 @@ class NavigationTest {
 
     @Test
     fun testRouteConstants() {
+        assertEquals("title_sign_in", Routes.TITLE_SIGN_IN)
+        assertEquals("lobby", Routes.LOBBY)
         assertEquals("intro", Routes.INTRO)
         assertEquals("reset_error", Routes.RESET_ERROR)
         assertEquals("tutorial", Routes.TUTORIAL)
