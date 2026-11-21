@@ -7,7 +7,7 @@ import org.junit.Test
 
 /**
  * Unit tests for [TutorialShakeJudge].
- * Covers TASK-C2-03, AC-C2-02, AC-C2-03.
+ * Covers TASK-C2-03, TASK-C2-04, AC-C2-02, AC-C2-03, AC-C1-03.
  */
 class TutorialShakeJudgeTest {
 
@@ -25,12 +25,144 @@ class TutorialShakeJudgeTest {
     )
 
     /**
+     * Covers: TASK-C2-04, AC-C2-02
+     * Requirement: shakes before start() give count 0 and status IDLE.
+     */
+    @Test
+    fun shakesBeforeStart_giveCount0AndStatusIDLE_TASK_C2_04_AC_C2_02() {
+        val judge = TutorialShakeJudge()
+
+        // Feed shake samples before start()
+        val res1 = judge.onSample(createSample(1000L, 15.0f))
+        val res2 = judge.onSample(createSample(1400L, 0.5f))
+
+        assertEquals(JudgeState.Status.IDLE, res1.state.status)
+        assertEquals(JudgeState.Status.IDLE, res2.state.status)
+        assertEquals(1, res2.state.currentStage)
+        assertEquals(0.0f, res2.state.progress, 0.001f)
+    }
+
+    /**
+     * Covers: TASK-C2-04, AC-C1-03
+     * Requirement: a RESTARTED sample before start() keeps the status IDLE.
+     */
+    @Test
+    fun restartedSample_beforeStart_keepsStatusIDLE_TASK_C2_04_AC_C1_03() {
+        val judge = TutorialShakeJudge()
+
+        val resRestart = judge.onSample(createSample(1000L, validity = SensorSample.Validity.RESTARTED))
+
+        assertEquals(JudgeState.Status.IDLE, resRestart.state.status)
+        assertEquals(0.0f, resRestart.state.progress, 0.001f)
+    }
+
+    /**
+     * Covers: TASK-C2-04, AC-C1-03
+     * Requirement: an UNSUPPORTED sample before start gives UNSUPPORTED status.
+     */
+    @Test
+    fun unsupportedSample_beforeStart_givesUnsupportedStatus_TASK_C2_04_AC_C1_03() {
+        val judge = TutorialShakeJudge()
+
+        val resUnsup = judge.onSample(createSample(1000L, validity = SensorSample.Validity.UNSUPPORTED))
+
+        assertEquals(JudgeState.Status.UNSUPPORTED, resUnsup.state.status)
+        assertNull(resUnsup.event)
+    }
+
+    /**
+     * Covers: TASK-C2-04, AC-C2-03
+     * Requirement: after start(), normal counting reaches SUCCESS exactly once.
+     */
+    @Test
+    fun normalCounting_reachesSuccess_afterStart_TASK_C2_04_AC_C2_03() {
+        val judge = TutorialShakeJudge()
+        judge.start()
+
+        val events = mutableListOf<JudgeEvent>()
+
+        // 8 valid shakes
+        for (i in 0 until 8) {
+            val ts = 1000L + (i * 500L)
+            judge.onSample(createSample(ts, 15.0f)).event?.let { events.add(it) }
+            judge.onSample(createSample(ts + 400L, 0.5f)).event?.let { events.add(it) }
+        }
+
+        // Stillness hold for 2000ms (starts at 4900L, completes at 6900L)
+        val resSuccess = judge.onSample(createSample(6900L, 0.5f))
+        resSuccess.event?.let { events.add(it) }
+
+        assertEquals(JudgeState.Status.SUCCESS, resSuccess.state.status)
+        assertEquals(1, events.size)
+        assertEquals(JudgeEvent.TutorialShakeDone, events[0])
+    }
+
+    /**
+     * Covers: TASK-C2-04, AC-C2-02
+     * Requirement: a second start() call does not reset the count.
+     */
+    @Test
+    fun secondStartCall_doesNotResetCount_TASK_C2_04_AC_C2_02() {
+        val judge = TutorialShakeJudge()
+        judge.start()
+
+        // 2 valid shakes
+        for (i in 0 until 2) {
+            val ts = 1000L + (i * 500L)
+            judge.onSample(createSample(ts, 15.0f))
+            judge.onSample(createSample(ts + 400L, 0.5f))
+        }
+
+        // Call start() again while running
+        judge.start()
+
+        // Process next sample -> shake count should remain at 2 (currentStage = 3)
+        val res = judge.onSample(createSample(2500L, 0.5f))
+        assertEquals(3, res.state.currentStage)
+        assertEquals(2.0f / 8.0f, res.state.progress, 0.001f)
+    }
+
+    /**
+     * Covers: TASK-C2-04, AC-C2-02
+     * Requirement: after reset(), samples are ignored until start() is called again.
+     */
+    @Test
+    fun afterReset_samplesAreIgnoredUntilStart_TASK_C2_04_AC_C2_02() {
+        val judge = TutorialShakeJudge()
+        judge.start()
+
+        // Perform 2 shakes
+        judge.onSample(createSample(1000L, 15.0f))
+        judge.onSample(createSample(1400L, 0.5f))
+
+        // Call reset()
+        judge.reset()
+
+        // Feed shake without start() -> ignored
+        judge.onSample(createSample(2000L, 15.0f))
+        val resIgnored = judge.onSample(createSample(2400L, 0.5f))
+
+        assertEquals(JudgeState.Status.IDLE, resIgnored.state.status)
+        assertEquals(1, resIgnored.state.currentStage)
+        assertEquals(0.0f, resIgnored.state.progress, 0.001f)
+
+        // Call start() again -> new shakes are processed
+        judge.start()
+        judge.onSample(createSample(3000L, 15.0f))
+        val resStarted = judge.onSample(createSample(3400L, 0.5f))
+
+        assertEquals(2, resStarted.state.currentStage)
+        assertEquals(1.0f / 8.0f, resStarted.state.progress, 0.001f)
+    }
+
+    /**
      * Covers: TASK-C2-03, AC-C2-02
      * Requirement: peaks within 400 ms count once.
      */
     @Test
     fun peaksWithin400ms_countOnce_TASK_C2_03_AC_C2_02() {
         val judge = TutorialShakeJudge()
+        judge.start()
 
         // Sample 1 at 1000ms with accel 15.0 m/s² (starts 400ms window [1000, 1400))
         judge.onSample(createSample(1000L, 15.0f))
@@ -53,6 +185,7 @@ class TutorialShakeJudgeTest {
     @Test
     fun peakBoundaries_9_9_10_25_25_1_TASK_C2_03_AC_C2_02() {
         val judge = TutorialShakeJudge()
+        judge.start()
 
         // 9.9 m/s²: ignored, below threshold
         judge.onSample(createSample(1000L, 9.9f))
@@ -87,6 +220,7 @@ class TutorialShakeJudgeTest {
     @Test
     fun windowOpeningAt15AndReaching30Within400ms_givesOvershakeAndNoCount_TASK_C2_03_AC_C2_02() {
         val judge = TutorialShakeJudge()
+        judge.start()
 
         // Opens window at 1000ms with accel 15.0 m/s²
         judge.onSample(createSample(1000L, 15.0f))
@@ -110,6 +244,7 @@ class TutorialShakeJudgeTest {
     @Test
     fun overshakeWarning_withoutLosingCount_TASK_C2_03_AC_C2_02() {
         val judge = TutorialShakeJudge()
+        judge.start()
 
         // Build 3 valid shakes
         for (i in 0 until 3) {
@@ -140,6 +275,7 @@ class TutorialShakeJudgeTest {
     @Test
     fun stillnessBeforeCount_doesNotComplete_TASK_C2_03_AC_C2_02() {
         val judge = TutorialShakeJudge()
+        judge.start()
 
         // Build 5 valid shakes
         for (i in 0 until 5) {
@@ -165,6 +301,7 @@ class TutorialShakeJudgeTest {
     @Test
     fun stillness1999ms_vs_2000ms_TASK_C2_03_AC_C2_02() {
         val judge = TutorialShakeJudge()
+        judge.start()
 
         // Build 8 valid shakes (window for 8th shake closes at 4900L with accel 0.5 m/s², starting stillness hold timer at 4900L)
         for (i in 0 until 8) {
@@ -193,6 +330,8 @@ class TutorialShakeJudgeTest {
     @Test
     fun exactlyOneTutorialShakeDoneEvent_TASK_C2_03_AC_C2_03() {
         val judge = TutorialShakeJudge()
+        judge.start()
+
         val events = mutableListOf<JudgeEvent>()
 
         // Build 8 valid shakes
@@ -220,6 +359,7 @@ class TutorialShakeJudgeTest {
     @Test
     fun staleSamplesAfterRestarted_areIgnored_TASK_C2_03_AC_C2_03() {
         val judge = TutorialShakeJudge()
+        judge.start()
 
         // RESTARTED sample at 5000ms
         val resRestart = judge.onSample(createSample(5000L, validity = SensorSample.Validity.RESTARTED))
