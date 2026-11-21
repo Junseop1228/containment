@@ -2,7 +2,7 @@
 
 - Member: 홍민지 (callmeminji)
 - Period: 2026-11-21 ~ 2026-11-27
-- Model(s) used: Android Studio에서 Codex 사용. 표시 모델명 및 reasoning 설정은 미확인(TODO(user)).
+- Model(s) used: Codex (이전 인계), Gemini (Android Studio Agent Mode, 이번 검증·커밋·push).
 
 ## P2 저장 확인 및 P3 저장 호환 검토 / TASK-A2-03, TASK-A3-01·02 관련 (2026-11-21)
 
@@ -26,3 +26,26 @@
 ### Errors and manual fixes
 
 빌드에서 기존 deprecation 경고가 출력됐다. 빌드 환경 설정 변경이나 사용자 수동 수정은 없었다. 변경과 이 기록은 제출 전 사용자 리뷰 대상이다.
+
+## TASK-A2-05 대화 해금 및 최종 진입 제안 (2026-11-21)
+
+### Purpose of agent use
+
+11월 23일 미팅을 위한 A군 진행 기반으로 D1~D5와 튜토리얼·P1~P3·기록 확인을 최종 진입에 연결하고, 과거 회차 저장을 보존했다.
+
+### Key prompts
+
+1. `0be92d5`와 upstream 일치 및 추적 변경 없음 확인 후 `feature/final-progress-rules` 생성. 기존 Gradle 파일 보존, stage·commit·push 금지.
+2. D3/P2·둘째 기록, D4/P3·셋째 기록, D5/D4 확정의 제안 정책을 구현하고, 세 기록·다섯 선택의 공통 최종 진입 검사를 추가.
+3. 기존 저장·이력·새 게임·실패 재시도를 검증하고 B·C군 연결 계약을 기록. 화면·대사·센서와 구형 P3 대기열 이슈는 별도.
+
+### What the agent changed and verified
+
+- 기존 D1·D2와 P1 접근 조건, 배점·엔딩 판정과 저장 v6을 유지했다. `DialogueAccessRules`를 확장하고 `FinalProgressRules`를 조회와 Repository 명령 검증에 사용했다.
+- 새 회차의 전체 공개 이벤트·선택 경로, 선행 누락과 직접 호출 거절, 과거 근거 우회 거절, 정상 과거 결과와 동일 완료 재응답을 확인했다. 완료 저장·복원 테스트는 실제 공개 명령 경로를 사용한다.
+- `:app:testDebugUnitTest --tests 'com.example.containment.story.*' :app:assembleDebug --console=plain` 성공(exit 0, 1m). 계약 11절 및 검증 기록 추가. 실제 화면·센서·휴대폰 재실행 미검증.
+- Gemini 전환 후: 이전 Codex 인계 작업물 전체(운영 코드 3건, 테스트 3건, spec/verification 2건, log 1건) 검토 완료. Gradle `:app:testDebugUnitTest --tests "com.example.containment.story.*"` (108 passed) 및 `:app:assembleDebug` 성공, `git diff --check` 통과 확인. 이번 작업 대상 파일만 개별 stage 후 커밋 및 원격 `feature/final-progress-rules`로 push 완료.
+
+### Errors and manual fixes
+
+기존 Compose 메타데이터 및 DataStore Unsafe 경고가 있었다. 사용자 수동 수정이나 빌드 설정 변경은 없었다.

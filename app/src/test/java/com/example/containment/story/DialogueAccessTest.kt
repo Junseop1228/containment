@@ -52,10 +52,40 @@ class DialogueAccessTest {
             }
     }
 
-    @Test fun unassignedDialogueIsLockedButHistoricalChoicesStayConfirmed() {
+    @Test fun laterDialoguesRequireTheirOwnPredecessorAndMilestones() {
+        for (prior in listOf(false, true)) for (puzzle in listOf(false, true))
+            for (record in listOf(false, true)) {
+                val d3 = facts().copy(
+                    wip = ProgressSnapshot(ProgressState(p2Completed = puzzle, secondRecordViewed = record)),
+                    record = ChatChoiceRecord(if (prior) mapOf(DialogueId.D2 to ChoiceId.A) else emptyMap()),
+                )
+                val d4 = facts().copy(
+                    wip = ProgressSnapshot(ProgressState(p3Completed = puzzle, thirdRecordViewed = record)),
+                    record = ChatChoiceRecord(if (prior) mapOf(DialogueId.D3 to ChoiceId.B) else emptyMap()),
+                )
+                val expectedD3 = when {
+                    !prior -> DialogueAccess.Locked(DialogueLockReason.D2_UNCONFIRMED)
+                    !puzzle -> DialogueAccess.Locked(DialogueLockReason.P2_INCOMPLETE)
+                    !record -> DialogueAccess.Locked(DialogueLockReason.SECOND_RECORD_UNCONFIRMED)
+                    else -> DialogueAccess.Available
+                }
+                val expectedD4 = when {
+                    !prior -> DialogueAccess.Locked(DialogueLockReason.D3_UNCONFIRMED)
+                    !puzzle -> DialogueAccess.Locked(DialogueLockReason.P3_INCOMPLETE)
+                    !record -> DialogueAccess.Locked(DialogueLockReason.THIRD_RECORD_UNCONFIRMED)
+                    else -> DialogueAccess.Available
+                }
+                assertEquals(expectedD3, DialogueAccessRules.status(d3, DialogueId.D3))
+                assertEquals(expectedD4, DialogueAccessRules.status(d4, DialogueId.D4))
+            }
+        assertEquals(DialogueAccess.Locked(DialogueLockReason.D4_UNCONFIRMED),
+            DialogueAccessRules.status(facts(), DialogueId.D5))
+        val d4Confirmed = facts().copy(record = ChatChoiceRecord(mapOf(DialogueId.D4 to ChoiceId.B)))
+        assertEquals(DialogueAccess.Available, DialogueAccessRules.status(d4Confirmed, DialogueId.D5))
+    }
+
+    @Test fun historicalChoicesStayConfirmedWithoutReapplyingNewLocks() {
         for (dialogue in listOf(DialogueId.D3, DialogueId.D4, DialogueId.D5)) {
-            assertEquals(DialogueAccess.Locked(DialogueLockReason.CONTENT_UNASSIGNED),
-                DialogueAccessRules.status(facts(), dialogue))
             val historical = facts(false, false).copy(record = ChatChoiceRecord(mapOf(dialogue to ChoiceId.C)))
             assertEquals(DialogueAccess.Confirmed(ChoiceId.C), DialogueAccessRules.status(historical, dialogue))
         }
@@ -90,15 +120,112 @@ class DialogueAccessTest {
                 DialogueLockReason.FIRST_RECORD_UNCONFIRMED), repository.execute(d2))
             repository.dispatch(id, ProgressEvent.RecordViewed(RecordId.FIRST_WORKSHOP_RECORD))
             assertTrue(repository.execute(d2) is RunCommandResult.Committed)
-            for (dialogue in listOf(DialogueId.D3, DialogueId.D4, DialogueId.D5)) {
-                assertEquals(RunCommandResult.Rejected(RunCommandRejection.DIALOGUE_LOCKED,
-                    DialogueLockReason.CONTENT_UNASSIGNED),
+            val laterLocks = mapOf(
+                DialogueId.D3 to DialogueLockReason.P2_INCOMPLETE,
+                DialogueId.D4 to DialogueLockReason.D3_UNCONFIRMED,
+                DialogueId.D5 to DialogueLockReason.D4_UNCONFIRMED,
+            )
+            for ((dialogue, reason) in laterLocks) {
+                assertEquals(RunCommandResult.Rejected(RunCommandRejection.DIALOGUE_LOCKED, reason),
                     repository.execute(RunCommand.Choose(id, dialogue, ChoiceId.A)))
             }
             assertEquals(listOf(MessageId.FIRST_UNKNOWN_MESSAGE), repository.snapshot.value.pendingMessages)
             assertTrue(repository.acknowledgeMessage(id, MessageId.FIRST_UNKNOWN_MESSAGE))
             assertTrue(repository.runProgress.value!!.currentFacts.introMessageRead)
             assertEquals(2, repository.runProgress.value!!.currentFacts.record.choices.size)
+        } finally { repository.close() }
+    }
+
+    @Test fun finalEntryRequiresSavedRecordsAndAllChoicesInANewRun() = runBlocking {
+        val storage = Storage()
+        val repository = ProgressRepository(storage)
+        try {
+            repository.loadInitialData()
+            val id = repository.runProgress.value!!.currentFacts.runId
+            val confirmProgress = RunCommand.ConfirmCondition(id, VerifiedRunCondition.REQUIRED_PROGRESS)
+            val selectFinal = RunCommand.SelectFinal(id, FinalChoice.RESET)
+            val prerequisites = RunCommandResult.Rejected(RunCommandRejection.PREREQUISITES)
+
+            suspend fun apply(event: ProgressEvent) {
+                assertEquals(ProgressEventResult.Applied, repository.dispatch(id, event))
+                assertTrue(repository.isWipEventSaved(id, event))
+            }
+
+            suspend fun choose(dialogue: DialogueId) {
+                assertTrue(repository.execute(RunCommand.Choose(id, dialogue, ChoiceId.C))
+                    is RunCommandResult.Committed)
+            }
+
+            apply(ProgressEvent.TutorialCompleted)
+            assertTrue(repository.execute(RunCommand.ConfirmIntroMessageRead(id)) is RunCommandResult.Committed)
+            choose(DialogueId.D1)
+            apply(ProgressEvent.PuzzleSucceeded(PuzzleId.P1_TILT))
+            apply(ProgressEvent.RecordViewed(RecordId.FIRST_WORKSHOP_RECORD))
+            choose(DialogueId.D2)
+            assertEquals(prerequisites, repository.execute(confirmProgress))
+            assertEquals(prerequisites, repository.execute(selectFinal))
+
+            apply(ProgressEvent.PuzzleSucceeded(PuzzleId.P2_MORSE))
+            val d3 = RunCommand.Choose(id, DialogueId.D3, ChoiceId.C)
+            assertEquals(RunCommandResult.Rejected(RunCommandRejection.DIALOGUE_LOCKED,
+                DialogueLockReason.SECOND_RECORD_UNCONFIRMED), repository.execute(d3))
+            apply(ProgressEvent.RecordViewed(RecordId.SECOND_WORKSHOP_RECORD))
+            choose(DialogueId.D3)
+            apply(ProgressEvent.PuzzleSucceeded(PuzzleId.P3_DARKROOM))
+            val d4 = RunCommand.Choose(id, DialogueId.D4, ChoiceId.C)
+            assertEquals(RunCommandResult.Rejected(RunCommandRejection.DIALOGUE_LOCKED,
+                DialogueLockReason.THIRD_RECORD_UNCONFIRMED), repository.execute(d4))
+            assertEquals(prerequisites, repository.execute(confirmProgress))
+
+            apply(ProgressEvent.RecordViewed(RecordId.THIRD_WORKSHOP_RECORD))
+            choose(DialogueId.D4)
+            assertEquals(FinalProgressAccess.Locked(emptyList(), listOf(DialogueId.D5)),
+                FinalProgressRules.status(repository.runProgress.value!!))
+            assertEquals(prerequisites, repository.execute(confirmProgress))
+            assertEquals(prerequisites, repository.execute(selectFinal))
+
+            choose(DialogueId.D5)
+            assertEquals(FinalProgressAccess.Available, FinalProgressRules.status(repository.runProgress.value!!))
+            storage.fail = true
+            assertTrue(repository.execute(confirmProgress) is RunCommandResult.SaveFailed)
+            assertFalse(repository.runProgress.value!!.currentFacts.evidence.requiredProgressCompleted)
+            assertEquals(RunCommandResult.Rejected(RunCommandRejection.PENDING_SAVE),
+                repository.execute(selectFinal))
+
+            storage.fail = false
+            assertTrue(repository.execute(confirmProgress) is RunCommandResult.Committed)
+            assertTrue((repository.execute(confirmProgress) as RunCommandResult.Committed).duplicate)
+            assertTrue(repository.execute(selectFinal) is RunCommandResult.Committed)
+            assertFalse(repository.runProgress.value!!.currentFacts.evidence.finalOperationCompleted)
+            assertTrue(repository.runProgress.value!!.completedRuns.isEmpty())
+        } finally { repository.close() }
+    }
+
+    @Test fun historicalActiveRunCannotUseOldMarkerAndChoiceToSkipAMissingRecord() = runBlocking {
+        val history = HistoricalRunFixtures.active()
+        val facts = history.currentFacts.copy(
+            wip = ProgressSnapshot(ProgressState(
+                tutorialCompleted = true, p1Completed = true, firstRecordViewed = true,
+                p2Completed = true, secondRecordViewed = true, p3Completed = true,
+            )),
+            evidence = RunEvidence(requiredProgressCompleted = true),
+            finalChoice = FinalChoice.RESET,
+        )
+        val original = RunProgress(history.owner, CurrentRun.Active(facts))
+        val storage = Storage().also { it.disk = original }
+        val repository = ProgressRepository(storage)
+        try {
+            repository.loadInitialData()
+            assertEquals(FinalProgressAccess.Locked(listOf(FinalProgressMilestone.THIRD_RECORD), emptyList()),
+                FinalProgressRules.status(repository.runProgress.value!!))
+            val prerequisites = RunCommandResult.Rejected(RunCommandRejection.PREREQUISITES)
+            assertEquals(prerequisites, repository.execute(
+                RunCommand.ConfirmCondition(facts.runId, VerifiedRunCondition.REQUIRED_PROGRESS)))
+            assertTrue((repository.execute(RunCommand.SelectFinal(facts.runId, FinalChoice.RESET))
+                as RunCommandResult.Committed).duplicate)
+            assertEquals(prerequisites, repository.execute(RunCommand.Complete(facts.runId, FinalChoice.RESET, 123)))
+            assertSame(original, storage.disk)
+            assertEquals(history.currentFacts.record.choices, repository.runProgress.value!!.currentFacts.record.choices)
         } finally { repository.close() }
     }
 
@@ -159,6 +286,11 @@ class DialogueAccessTest {
         val completed = ProgressRepository(storage)
         try {
             completed.loadInitialData()
+            assertEquals(FinalProgressAccess.Completed, FinalProgressRules.status(completed.runProgress.value!!))
+            val replay = completed.execute(RunCommand.Complete(terminal.runId, FinalChoice.RESET, 123))
+                as RunCommandResult.Committed
+            assertTrue(replay.duplicate)
+            assertEquals(ending.ending, replay.progress.completedRuns.getValue(terminal.runId).ending)
             assertEquals(RunCommandResult.Rejected(RunCommandRejection.COMPLETED),
                 completed.execute(RunCommand.ConfirmIntroMessageRead(terminal.runId)))
             assertEquals(RunCommandResult.Rejected(RunCommandRejection.COMPLETED),

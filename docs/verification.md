@@ -128,3 +128,14 @@ story 전체 테스트와 assembleDebug exit 0 / 49s. 추가 저장·코덱 검�
 | AC-A3-WIP-03/05 · P3 저장 호환 | 2026-11-21 | 동일 | Windows JVM, 실제 DataStore 파일 | P3StorageCompatTest/P2StorageTest/RunStorageIntegrationTest | 정상 타입 false/true 변환, 모순·타입 오류·혼합·저장 실패 원본 보존 | 테스트 성공 | PASS (저장 파일) | 원격 UI와 합친 빌드·기존 설치 전환은 미검증 |
 | AC-A3-WIP-04/05 · 회차 회귀 | 2026-11-21 | 동일 | Windows JVM | ProgressRepositoryTest, RunIntegrationTest, ReviewResetRegressionTest, DialogueAccessTest, RunProgressCodecTest | 회차 경계·새 게임·해금·과거 형식 유지 | 테스트 성공 | PASS (단위) | 전체 앱 테스트·release 미실행 |
 | INT-P2-DEVICE | 2026-11-21 | 팀 통합 빌드 필요 | 실기기 미실행 | P2 성공 직후 복귀 및 재실행 → 확인 없이 상세 이탈 → rec_01 확인 → 메시지 표시 전/표시 및 acknowledge 저장 후 각각 종료·재실행 | 완료·기록·대기 상태가 단계별로 복원되고 표시 완료 메시지는 재발송하지 않음 | 로컬 UI 연결 지점 확인 | TODO(user) | B군 연동 및 기존 팀 Preferences→v6 실기기 확인 후 재검증 |
+
+## TASK-A2-05 제안 정책 — 대화 해금 및 최종 진입 (2026-11-21)
+
+`feature/final-progress-rules`, 기준 `0be92d5` + 로컬 변경. `:app:testDebugUnitTest --tests 'com.example.containment.story.*' :app:assembleDebug --console=plain` 실행 결과 exit 0, `BUILD SUCCESSFUL in 1m`.
+
+| AC/INT ID | 날짜 | 커밋/빌드 | 기기·Android | 사전 상태·입력 | 기대 | 실제 | 통과 | 결함·재검증 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| TASK-A2-05 · D1~D5 | 2026-11-21 | 0be92d5 + 로컬 변경 | Windows JVM | DialogueAccessTest의 선행 조합·직접 Choose·새 회차·기존 확정 선택 | 누락 잠금, 순차 확정, 동일 선택 중복, P1 조건 유지 | 테스트 통과 | PASS (단위) | 실제 대화 화면은 B군 연결 후 확인 |
+| AC-A2-04 · 최종 진입 제안 | 2026-11-21 | 동일 | Windows JVM | 첫 기록만 확인, 세 번째 기록 또는 D5 누락, 과거 저장의 기존 완료 근거·방향, 전체 선행 완료 | 누락 안내 및 명령 거절, 모두 충족 시 진입 허용, 근거 쓰기 실패는 후보로 남고 같은 명령 재시도 | DialogueAccessTest 통과 | PASS (단위) | 기존 기획의 관리 기록 ID와 실제 화면은 팀 검토 대상 |
+| AC-A3-WIP-02/04/05 · 저장 회귀 | 2026-11-21 | 동일 | Windows JVM 및 DataStore 파일 | 전체 story 검사, RunIntegrationTest·RunStorageIntegrationTest·ReviewResetRegressionTest·기존 마이그레이션 및 선택 회귀 포함 | 과거 완료 보존, 공식 명령 경로의 완료 재시도·복원, 기존 새 게임 동작 유지 | 테스트 통과 | PASS (단위·저장 파일) | 전체 앱 테스트와 release 빌드는 미실행 |
+| AC-C3-03 · 최종 조작 및 결과 화면 연결 | 2026-11-21 | B·C군 통합 필요 | 실기기 미실행 | 신규 회차 D1~D5와 제안된 세 기록 확인 뒤 최종 조작 취소 및 성공, 완료 저장 후 앱 종료·재실행 | 취소 시 결과 없음, 성공 시 한 번 저장, 재실행에서 저장 결과 표시 | A군 명령과 파일 복원만 검증 | TODO(user) | B·C군 이벤트 연결 후 실기기 확인 |

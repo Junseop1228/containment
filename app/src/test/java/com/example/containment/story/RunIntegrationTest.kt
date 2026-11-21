@@ -9,6 +9,28 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
 
+internal suspend fun ProgressRepository.playThroughRequiredRecordsAndChoices(runId: String) {
+    suspend fun choose(dialogue: DialogueId) {
+        assertTrue(execute(RunCommand.Choose(runId, dialogue, ChoiceId.A)) is RunCommandResult.Committed)
+    }
+
+    assertEquals(ProgressEventResult.Applied, dispatch(runId, ProgressEvent.TutorialCompleted))
+    assertTrue(execute(RunCommand.ConfirmIntroMessageRead(runId)) is RunCommandResult.Committed)
+    choose(DialogueId.D1)
+
+    val phases = listOf(
+        Triple(PuzzleId.P1_TILT, RecordId.FIRST_WORKSHOP_RECORD, DialogueId.D2),
+        Triple(PuzzleId.P2_MORSE, RecordId.SECOND_WORKSHOP_RECORD, DialogueId.D3),
+        Triple(PuzzleId.P3_DARKROOM, RecordId.THIRD_WORKSHOP_RECORD, DialogueId.D4),
+    )
+    for ((puzzle, record, dialogue) in phases) {
+        assertEquals(ProgressEventResult.Applied, dispatch(runId, ProgressEvent.PuzzleSucceeded(puzzle)))
+        assertEquals(ProgressEventResult.Applied, dispatch(runId, ProgressEvent.RecordViewed(record)))
+        choose(dialogue)
+    }
+    choose(DialogueId.D5)
+}
+
 class RunIntegrationTest {
     private class Storage : ProgressStorage {
         var disk: RunProgress? = null
@@ -119,22 +141,17 @@ class RunIntegrationTest {
     }
 
     @Test fun completionIsAtomicRetryStableAndTerminal() = runBlocking {
-        // D3-D5 are unassigned for new input; completion still supports existing records.
-        val storage = Storage().also { it.disk = HistoricalRunFixtures.active() }
-        val repository = ready(storage)
+        val storage = Storage()
+        val repository = ready(storage, allowD1 = false)
         try {
             val id = repository.id()
-            repository.dispatch(id, ProgressEvent.TutorialCompleted)
-            repository.dispatch(id, ProgressEvent.PuzzleSucceeded(PuzzleId.P1_TILT))
-            repository.dispatch(id, ProgressEvent.RecordViewed(RecordId.FIRST_WORKSHOP_RECORD))
+            repository.playThroughRequiredRecordsAndChoices(id)
             assertFalse(repository.runProgress.value!!.currentFacts.evidence.requiredProgressCompleted)
-            DialogueId.entries.forEach {
-                assertTrue(repository.execute(RunCommand.Choose(id, it, ChoiceId.A)) is RunCommandResult.Committed)
-            }
-            repository.execute(RunCommand.SelectFinal(id, FinalChoice.RESET))
+            assertTrue(repository.execute(RunCommand.SelectFinal(id, FinalChoice.RESET)) is RunCommandResult.Committed)
             val complete = RunCommand.Complete(id, FinalChoice.RESET, 1234)
             assertEquals(RunCommandResult.Rejected(RunCommandRejection.PREREQUISITES), repository.execute(complete))
-            repository.execute(RunCommand.ConfirmCondition(id, VerifiedRunCondition.REQUIRED_PROGRESS))
+            assertTrue(repository.execute(RunCommand.ConfirmCondition(id, VerifiedRunCondition.REQUIRED_PROGRESS))
+                is RunCommandResult.Committed)
             storage.fail = true
             assertTrue(repository.execute(complete) is RunCommandResult.SaveFailed)
             assertTrue(repository.runProgress.value!!.current is CurrentRun.Active)
@@ -208,11 +225,12 @@ class RunIntegrationTest {
             val caller = async { repository.execute(choose(id)) }
             storage.entered.await()
             caller.cancelAndJoin()
-            val next = async { repository.execute(RunCommand.SelectFinal(id, FinalChoice.RESET)) }
+            val next = async { repository.execute(RunCommand.ConfirmCondition(id, VerifiedRunCondition.LOCATION_TASK)) }
             storage.gate!!.complete(Unit)
             assertTrue(next.await() is RunCommandResult.Committed)
             assertEquals(4L, repository.runProgress.value!!.revision)
             assertTrue(repository.runProgress.value!!.currentFacts.record.choices.isNotEmpty())
+            assertTrue(repository.runProgress.value!!.currentFacts.evidence.locationTaskCompleted)
         } finally { repository.close() }
     }
 }
