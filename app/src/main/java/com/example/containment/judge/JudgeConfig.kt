@@ -54,6 +54,12 @@ object JudgeConfig {
     /** Maximum acceptable accuracy radius in meters (50.0f placeholder). TODO(user): measure on site. Spec: docs/spec/c-sensor-judge.md DEC-09 */
     const val LOCATION_MAX_ACCURACY_METERS: Float = 50.0f
 
+    /** Timeout duration for one-shot location fetch in ms (15s = 15000ms). Spec: docs/spec/c-sensor-judge.md DEC-09 */
+    const val LOCATION_FETCH_TIMEOUT_MS: Long = 15000L
+
+    /** Maximum allowed age for a cached location fix in ms (10s = 10000ms). Spec: docs/spec/c-sensor-judge.md DEC-09 */
+    const val LOCATION_MAX_AGE_MS: Long = 10000L
+
     /** Max lux for low light exposure (Photo 01 / VER / L / M). Spec: P3 darkroom */
     const val P3_LOW_MAX_LUX: Float = 40.0f
     /** Min lux for middle light exposure (Photo 02 / IT / U / E). Spec: P3 darkroom */
