@@ -13,8 +13,8 @@ This file is loaded into every Gemini Agent Mode prompt. Keep it short. Details 
 Edit only the packages that belong to your task's group. If another group's package must change, stop and describe the needed change instead of editing it.
 - A — progression details: phase order, record access, message triggers, save/restore: `content/`, `story/`, `save/`
 - B — UI: app shell, navigation, every screen including the in-game Messages app and puzzle screens: `ui/`, `navigation/`
-- C — sensor logic up to success judgment for the tilt puzzle (P1) and the tutorial shake: `sensor/`, `judge/`
-- Unassigned: later puzzles, final choice, haptics/sound, QR (`feedback/`, `qr/`). Do not implement these without an assigned task card.
+- C — sensor logic up to success judgment for the tilt puzzle (P1) and the tutorial shake, plus optional tasks (location, weather, QR): `sensor/`, `judge/`, `location/`, `weather/`, `qr/`, `ui/screens/tasks/`. C may edit `ui/screens/TutorialScreen.kt` only for the TASK-C2-04 start button, and may register routes for its task screens in `navigation/` only when the same change updates `docs/spec/contracts.md` section 1.1.
+- Unassigned: later puzzles, final choice, haptics/sound (`feedback/`). Do not implement these without an assigned task card.
 - Base package: `com.example.containment` (created in PR #3). Packages above are relative to it.
 
 ## Architecture rules
@@ -48,7 +48,7 @@ Edit only the packages that belong to your task's group. If another group's pack
 
 ## Safety
 - Never read, print, or commit secrets (`local.properties`, keystores, API keys, tokens). They are listed in `.aiexclude`.
-- Never access real personal data on the device (photos, contacts, messages). In-game apps are simulated. Real Android APIs used: sensors, camera (QR), notifications, vibration, local storage.
+- Never access real personal data on the device (photos, contacts, messages). In-game apps are simulated. Real Android APIs used: sensors, camera (QR), location, network (weather API), notifications, vibration, local storage.
 - Do not delete or rewrite files outside the task scope.
 
 ## Where things are
