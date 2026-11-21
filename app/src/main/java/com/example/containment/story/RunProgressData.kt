@@ -19,6 +19,8 @@ data class StoredRunFacts(
     val introMessageRead: Boolean = false,
     val p2Completed: Boolean = false,
     val secondRecordViewed: Boolean = false,
+    val p3Completed: Boolean = false,
+    val thirdRecordViewed: Boolean = false,
 )
 
 data class StoredCompletedRun(
@@ -40,7 +42,7 @@ data class RunProgressData(
 ) {
     companion object {
         /** Active binary format; v2 preparation payloads remain readable. */
-        const val SCHEMA_VERSION = 5
+        const val SCHEMA_VERSION = 6
     }
 }
 
@@ -91,13 +93,19 @@ object RunProgressMapping {
             (data.p2Completed && !data.firstRecordViewed) ||
             (data.secondRecordViewed && !data.p2Completed) ||
             (MessageId.SECOND_UNKNOWN_MESSAGE in pending && !data.secondRecordViewed) ||
+            (data.p3Completed && !data.secondRecordViewed) ||
+            (data.thirdRecordViewed && !data.p3Completed) ||
+            (MessageId.THIRD_UNKNOWN_MESSAGE in pending && !data.thirdRecordViewed) ||
             (data.evidence.requiredProgressCompleted && !data.firstRecordViewed)
         ) invalid(RunDataError.INVALID_PROGRESS)
         val facts = RunFacts(
             data.runId,
             ProgressSnapshot(
-                ProgressState(data.tutorialCompleted, data.p1Completed, data.firstRecordViewed,
-                    data.p2Completed, data.secondRecordViewed),
+                ProgressState(
+                    data.tutorialCompleted, data.p1Completed, data.firstRecordViewed,
+                    data.p2Completed, data.secondRecordViewed,
+                    data.p3Completed, data.thirdRecordViewed,
+                ),
                 pending,
             ),
             ChatChoiceRecord(choices, special),
@@ -127,6 +135,9 @@ object RunProgressMapping {
         ) invalid(RunDataError.INVALID_PROGRESS)
         if (data.schemaVersion < 5 && (data.activeRun?.let { it.p2Completed || it.secondRecordViewed } == true ||
                 data.completedRuns.any { it.facts.p2Completed || it.facts.secondRecordViewed })
+        ) invalid(RunDataError.INVALID_PROGRESS)
+        if (data.schemaVersion < 6 && (data.activeRun?.let { it.p3Completed || it.thirdRecordViewed } == true ||
+                data.completedRuns.any { it.facts.p3Completed || it.facts.thirdRecordViewed })
         ) invalid(RunDataError.INVALID_PROGRESS)
         id(data.localOwnerId)
         if ((data.activeRun == null) == (data.completedRunReference == null)) {
@@ -186,6 +197,8 @@ object RunProgressMapping {
         introMessageRead = facts.introMessageRead,
         p2Completed = facts.wip.progress.p2Completed,
         secondRecordViewed = facts.wip.progress.secondRecordViewed,
+        p3Completed = facts.wip.progress.p3Completed,
+        thirdRecordViewed = facts.wip.progress.thirdRecordViewed,
     )
 
     fun store(progress: RunProgress): RunProgressData {
@@ -219,6 +232,8 @@ object RunProgressMapping {
                 firstRecordViewed = data.firstRecordViewed,
                 p2Completed = data.p2Completed,
                 secondRecordViewed = data.secondRecordViewed,
+                p3Completed = data.p3Completed,
+                thirdRecordViewed = data.thirdRecordViewed,
                 pendingMessages = data.pendingMessages,
             ),
         ))

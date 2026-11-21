@@ -115,3 +115,16 @@ story 전체 테스트와 assembleDebug exit 0 / 49s. 추가 저장·코덱 검�
 | INT-P2-PRESERVE | unsupportedP3ContradictionsWrongTypesAndMixedKeysKeepOriginalPreferences, failedLegacyP2MigrationIsAtomic | P3 true/false·타입·선후 모순·혼합 키·변환 저장 실패 원본 보존 성공 | P3 키 포함 형식은 지원 범위 밖 |
 | INT-P2-REGRESSION | story 전체의 ReviewResetRegressionTest, DialogueAccessTest 및 기존 저장/9엔딩 검사 | 테스트 작업 성공, assembleDebug 성공 | 전체 앱 테스트/release 미실행 |
 | INT-P2-DEVICE | B 연결 후 P2→녹음 목록→rec_01 확인→갤러리 안내→재실행, 확인 전 이탈·실패 재시도·표시 후 acknowledge 확인 | 미실행 | TODO(user): UI 연결 후 실기기 검증 |
+
+## P2 저장 확인 및 로컬 v6 재검증 (2026-11-21)
+
+`842dbd2` + `feature/p3-storage-compat` 작업 트리. TASK-A2-03 및 TASK-A3-01/A3-02 관련 일부 기준을 검증했다. 위 11월 16일 v5 결과와 별도인 Codex 실행이다. P2 3개 클래스, P3StorageCompatTest, ProgressRepositoryTest, RunProgressCodecTest, RunStorageIntegrationTest, RunIntegrationTest, ReviewResetRegressionTest, DialogueAccessTest를 필터링해 `:app:testDebugUnitTest`와 `:app:assembleDebug`를 실행했다. exit 0 / BUILD SUCCESSFUL in 2m 25s.
+
+| AC/INT ID | 날짜 | 커밋/빌드 | 기기·Android | 사전 상태·입력 | 기대 | 실제 | 통과 | 결함·재검증 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| AC-A2-01/02 · INT-P2-ACCESS | 2026-11-21 | 842dbd2 + 로컬 v6 | Windows JVM | P2ProgressTest | P2 완료와 기록 확인 분리, 확인 시 대기열 한 번 등록 | 테스트 성공 | PASS (단위) | UI 정책 연결은 별도 |
+| AC-A3-WIP-02/05 · INT-P2-FAILURE | 2026-11-21 | 동일 | Windows JVM | P2SaveConfirmationTest, 저장 후 취소 및 읽기 I/O 실패 주입 | 저장 확인 false, 후보·큐 유지, 읽기 회복 후 추가 쓰기 없이 true | 테스트 성공 | PASS (단위) | UI 재시도·화면 수명주기는 별도 |
+| AC-A3-01 · INT-P2-RESTORE | 2026-11-21 | 동일 | Windows JVM, 실제 DataStore 파일 | P2StorageTest, v5의 두 번째 기록과 순서 있는 큐를 v6로 승격 후 재개방 | 기존 회차 사실·큐·순서 복원, 없는 P3는 false | 단계별 재개방 및 v5→v6 테스트 성공 | PASS (저장 파일) | Android 프로세스 재실행은 아래 행 |
+| AC-A3-WIP-03/05 · P3 저장 호환 | 2026-11-21 | 동일 | Windows JVM, 실제 DataStore 파일 | P3StorageCompatTest/P2StorageTest/RunStorageIntegrationTest | 정상 타입 false/true 변환, 모순·타입 오류·혼합·저장 실패 원본 보존 | 테스트 성공 | PASS (저장 파일) | 원격 UI와 합친 빌드·기존 설치 전환은 미검증 |
+| AC-A3-WIP-04/05 · 회차 회귀 | 2026-11-21 | 동일 | Windows JVM | ProgressRepositoryTest, RunIntegrationTest, ReviewResetRegressionTest, DialogueAccessTest, RunProgressCodecTest | 회차 경계·새 게임·해금·과거 형식 유지 | 테스트 성공 | PASS (단위) | 전체 앱 테스트·release 미실행 |
+| INT-P2-DEVICE | 2026-11-21 | 팀 통합 빌드 필요 | 실기기 미실행 | P2 성공 직후 복귀 및 재실행 → 확인 없이 상세 이탈 → rec_01 확인 → 메시지 표시 전/표시 및 acknowledge 저장 후 각각 종료·재실행 | 완료·기록·대기 상태가 단계별로 복원되고 표시 완료 메시지는 재발송하지 않음 | 로컬 UI 연결 지점 확인 | TODO(user) | B군 연동 및 기존 팀 Preferences→v6 실기기 확인 후 재검증 |

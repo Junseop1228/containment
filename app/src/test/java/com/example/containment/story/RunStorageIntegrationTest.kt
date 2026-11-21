@@ -133,7 +133,7 @@ class RunStorageIntegrationTest {
                 assertFalse(restored.completedRuns.getValue(terminal.runId).facts.introMessageRead)
                 assertEquals(mapOf(DialogueId.D4 to ChoiceId.C), restored.currentFacts.record.choices)
                 assertEquals(result.ending, restored.completedRuns.getValue(terminal.runId).ending)
-                assertEquals(5, store.data.first()[DataStoreProgressStorage.KEY_VERSION])
+                assertEquals(6, store.data.first()[DataStoreProgressStorage.KEY_VERSION])
             }
             withStore(file) { _, storage ->
                 assertEquals(RunProgressMapping.store(source),
@@ -183,7 +183,7 @@ class RunStorageIntegrationTest {
             assertTrue(run.currentFacts.record.choices.isEmpty())
             assertFalse(run.currentFacts.evidence.requiredProgressCompleted)
             val prefs = store.data.first()
-            assertEquals(5, prefs[DataStoreProgressStorage.KEY_VERSION])
+            assertEquals(6, prefs[DataStoreProgressStorage.KEY_VERSION])
             assertNull(prefs[DataStoreProgressStorage.KEY_TUTORIAL_COMPLETED])
             assertEquals("keep", prefs[unrelated])
         }
@@ -210,7 +210,7 @@ class RunStorageIntegrationTest {
             val result = storage.loadOrMigrate("ignored", "ignored")
             assertEquals(0L, result.revision)
             assertNull(result.lastStart)
-            assertEquals(5, store.data.first()[DataStoreProgressStorage.KEY_VERSION])
+            assertEquals(6, store.data.first()[DataStoreProgressStorage.KEY_VERSION])
             assertArrayEquals(RunProgressCodec.encode(result),
                 store.data.first()[DataStoreProgressStorage.KEY_PAYLOAD])
         }

@@ -11,11 +11,19 @@ internal object HistoricalRunFixtures {
         ),
     ))
 
+    /** No P3 facts; v5 ends before the v6 P3 list. */
+    fun v5(progress: RunProgress): ByteArray {
+        require(!progress.currentFacts.wip.progress.p3Completed)
+        require(progress.completedRuns.values.none { it.facts.wip.progress.p3Completed })
+        val bytes = RunProgressCodec.encode(progress)
+        return bytes.copyOf(bytes.size - 4).also { it[7] = 5 }
+    }
+
     /** No P2 facts; v4 ends before the v5 P2 list. */
     fun v4(progress: RunProgress): ByteArray {
         require(!progress.currentFacts.wip.progress.p2Completed)
         require(progress.completedRuns.values.none { it.facts.wip.progress.p2Completed })
-        val bytes = RunProgressCodec.encode(progress)
+        val bytes = v5(progress)
         return bytes.copyOf(bytes.size - 4).also { it[7] = 4 }
     }
 
