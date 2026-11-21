@@ -60,6 +60,18 @@ object JudgeConfig {
     /** Maximum allowed age for a cached location fix in ms (10s = 10000ms). Spec: docs/spec/c-sensor-judge.md DEC-09 */
     const val LOCATION_MAX_AGE_MS: Long = 10000L
 
+    /** Default region ID for daily weather task ("SEOUL"). Spec: docs/spec/c-sensor-judge.md DEC-10 */
+    const val WEATHER_REGION_ID: String = "SEOUL"
+
+    /** Time zone for daily weather task target date calculation ("Asia/Seoul"). Spec: docs/spec/c-sensor-judge.md DEC-10 */
+    const val WEATHER_TIME_ZONE: String = "Asia/Seoul"
+
+    /** Minimum target temperature in Celsius for Nov-Dec (-2°C). Adjustable. Spec: docs/spec/c-sensor-judge.md DEC-10 */
+    const val WEATHER_TARGET_MIN_C: Int = -2
+
+    /** Maximum target temperature in Celsius for Nov-Dec (8°C). Adjustable. Spec: docs/spec/c-sensor-judge.md DEC-10 */
+    const val WEATHER_TARGET_MAX_C: Int = 8
+
     /** Max lux for low light exposure (Photo 01 / VER / L / M). Spec: P3 darkroom */
     const val P3_LOW_MAX_LUX: Float = 40.0f
     /** Min lux for middle light exposure (Photo 02 / IT / U / E). Spec: P3 darkroom */
