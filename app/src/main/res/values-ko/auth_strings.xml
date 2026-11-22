@@ -4,4 +4,7 @@
     <string name="google_auth_failed">Google 로그인에 실패했습니다. 네트워크와 계정을 확인한 뒤 다시 시도해 주세요.</string>
     <string name="google_auth_notice">Google 계정으로 로그인합니다. 게임 저장의 계정 연결은 아직 준비 중입니다.</string>
     <string name="account_save_pending">로그인되었습니다. 계정별 저장 연결을 준비 중입니다. 기존 게임 저장은 보존됩니다.</string>
+    <string name="user_profile_saving">사용자 프로필을 저장하고 있습니다…</string>
+    <string name="user_profile_saved">Firebase에 사용자 프로필을 저장했습니다.</string>
+    <string name="user_profile_unconfirmed">사용자 프로필 저장을 확인하지 못했습니다. 로그인은 유지됩니다. 연결을 확인한 뒤 다시 시도해 주세요.</string>
 </resources>

@@ -23,6 +23,15 @@
 - 준비: 팀 Firebase 프로젝트에 패키지 `com.example.containment`와 개발 SHA 등록, Google provider 활성화 후 설정 파일을 해당 worktree의 `app/google-services.json`에 직접 배치한다. 파일은 읽기·커밋 제외 대상이다.
 - 검증: `GoogleAuthenticationTest`, 기존 로비 상태·ViewModel 테스트, debug 빌드. 실제 Google 계정 선택·회전·재실행·로그아웃은 Firebase 설정 후 실기기 확인한다.
 
+### TASK-B1-07 로그인 사용자 문서 저장
+- 범위: `ui/auth/`, 로비의 프로필 저장 상태·재시도, Firestore SDK 및 `users/{uid}` 보안 규칙. TASK-B1-06의 후속이며 게임 진행 저장은 제외한다.
+- AC-B1-07-01: 실제 Google 로그인·기존 Firebase 세션 복원 후 `users/{uid}`에 `user_id`, 선택적 `display_name`을 merge 저장한다. `permanent_facts`는 생성·덮어쓰기하지 않는다.
+- AC-B1-07-02: 인증 성공과 문서 저장 성공을 구분한다. 서버 쓰기 완료를 확인한 뒤에만 저장 완료를 표시한다. 실패·시간 초과 시 로그인 상태를 유지하고 재시도한다.
+- AC-B1-07-03: 진행 중 중복 재시도는 무시하고, 로그아웃·계정 변경 뒤 늦은 결과를 새 사용자 화면에 반영하지 않는다. 개발 로그인은 Firestore에 쓰지 않는다.
+- AC-B1-07-04: 보안 규칙은 본인 사용자 문서의 단건 조회·프로필 생성/수정만 허용한다. UID 변경·영구 조건 변경·타인 접근·게임 저장 하위 컬렉션 쓰기는 거절한다.
+- 검증: 프로필 동기화 단위 테스트와 기존 인증 회귀 테스트, debug 빌드. 실제 계정 문서 확인은 Firestore 생성 및 규칙 게시 후 실기기에서 수행한다.
+- 준비: Firebase 콘솔에서 Cloud Firestore 데이터베이스 생성 후 저장소 `firestore.rules` 적용. 실제 Firebase 프로젝트에 대한 자동 배포는 이 작업에 포함하지 않는다.
+
 ## B2 퍼즐 화면·Lottie
 - TASK-B2-01 공통 퍼즐 틀 / B2-02 P1 화면 / B2-03 P2 모스부호 화면 및 P3 조도센서 빛 해독 화면 (`docs/spec/p3-light-puzzle.md`) / B2-04 P4 화면 / B2-05 Lottie 연출 / B2-06 힌트·대체 표시 검증
 - AC-B2-01 상태 주입 시 대응 표시, 중단 이벤트 전달

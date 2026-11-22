@@ -1,0 +1,27 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{uid} {
+      function isOwner() {
+        return request.auth != null && request.auth.uid == uid;
+      }
+
+      function validProfile() {
+        return request.resource.data.user_id == uid
+          && (!('display_name' in request.resource.data)
+            || request.resource.data.display_name is string);
+      }
+
+      allow get: if isOwner();
+      allow create: if isOwner()
+        && request.resource.data.keys().hasAll(['user_id'])
+        && request.resource.data.keys().hasOnly(['user_id', 'display_name'])
+        && validProfile();
+      allow update: if isOwner()
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['user_id', 'display_name'])
+        && validProfile();
+    }
+    // All other paths and operations, including game-save subcollections, are denied.
+  }
+}

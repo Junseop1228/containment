@@ -48,6 +48,7 @@ import com.example.containment.ui.theme.DarkBackground
 import com.example.containment.ui.theme.PanelBackground
 import com.example.containment.ui.theme.TextMuted
 import com.example.containment.ui.theme.TextPrimary
+import com.example.containment.ui.auth.UserProfileStatus
 
 @Composable
 fun LobbyScreen(
@@ -67,6 +68,8 @@ fun LobbyScreen(
     onConfirmResetRecovery: () -> Unit = {},
     onRetryAction: () -> Unit = {},
     gameActionsEnabled: Boolean = true,
+    userProfileStatus: UserProfileStatus = UserProfileStatus.Idle,
+    onRetryUserProfile: () -> Unit = {},
 ) {
     val scrollState = rememberScrollState()
 
@@ -180,6 +183,26 @@ fun LobbyScreen(
                     fontWeight = FontWeight.Medium,
                     fontSize = 14.sp
                 )
+
+                if (userProfileStatus != UserProfileStatus.Idle) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = stringResource(
+                            when (userProfileStatus) {
+                                UserProfileStatus.Saving -> R.string.user_profile_saving
+                                UserProfileStatus.Saved -> R.string.user_profile_saved
+                                else -> R.string.user_profile_unconfirmed
+                            },
+                        ),
+                        color = if (userProfileStatus == UserProfileStatus.Unconfirmed) AlertRed else TextMuted,
+                        fontSize = 12.sp,
+                    )
+                    if (userProfileStatus == UserProfileStatus.Unconfirmed) {
+                        TextButton(onClick = onRetryUserProfile, enabled = !isBusy) {
+                            Text(stringResource(R.string.retry))
+                        }
+                    }
+                }
             }
 
             Spacer(modifier = Modifier.height(24.dp))

@@ -29,6 +29,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.containment.story.DataStoreProgressStorage
 import com.example.containment.ui.auth.FirebaseGoogleAuthSession
+import com.example.containment.ui.auth.FirebaseUserProfileStore
 import com.example.containment.ui.auth.GoogleTokenResult
 import com.example.containment.story.InitializationState
 import com.example.containment.story.MessageId
@@ -147,11 +148,13 @@ private fun ActualNavHost(
     val viewModel: TitleLobbyViewModel = viewModel()
     val stateHolder: TitleLobbyStateHolder = viewModel.stateHolder
     val uiState by viewModel.state.collectAsState()
+    val userProfileStatus by viewModel.userProfileStatus.collectAsState()
+    val userProfileStore = remember { FirebaseUserProfileStore() }
     val googleAuth = remember(context.applicationContext) {
         FirebaseGoogleAuthSession.create(context.applicationContext)
     }
     LaunchedEffect(googleAuth) {
-        viewModel.restoreGoogleSession(googleAuth)
+        viewModel.restoreGoogleSession(googleAuth, userProfileStore)
     }
 
     var firstMessage by rememberSaveable(
@@ -251,7 +254,7 @@ private fun ActualNavHost(
             TitleSignInScreen(
                 status = uiState.signInStatus,
                 onSignInRequested = {
-                    viewModel.requestGoogleSignIn(googleAuth) { complete ->
+                    viewModel.requestGoogleSignIn(googleAuth, userProfileStore) { complete ->
                         scope.launch {
                             try {
                                 complete(googleAuth.requestToken(context))
@@ -280,6 +283,8 @@ private fun ActualNavHost(
                 saveCheckStatus = saveCheckStatus,
                 actionStatus = uiState.actionStatus,
                 gameActionsEnabled = uiState.canUseLocalSave,
+                userProfileStatus = userProfileStatus,
+                onRetryUserProfile = viewModel::retryUserProfile,
                 showOverwriteDialog = uiState.showOverwriteDialog,
                 showResetRecoveryDialog = uiState.showResetRecoveryDialog,
                 onNewGameClicked = {

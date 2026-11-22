@@ -455,3 +455,35 @@ story 전체 테스트와 assembleDebug exit 0 / 49s. 추가 저장·코덱 검�
 ### Firebase 버전 하향 후 최종 재검증
 
 사용자 요청으로 Firebase BoM을 34.0.0으로 낮췄다. Google Services 4.6.0 및 앱 모듈 직접 적용은 유지했다. 사용자 설정 파일이 배치된 상태에서 `:app:testDebugUnitTest :app:assembleDebug --console=plain` 실행 결과 BUILD SUCCESSFUL, XML 집계 201 tests / 0 failures / 0 errors / 0 skipped. Kotlin metadata 충돌은 해결됐다. 실제 Google 계정 인증·기기 회전·앱 재실행·로그아웃은 여전히 TODO(user)이며 이 빌드 결과로 인증 성공을 대신 확인하지 않는다.
+
+## 2026-11-22 TASK-B1-07 사용자 문서 연결
+
+기본 저장소를 최신 원격 main `85ef16b` 기준 `feature/task-b1-06-google-auth`로 전환했다. TASK-B1-06 변경은 로컬 커밋 `d27fd66`으로 보존했다. 실제 사용자 문서 연결은 해당 브랜치에서 후속 변경했다. Firebase 콘솔의 Firestore는 사용자 응답 기준 아직 생성 전이며 실제 DB에 배포하거나 사용자 문서를 만들었다고 검증하지 않는다.
+
+- 실행: `:app:testDebugUnitTest :app:assembleDebug --console=plain` → BUILD SUCCESSFUL.
+- XML 집계: 210 tests / 0 failures / 0 errors / 0 skipped. 신규 `UserProfileSyncTest` 9개 통과.
+- 규칙 실행: `firebase emulators:exec --only auth,firestore --project demo-containment-users "node scripts/test-user-profile-rules.mjs"` → 19 checks passed, exit 0. CLI 14.12.1, 로컬 Auth/Firestore 에뮬레이터 사용 후 정상 종료. 실제 프로젝트에 접속하지 않는다.
+- `git diff --check` 통과. `story/`, `sensor/`, `judge/` 및 게임 저장 형식은 변경하지 않았다.
+
+| 기준 | 자동 검증 | 결과 | 실서버·실기기 |
+| --- | --- | --- | --- |
+| AC-B1-07-01 프로필 merge | `profilePatchPreservesExistingFactsAndMissingName`, `restoredSessionSyncsOnceAndLogoutClearsProfileStatus`; 규칙 emulator의 본인 생성·이름 수정·영구 사실 보존 확인 | PASS(자동) | TODO(user): 실제 로그인 후 users 문서의 user_id/표시 이름 확인 |
+| AC-B1-07-02 서버 확인·재시도 | `pendingWriteIsNotReportedAsSavedAndRetryIsDeduplicated`, `failedWriteCanRetryWithoutChangingUser`, `offlineWriteTimesOutAndRemainsRetryable`, `authenticatedUserReachesLobbyEvenWhenProfileWriteFailsAndCanRetry` | PASS(fake store) | TODO(user): 네트워크 차단 후 Unconfirmed·로그인 유지·재시도 성공 확인 |
+| AC-B1-07-03 수명주기·계정 경계 | `logoutDiscardsLateCompletion`, `oldAccountFailureCannotReplaceNewAccountSuccess`, `developmentSessionNeverStartsProfileSync` 및 인증 회귀 테스트 | PASS(자동) | TODO(user): 실제 로그인·회전·로그아웃 후 표시와 중복 문서 부재 확인 |
+| AC-B1-07-04 소유권·필드 규칙 | 에뮬레이터 19항목: 미인증/타인 조회·쓰기·목록·삭제 거절, UID 변경·잘못된 이름 타입·추가 필드·영구 조건 변경 거절, 게임 저장/엔딩 하위 쓰기 거절 | PASS(local emulator) | TODO(user): 실제 프로젝트에 동일 규칙 게시 후 확인 |
+
+### 사용자 준비 및 실기기 확인
+
+1. 동일 Firebase 프로젝트의 Cloud Firestore 데이터베이스를 생성하고 `firestore.rules`를 콘솔 Rules에서 게시한다. 기존 규칙이 있다면 영향 검토 후 통합한다. 테스트 모드의 전체 공개 규칙을 사용하지 않는다.
+2. 실제 Google 로그인 시 로비에 사용자 프로필 저장 상태가 표시되는지 확인한다. `User profile saved` 또는 한국어 완료 안내 이후 콘솔 `users/{Firebase UID}`에 user_id와 선택적 display_name이 존재해야 한다. permanent_facts는 이번 클라이언트가 만들지 않는다.
+3. 앱 종료·재실행 후 기존 Firebase 세션으로 같은 문서가 갱신되고 다른 사용자 문서가 생성되지 않는지 확인한다. 프로필 저장 중 회전·로그아웃·계정 변경을 시도하고 이전 결과가 새 사용자 상태를 바꾸지 않는지 확인한다.
+4. 네트워크 차단/규칙 거부에서 프로필 저장은 Unconfirmed가 되지만 로그인은 유지되어야 한다. 네트워크·규칙을 복구하고 Retry 후 저장 확인이 가능한지 확인한다. SDK의 대기 쓰기는 확인 제한 시간 이후에도 서버에 도착할 수 있다.
+5. 개발 로그인은 Firestore 문서를 만들지 않고 기존 게임 저장의 계정 귀속도 수행하지 않는다. game_saves·ending_history는 이번 범위에서 만들지 않는다.
+
+실기기 항목은 모두 TODO(user). 검토 후 `agent-log` 스킬로 주간 개인 로그에 기록한다.
+
+### 사용자 확인 및 PR 인수인계
+
+2026-11-22 사용자가 "로그인은 되고 유저저장도 되는데" 및 "로그인은 확인했어"라고 보고했다. Google 로그인과 Firestore users 문서 저장은 사용자 확인 PASS로 갱신한다. 기기/OS, 로그아웃·재실행·회전·오프라인·계정 전환·실서버 접근 규칙 검증은 추가 보고가 없어 TODO(user)를 유지한다.
+
+실제 계정에서 New Game이 진행되지 않는 점은 개발 세션 전용 `canUseLocalSave` 제한으로 확인했다. 이 PR은 인증/프로필만 연결하며 진행 잠금 해제를 구현하지 않는다. A군 저장 준비 API와 B군 UI 후속 연결은 `docs/spec/account-save-handoff.md` 체크리스트로 인수인계한다.

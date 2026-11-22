@@ -75,7 +75,7 @@ class FirebaseGoogleAuthSession private constructor(
     }
 
     companion object {
-        /** Missing configuration is supported so an unconfigured checkout still builds. */
+        /** Missing OAuth resources produce a sign-in error rather than a simulated session. */
         @SuppressLint("DiscouragedApi")
         fun create(context: Context): FirebaseGoogleAuthSession {
             val appContext = context.applicationContext
@@ -93,7 +93,7 @@ class FirebaseGoogleAuthSession private constructor(
 
 private fun FirebaseUser.toAuthUser() = AuthUser(uid, displayName, email)
 
-private suspend fun <T> Task<T>.awaitResult(): T = suspendCancellableCoroutine { continuation ->
+internal suspend fun <T> Task<T>.awaitResult(): T = suspendCancellableCoroutine { continuation ->
     addOnCompleteListener { task ->
         if (continuation.isActive) {
             if (task.isSuccessful) continuation.resume(task.result)
