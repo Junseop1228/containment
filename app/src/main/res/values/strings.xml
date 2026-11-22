@@ -1,3 +1,45 @@
 <resources>
     <string name="app_name">containment</string>
+
+    <!-- Title & Sign In -->
+    <string name="title_containment">CONTAINMENT</string>
+    <string name="title_subtitle">REMNANT OF ISOLATION</string>
+    <string name="sign_in_with_google">Sign in with Google</string>
+    <string name="sign_in_processing">Connecting to Google Auth…</string>
+    <string name="sign_in_failed">Authentication Failed</string>
+    <string name="sign_in_canceled">Authentication canceled. Ready to retry.</string>
+    <string name="sign_in_unlinked_notice">Google Sign-In integration pending (waiting for auth provider).</string>
+    <string name="dev_simulate_sign_in">[DEV] Simulate Sign-In</string>
+
+    <!-- Lobby -->
+    <string name="lobby_header_account">OPERATOR IDENTITY</string>
+    <string name="lobby_signed_in_as">Signed in as %1$s</string>
+    <string name="lobby_unknown_operator">Operator %1$s</string>
+    <string name="lobby_anonymous_operator">Authenticated Operator</string>
+    <string name="lobby_checking_save">Checking system save memory…</string>
+    <string name="lobby_save_check_failed">Failed to read saved game status.</string>
+    <string name="lobby_reset_to_recover">Reset Save &amp; Recover</string>
+
+    <!-- Actions -->
+    <string name="new_game">New Game</string>
+    <string name="continue_game">Continue</string>
+    <string name="sign_out">Sign Out</string>
+    <string name="retry">Retry</string>
+
+    <!-- Overwrite Dialog -->
+    <string name="dialog_overwrite_title">Start New Game?</string>
+    <string name="dialog_overwrite_body">Starting a new game will overwrite your existing saved progress. This action cannot be undone.</string>
+    <string name="dialog_cancel">Cancel</string>
+    <string name="dialog_confirm_new_game">Start New Game</string>
+
+    <!-- Recovery Reset Dialog -->
+    <string name="dialog_recovery_title">Corrupted Save Memory Detected</string>
+    <string name="dialog_recovery_body">Unable to read saved progress due to corrupted or invalid data format. Would you like to reset save memory and start a new game?</string>
+    <string name="dialog_confirm_recovery">Reset Save &amp; Start New</string>
+
+    <!-- Statuses -->
+    <string name="status_resetting">Initializing new system session…</string>
+    <string name="status_restoring">Restoring previous system session…</string>
+    <string name="status_signing_out">Signing out of operator session…</string>
+    <string name="action_failed">Operation failed. Please try again.</string>
 </resources>
