@@ -19,6 +19,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,6 +50,8 @@ fun RecordDetailScreen(
 ) {
     val scope = rememberCoroutineScope()
     val recordTarget = if (recordId == "CR-9093-C") RecordId.THIRD_WORKSHOP_RECORD else RecordId.FIRST_WORKSHOP_RECORD
+    val progressAction = rememberProgressAction(repository, ProgressEvent.RecordViewed(recordTarget), onSaved = onClose)
+    val status by progressAction.status.collectAsState()
 
     Column(
         modifier = Modifier
@@ -150,14 +154,15 @@ fun RecordDetailScreen(
             )
         }
 
-        // Close Record Button (Explicit confirmation triggers RecordViewed event)
+        ProgressSaveError(progressAction)
+        // Only a durable record confirmation permits leaving this screen.
         Button(
             onClick = {
                 scope.launch {
-                    repository?.dispatch(ProgressEvent.RecordViewed(recordTarget))
-                    onClose()
+                    progressAction.submit()
                 }
             },
+            enabled = status !is ProgressActionStatus.Saving && progressAction.isCurrentRun(),
             modifier = Modifier
                 .fillMaxWidth()
                 .height(52.dp),

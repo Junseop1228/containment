@@ -30,6 +30,7 @@ import androidx.navigation.navArgument
 import com.example.containment.story.DataStoreProgressStorage
 import com.example.containment.story.InitializationState
 import com.example.containment.story.MessageId
+import com.example.containment.story.SaveStatus
 import com.example.containment.story.ProgressRepository
 import com.example.containment.story.ProgressSnapshot
 import com.example.containment.story.PuzzleId
@@ -39,6 +40,9 @@ import com.example.containment.ui.screens.FirstContactScreen
 import com.example.containment.ui.screens.FirstMessageUiState
 import com.example.containment.ui.screens.IntroScreen
 import com.example.containment.ui.screens.LobbyScreen
+import com.example.containment.ui.screens.savedProgressSnapshot
+import com.example.containment.ui.screens.MessageDisplayStateHolder
+import com.example.containment.ui.screens.ProgressActionStatus
 import com.example.containment.ui.screens.MessagesScreen
 import com.example.containment.ui.screens.RecordDetailScreen
 import com.example.containment.ui.screens.ResetErrorScreen
@@ -102,7 +106,6 @@ fun AppNavigation(
     val context = LocalContext.current
     val repository = remember { AppContainer.getRepository(context) }
     val initializationState by repository.initializationState.collectAsState()
-    val snapshot by repository.snapshot.collectAsState()
 
     LaunchedEffect(Unit) {
         repository.loadInitialData()
@@ -111,7 +114,6 @@ fun AppNavigation(
     ActualNavHost(
         navController = navController,
         repository = repository,
-        snapshot = snapshot,
         initializationState = initializationState
     )
 }
@@ -120,9 +122,17 @@ fun AppNavigation(
 private fun ActualNavHost(
     navController: NavHostController,
     repository: ProgressRepository,
-    snapshot: ProgressSnapshot,
     initializationState: InitializationState
 ) {
+    val runProgress by repository.runProgress.collectAsState()
+    val saveStatus by repository.saveStatus.collectAsState()
+    val pendingSave by repository.pendingSave.collectAsState()
+    val runId = runProgress?.currentFacts?.runId
+    val introMessageRead = runProgress?.currentFacts?.introMessageRead == true
+    var snapshot by remember(runId) { mutableStateOf(ProgressSnapshot()) }
+    LaunchedEffect(runProgress, saveStatus, pendingSave) {
+        savedProgressSnapshot(repository)?.let { snapshot = it }
+    }
     val scope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
     val lifecycleState by lifecycleOwner.lifecycle.currentStateAsState()
@@ -135,6 +145,7 @@ private fun ActualNavHost(
     val uiState by viewModel.state.collectAsState()
 
     var firstMessage by rememberSaveable(
+        runId,
         stateSaver = listSaver<FirstMessageUiState, Any>(
             save = { listOf(it.arrivedAtMillis ?: -1L, it.bannerDismissed, it.isRead) },
             restore = {
@@ -152,6 +163,13 @@ private fun ActualNavHost(
             viewModel.consumePendingSessionReset()
             firstMessage = FirstMessageUiState()
         }
+    }
+
+    LaunchedEffect(runId, introMessageRead, firstMessage.arrivedAtMillis) {
+        firstMessage = firstMessage.copy(
+            isRead = introMessageRead,
+            bannerDismissed = introMessageRead || firstMessage.bannerDismissed,
+        )
     }
 
     val hasSavedProgress = snapshot.progress.tutorialCompleted ||
@@ -180,6 +198,10 @@ private fun ActualNavHost(
 
     fun safeNavigate(action: () -> Unit): Boolean {
         if (navController.currentBackStackEntry?.lifecycle?.currentState == Lifecycle.State.RESUMED) {
+            val run = repository.runProgress.value
+            if (run != null && repository.pendingSave.value == null && repository.saveStatus.value is SaveStatus.Saved &&
+                repository.runProgress.value === run
+            ) snapshot = run.currentFacts.wip
             action()
             return true
         }
@@ -332,16 +354,16 @@ private fun ActualNavHost(
         ) { backStackEntry ->
             val conversationId = backStackEntry.arguments?.getString("conversationId")
             
-            LaunchedEffect(conversationId, snapshot.pendingMessages) {
-                if (conversationId == "UNKNOWN" && snapshot.pendingMessages.isNotEmpty()) {
-                    val head = snapshot.pendingMessages.first()
-                    repository.acknowledgeMessage(head)
-                }
+            val screenRunId = rememberSaveable { runId.orEmpty() }
+            val displayState = remember(screenRunId) { MessageDisplayStateHolder(repository, screenRunId) }
+            val displayStatus by displayState.status.collectAsState()
+            fun confirmDisplayed(messageId: MessageId?) {
+                scope.launch { displayState.confirm(messageId) }
             }
 
-            val hasPostP1Message = snapshot.progress.firstRecordViewed || snapshot.progress.p1Completed
-            val hasPostP2Message = snapshot.progress.secondRecordViewed || snapshot.progress.p2Completed
-            val hasPostP3Message = snapshot.progress.thirdRecordViewed || snapshot.progress.p3Completed
+            val hasPostP1Message = snapshot.progress.firstRecordViewed
+            val hasPostP2Message = snapshot.progress.secondRecordViewed
+            val hasPostP3Message = snapshot.progress.thirdRecordViewed
 
             MessagesScreen(
                 initialConversationId = conversationId,
@@ -350,9 +372,13 @@ private fun ActualNavHost(
                 hasPostP1Message = hasPostP1Message,
                 hasPostP2Message = hasPostP2Message,
                 hasPostP3Message = hasPostP3Message,
-                onFirstMessageRead = {
-                    firstMessage = firstMessage.read()
-                },
+                introMessageRead = introMessageRead,
+                pendingMessageId = snapshot.pendingMessages.firstOrNull(),
+                messageSaveError = (displayStatus as? ProgressActionStatus.Failed)?.message,
+                messageSaveBusy = displayStatus is ProgressActionStatus.Saving,
+                onRetryMessageSave = { scope.launch { displayState.retry() } },
+                onMessageDisplayed = ::confirmDisplayed,
+                onFirstMessageRead = {},
                 onNavigateToHome = ::returnHome
             )
         }
@@ -366,15 +392,15 @@ private fun ActualNavHost(
                     }
                 }
             }
-            val isP1Unlocked = snapshot.progress.p1Completed || (snapshot.progress.tutorialCompleted && firstMessage.isRead)
-            val hasPostP1Message = snapshot.progress.firstRecordViewed || snapshot.progress.p1Completed
-            val hasPostP2Message = snapshot.progress.secondRecordViewed || snapshot.progress.p2Completed
-            val hasPostP3Message = snapshot.progress.thirdRecordViewed || snapshot.progress.p3Completed
+            val isP1Unlocked = snapshot.progress.p1Completed || (snapshot.progress.tutorialCompleted && introMessageRead)
+            val hasPostP1Message = snapshot.progress.firstRecordViewed
+            val hasPostP2Message = snapshot.progress.secondRecordViewed
+            val hasPostP3Message = snapshot.progress.thirdRecordViewed
             val notificationPreview = when {
                 snapshot.pendingMessages.contains(MessageId.THIRD_UNKNOWN_MESSAGE) || hasPostP3Message ->
                     "The photos in the gallery... they hold the remembrance of what happened before isolation."
                 snapshot.pendingMessages.contains(MessageId.SECOND_UNKNOWN_MESSAGE) || hasPostP2Message ->
-                    "Check the recordings in the voice recorder app. There is an unplayed transmission wave file."
+                    "The Morse signal transmission has been decrypted. Check the camera album in the gallery app."
                 snapshot.pendingMessages.contains(MessageId.FIRST_UNKNOWN_MESSAGE) || hasPostP1Message ->
                     "The signal alignment protocol verified the operator interface. Check the recovered work files."
                 else -> "Is anyone there? I can't control anything except messages."
@@ -463,8 +489,10 @@ private fun ActualNavHost(
                     },
                     onPuzzleSuccess = { _ ->
                         safeNavigate {
-                            navController.navigate(Routes.RECORDER) {
-                                popUpTo(Routes.PUZZLE_P2) { inclusive = true }
+                            if (!navController.popBackStack(Routes.RECORDER, inclusive = false)) {
+                                navController.navigate(Routes.RECORDER) {
+                                    popUpTo(Routes.PUZZLE_P2) { inclusive = true }
+                                }
                             }
                         }
                     }

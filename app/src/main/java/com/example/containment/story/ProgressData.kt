@@ -14,11 +14,11 @@ data class ProgressData(
     val tutorialCompleted: Boolean = false,
     val p1Completed: Boolean = false,
     val firstRecordViewed: Boolean = false,
+    val pendingMessages: List<String> = emptyList(),
     val p2Completed: Boolean = false,
     val secondRecordViewed: Boolean = false,
     val p3Completed: Boolean = false,
     val thirdRecordViewed: Boolean = false,
-    val pendingMessages: List<String> = emptyList(),
 ) {
     @Throws(UnsupportedSchemaVersionException::class, InvalidProgressDataException::class)
     fun toSnapshot(): ProgressSnapshot {
@@ -32,19 +32,13 @@ data class ProgressData(
         if (firstRecordViewed && !p1Completed) {
             throw InvalidProgressDataException("Inconsistent progress: firstRecordViewed is true but p1Completed is false")
         }
-        if (p2Completed && !firstRecordViewed) {
-            throw InvalidProgressDataException("Inconsistent progress: p2Completed is true but firstRecordViewed is false")
-        }
-        if (secondRecordViewed && !p2Completed) {
-            throw InvalidProgressDataException("Inconsistent progress: secondRecordViewed is true but p2Completed is false")
-        }
-        if (p3Completed && !secondRecordViewed) {
-            throw InvalidProgressDataException("Inconsistent progress: p3Completed is true but secondRecordViewed is false")
-        }
-        if (thirdRecordViewed && !p3Completed) {
-            throw InvalidProgressDataException("Inconsistent progress: thirdRecordViewed is true but p3Completed is false")
-        }
 
+        if ((p2Completed && !firstRecordViewed) || (secondRecordViewed && !p2Completed)) {
+            throw InvalidProgressDataException("Inconsistent P2 progress")
+        }
+        if ((p3Completed && !secondRecordViewed) || (thirdRecordViewed && !p3Completed)) {
+            throw InvalidProgressDataException("Inconsistent P3 progress")
+        }
         val state = ProgressState(
             tutorialCompleted = tutorialCompleted,
             p1Completed = p1Completed,

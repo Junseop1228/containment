@@ -1,6 +1,6 @@
 package com.example.containment.ui.screens
 
-/** Temporary presentation state until the story/save contract is connected. */
+/** Banner presentation state; runtime read/unlock authority comes from the saved run. */
 data class FirstMessageUiState(
     val arrivedAtMillis: Long? = null,
     val bannerDismissed: Boolean = false,

@@ -3,6 +3,8 @@ package com.example.containment.ui
 import com.example.containment.navigation.Routes
 import com.example.containment.story.ProgressData
 import com.example.containment.story.ProgressRepository
+import com.example.containment.story.RunProgress
+import com.example.containment.story.RunProgressMapping
 import com.example.containment.story.ProgressStorage
 import com.example.containment.ui.screens.LobbyActionStatus
 import com.example.containment.ui.screens.SignInResult
@@ -19,6 +21,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import kotlin.time.Duration.Companion.milliseconds
@@ -30,10 +33,13 @@ class TitleLobbyViewModelTest {
     private lateinit var viewModel: TitleLobbyViewModel
     private lateinit var testScope: CoroutineScope
 
+    @After
+    fun tearDown() = runBlocking { repository.close() }
+
     @Before
     fun setUp() {
         fakeStorage = FakeProgressStorage()
-        repository = ProgressRepository(fakeStorage)
+        repository = ProgressRepository(fakeStorage, dispatcher = Dispatchers.Unconfined)
         testScope = CoroutineScope(Dispatchers.Unconfined)
         viewModel = TitleLobbyViewModel(externalScope = testScope)
     }
@@ -105,21 +111,26 @@ class TitleLobbyViewModelTest {
 
     private class FakeProgressStorage : ProgressStorage {
         var data: ProgressData? = null
+        private var disk: RunProgress? = null
         var readError: Throwable? = null
         var writeError: Throwable? = null
 
-        override suspend fun readData(): ProgressData? {
+        override suspend fun loadOrMigrate(runId: String, localOwnerId: String): RunProgress {
             readError?.let { throw it }
-            return data
+            return disk ?: RunProgressMapping.fromV1(data ?: ProgressData(), runId, localOwnerId).also { disk = it }
         }
 
-        override suspend fun writeData(data: ProgressData) {
+        override suspend fun readCurrent(): RunProgress {
+            readError?.let { throw it }
+            return checkNotNull(disk)
+        }
+
+        override suspend fun writeData(data: RunProgress, expectedRevision: Long) {
             writeError?.let { throw it }
-            this.data = data
+            check(disk!!.revision == expectedRevision)
+            disk = data
+            this.data = ProgressData.fromSnapshot(data.currentFacts.wip)
         }
 
-        override suspend fun clear() {
-            this.data = null
-        }
     }
 }

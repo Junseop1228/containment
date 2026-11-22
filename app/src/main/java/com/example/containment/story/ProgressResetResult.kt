@@ -7,4 +7,6 @@ sealed interface ProgressResetResult {
     data class DiskFailed(val cause: Throwable) : ProgressResetResult
 
     data object NotInitialized : ProgressResetResult
+
+    data class Rejected(val reason: RunCommandRejection) : ProgressResetResult
 }
