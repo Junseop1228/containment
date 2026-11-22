@@ -11,6 +11,18 @@
 - AC-B1-02 새 게임에서 실제 센서로 WIP 경로 완주
 - AC-B1-03 연속 탭·뒤로가기로 잠금 우회·중복 화면 없음
 
+### TASK-B1-06 실제 Google 인증 연결
+- 범위: B군 `ui/auth/`, 타이틀·로비 상태 및 Navigation, 빌드 설정. 저장 계층 및 서버 백업은 후속 A군 연결 작업이다.
+- 연결: `docs/spec/contracts.md` 1.5절. Credential Manager의 명시적 Google 버튼 흐름으로 받은 토큰을 Firebase Auth에서 인증한다.
+- AC-B1-06-01: 사용자 요청으로 Google Services 플러그인을 앱에 직접 적용한다. 빌드 전에 제외 대상 설정 파일을 준비해야 한다. 실행 가능한 빌드에서 OAuth 설정이 부족하면 안내를 표시하며 가짜 성공을 만들지 않는다.
+- AC-B1-06-02: 인증된 Firebase UID만 로비 사용자로 반영한다. 취소·실패 후 재시도 가능하며 SDK 오류 원문·토큰을 노출하지 않는다.
+- AC-B1-06-03: 중복 탭·중복 picker 결과는 한 번만 처리한다. picker 화면 재생성 취소 후 재시도하며 토큰 교환은 ViewModel에서 유지한다.
+- AC-B1-06-04: 앱 진입 시 기존 Firebase 세션을 한 번 복원한다. 로그아웃 시 provider 상태와 Firebase 세션을 정리하며 실패 시 로컬 인증 상태를 유지한다.
+- AC-B1-06-05: 실제 계정은 A군의 계정별 저장 연결 전까지 New Game/Continue/복구 리셋을 실행할 수 없다. 개발용 세션과 실제 Firebase 세션을 구분하며 기존 저장은 삭제하지 않는다.
+- 제외: 기존 저장 귀속 확인 UI·귀속 원장, UID별 Repository 전환, 서버 테이블·보안 규칙·백업, 로컬 Continue 목적지 결정. 해당 부분은 A군 저장 변경과 연결 계약이 필요하다.
+- 준비: 팀 Firebase 프로젝트에 패키지 `com.example.containment`와 개발 SHA 등록, Google provider 활성화 후 설정 파일을 해당 worktree의 `app/google-services.json`에 직접 배치한다. 파일은 읽기·커밋 제외 대상이다.
+- 검증: `GoogleAuthenticationTest`, 기존 로비 상태·ViewModel 테스트, debug 빌드. 실제 Google 계정 선택·회전·재실행·로그아웃은 Firebase 설정 후 실기기 확인한다.
+
 ## B2 퍼즐 화면·Lottie
 - TASK-B2-01 공통 퍼즐 틀 / B2-02 P1 화면 / B2-03 P2 모스부호 화면 및 P3 조도센서 빛 해독 화면 (`docs/spec/p3-light-puzzle.md`) / B2-04 P4 화면 / B2-05 Lottie 연출 / B2-06 힌트·대체 표시 검증
 - AC-B2-01 상태 주입 시 대응 표시, 중단 이벤트 전달

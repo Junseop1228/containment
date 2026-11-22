@@ -66,6 +66,7 @@ fun LobbyScreen(
     onDismissResetRecoveryDialog: () -> Unit = {},
     onConfirmResetRecovery: () -> Unit = {},
     onRetryAction: () -> Unit = {},
+    gameActionsEnabled: Boolean = true,
 ) {
     val scrollState = rememberScrollState()
 
@@ -269,6 +270,15 @@ fun LobbyScreen(
                     }
                 }
 
+                !gameActionsEnabled -> {
+                    Text(
+                        text = stringResource(R.string.account_save_pending),
+                        color = TextMuted,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(bottom = 16.dp),
+                    )
+                }
+
                 saveCheckStatus is SaveCheckStatus.Error -> {
                     Column(
                         modifier = Modifier
@@ -307,7 +317,7 @@ fun LobbyScreen(
                                     fontSize = 13.sp
                                 )
                             }
-                            TextButton(onClick = onShowResetRecoveryDialog) {
+                            TextButton(onClick = onShowResetRecoveryDialog, enabled = gameActionsEnabled) {
                                 Text(
                                     text = stringResource(R.string.lobby_reset_to_recover),
                                     color = AlertRed,
@@ -364,7 +374,7 @@ fun LobbyScreen(
                 // Continue Button (Primary highlighted action when save exists)
                 Button(
                     onClick = onContinueClicked,
-                    enabled = !isBusy,
+                    enabled = gameActionsEnabled && !isBusy,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(52.dp),
@@ -390,7 +400,7 @@ fun LobbyScreen(
                 // New Game Button (Secondary outlined action when save exists)
                 OutlinedButton(
                     onClick = onNewGameClicked,
-                    enabled = !isBusy,
+                    enabled = gameActionsEnabled && !isBusy,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp),
@@ -409,7 +419,7 @@ fun LobbyScreen(
                 // New Game Button (Primary action when NO save exists)
                 Button(
                     onClick = onNewGameClicked,
-                    enabled = !isBusy && (saveCheckStatus !is SaveCheckStatus.Error),
+                    enabled = gameActionsEnabled && !isBusy && (saveCheckStatus !is SaveCheckStatus.Error),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(52.dp),
@@ -460,6 +470,7 @@ fun LobbyScreen(
             confirmButton = {
                 Button(
                     onClick = onConfirmNewGame,
+                    enabled = gameActionsEnabled,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = AlertRed,
                         contentColor = DarkBackground
@@ -512,6 +523,7 @@ fun LobbyScreen(
             confirmButton = {
                 Button(
                     onClick = onConfirmResetRecovery,
+                    enabled = gameActionsEnabled,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = AlertRed,
                         contentColor = DarkBackground

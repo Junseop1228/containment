@@ -417,3 +417,41 @@ story 전체 테스트와 assembleDebug exit 0 / 49s. 추가 저장·코덱 검�
 6. 저장 지연·실패 상황에서 퍼즐/기록 화면이 유지되고 같은 요청 재시도로만 진행되는지 확인한다. 백그라운드에서는 이동하지 않고 복귀 후 한 번만 이동하는지, 새 회차 뒤 이전 화면 요청이 새 진행을 바꾸지 않는지 확인한다.
 
 주의: 구버전 main에서 P3 성공 직후 이미 THIRD_UNKNOWN_MESSAGE를 등록한 저장은 PR #28의 엄격한 변환에서 INVALID_PROGRESS가 되는 기존 결함이 남아 있다. 원본은 보존되며, 이 통합에서 데이터를 삭제하거나 thirdRecordViewed를 임의로 확정하지 않았다. 해당 업그레이드 시나리오는 해결/검증 완료로 표시하지 않는다. D3~D5 해금은 #33을 가져오지 않고 #28의 CONTENT_UNASSIGNED 정책을 유지한다.
+
+## 2026-11-22 TASK-B1-06 Google 인증 연결
+
+기준: 원격 main과 동일한 `85ef16b`에서 분기한 `feature/task-b1-06-google-auth`. `verify-ac` 워크플로로 검증했다. Firebase 설정은 사용자 준비 전 상태로 실제 계정 인증·실기기 확인은 하지 않았다.
+
+- 실행: `:app:testDebugUnitTest :app:assembleDebug --console=plain`.
+- 결과: BUILD SUCCESSFUL. XML 집계 201 tests / 0 failures / 0 errors / 0 skipped. 신규 `GoogleAuthenticationTest` 10개 모두 통과.
+- 첫 빌드의 Firebase BoM 35.2.0 / Auth 25.0.0은 Kotlin metadata 2.4로 인해 기존 컴파일러와 충돌했다. 기존 도구 버전을 변경하지 않고 BoM 34.0.0으로 고정한 최종 빌드가 통과했다.
+- `story/`, `sensor/`, `judge/` 및 기존 저장 형식은 변경하지 않았다. 서버 백업·계정별 저장 연결은 미구현이며 실제 계정의 저장 조작은 차단된다.
+
+| 기준 | 자동 검증 근거 | 결과 | 수동 확인 |
+| --- | --- | --- | --- |
+| AC-B1-06-01 설정 없는 빌드 | 설정 파일 없는 checkout의 debug 빌드 성공. `missingConfigurationDoesNotExchangeTokenAndCanRetry` 성공 | PASS(빌드·상태 처리); 실제 안내 TODO(user) | 설정 없이 Google 버튼을 눌러 안내·재시도를 확인 |
+| AC-B1-06-02 성공·실패·취소 | `successfulExchangeUsesAuthenticatedUidAndBlocksUnboundSave`, `cancelledPickerAllowsRetry`, `exchangeFailureDoesNotExposeProviderException` 성공 | PASS(fake provider); 실제 인증 TODO(user) | 설정 후 Google 계정 선택·취소·네트워크 실패·재시도 확인 |
+| AC-B1-06-03 중복·수명주기 | `duplicatePickerResultAndRapidTapExchangeOnlyOnce` 성공. picker 화면 scope와 교환 ViewModel scope 분리 정적 확인 | PASS(중복); 회전 TODO(user) | picker 중 회전 후 재시도, 토큰 교환 중 회전 시 결과 한 번 반영 확인 |
+| AC-B1-06-04 세션·로그아웃 | `restoredSessionIsAppliedOnlyOnceAndDoesNotRestoreAfterSignOut`, `failedSignOutRetainsUserAndCanRetry`, `developmentSignOutDoesNotTouchFirebaseSession` 성공 | PASS(fake provider); 실세션 TODO(user) | 로그인 후 앱 종료·재실행, 로그아웃 후 재실행 및 계정 선택 재노출 확인 |
+| AC-B1-06-05 저장 접근 경계 | `realSessionCannotResetOrContinueSharedSave`, `realSessionResetDoesNotTouchExistingStorage` 성공. 기존 로비·story 회귀 테스트 통과 | PASS(자동); 화면 TODO(user) | 실제 로그인 후 New Game/Continue/복구 리셋 비활성화 및 기존 로컬 저장 보존 확인 |
+
+### 실기기 준비와 확인
+
+1. Firebase 콘솔에서 Android 앱 `com.example.containment`, 개발 SHA, Google provider를 설정하고 내려받은 설정 파일을 **이 worktree의** `app/google-services.json`에 직접 배치한다. 파일 내용을 에이전트에게 전달하거나 커밋하지 않는다.
+2. 동일 Gradle 명령으로 다시 빌드한다. 실제 Google 인증을 확인하고, 설정이 누락되거나 실패한 경우 로그인 성공·게임 진행이 발생하지 않는지 확인한다.
+3. 위 표의 회전·재실행·로그아웃 절차를 실행한다. 실제 계정은 저장 연결 안내와 로그아웃만 가능해야 한다. 계정 A/B를 바꿔도 기존 공용 저장이 해당 계정 저장으로 표시·초기화되지 않는지 확인한다.
+4. debug 개발 로그인에서는 기존 개발 경로가 유지되는지 확인한다. 실제 계정 인증과 개발 시뮬레이션을 같은 검증 결과로 취급하지 않는다.
+
+후속: A군이 UID별 저장 선택·비로그인 저장 일회 귀속·검증된 로컬 Continue 제공자를 구현한 뒤 이 제한을 대체한다. 서버는 백업 전용으로 연결하며 이번 검증은 백업 성공을 의미하지 않는다. 검토 후 `agent-log` 스킬로 개인 주간 로그에 기록한다.
+
+### Firebase 콘솔 안내에 따른 설정 변경 후 상태
+
+사용자 요청으로 루트에 Google Services 4.6.0을 명시하고 앱에 플러그인을 직접 적용했으며, Firebase BoM을 35.2.0으로 변경했다. SDK 버전은 버전 카탈로그에서 관리하고 Authentication만 사용한다.
+
+`:app:assembleDebug --console=plain` 재실행 결과 `:app:processDebugGoogleServices`에서 설정 파일 부재로 실패했다. 해당 worktree의 `app/google-services.json`을 사용자가 배치해야 한다. 설정 파일 내용은 읽지 않았다. 이 변경 후에는 위의 201개 테스트·빌드 통과 결과를 현재 설정의 검증 결과로 사용하지 않는다. BoM 35.2.0의 기존 Kotlin metadata 충돌도 아직 해결되지 않았으므로 파일 배치 후 추가 호환성 조정과 재검증이 필요하다.
+
+사용자가 원래 저장소의 `app/google-services.json`에 설정을 배치한 후, 내용을 열지 않고 로그인 worktree의 같은 위치로 복사했다. Git 제외 상태를 확인했다. 재빌드에서 `processDebugGoogleServices`는 통과했고, `compileDebugKotlin`은 Firebase Auth 25.0.0의 metadata 2.4.0 / 현재 compiler expected 2.2.0 불일치로 실패했다. 현재 남은 빌드 차단 원인은 설정 파일 위치가 아니라 컴파일러 호환성이다.
+
+### Firebase 버전 하향 후 최종 재검증
+
+사용자 요청으로 Firebase BoM을 34.0.0으로 낮췄다. Google Services 4.6.0 및 앱 모듈 직접 적용은 유지했다. 사용자 설정 파일이 배치된 상태에서 `:app:testDebugUnitTest :app:assembleDebug --console=plain` 실행 결과 BUILD SUCCESSFUL, XML 집계 201 tests / 0 failures / 0 errors / 0 skipped. Kotlin metadata 충돌은 해결됐다. 실제 Google 계정 인증·기기 회전·앱 재실행·로그아웃은 여전히 TODO(user)이며 이 빌드 결과로 인증 성공을 대신 확인하지 않는다.
