@@ -1,7 +1,7 @@
 # 군 간 연결 규약
 
 이 파일의 형식을 바꾸는 변경은 같은 PR에서 이 파일을 함께 고치고, 영향 받는 군 담당자의 리뷰를 받는다.
-상태: 2절은 A군 WIP 연결 제안(B·C군 리뷰 전), 3·4절은 C군 제안(확정 대기), 7절은 C군 제안(A·계정 저장 담당 리뷰 대기), 1절은 담당 군 작성 대기.
+상태: 2절은 A군 WIP 연결 제안(B·C군 리뷰 전), 3·4절은 C군 제안(확정 대기), 11절은 비필수 과제의 후속 연결 계약(A·B·C 세부 리뷰 대기), 1절은 담당 군 작성 대기.
 
 ## 1. 화면 경로 및 이동 규약 (B1-02, 담당 B)
 
@@ -246,13 +246,213 @@ A2가 받는 것: 2절의 성공 이벤트만. 상태 값으로 진행을 바꾸
 - 진행 중 회차의 기기 간 이어하기는 첫 범위에서 제외한다. 로그인 전/계정 전환 귀속 및 공개 프로필 범위는 미정이다.
 - RecoveredFromCorruption 복구 경로 부재는 기존 별도 이슈이며 이번 모델에서 수정하지 않는다.
 
-## 7. 비필수 과제 결과 이벤트 (C → A·계정 저장 담당)
-비필수 과제(위치, 날씨, QR) 완료 시 C군이 발송하는 이벤트 정의:
-- `OptionalTaskEvent` (sealed type, `judge/`에 정의):
-  - `LocationClueCompleted`: 이번 회차(current run) 범위의 위치 단서 완료
-  - `WeatherClueUnlocked`: 계정(account) 범위의 영구 날씨 단서 해금 (소모되지 않음)
-  - `ExternalRecordLinked(otherUid: String)`: 계정(account) 범위의 영구 타인 기록 연동
-- 발송 규칙: C군은 성공 조건 만족 시에만 이벤트를 발송하며, 실패 시에는 아무것도 발송하지 않는다.
-- 중복 처리: 동일 이벤트 수신 시 중복 처리 및 멱등성 보장은 수신측(A 및 계정 저장 담당)의 책임이다.
-- 임시 싱크: A군의 회차 저장소 및 계정 저장소가 main에 반영되기 전까지 C군은 이 이벤트를 임시 싱크(temporary sink)로 전달한다.
-- 디버그 테스트 입력: 디버그 전용 테스트 입력은 실제 기록과 구별되어야 하며, 구체적인 방법은 계정 저장 담당자와 합의한다.
+## 7. 회차 저장 준비 모델 / Task ID 미정
+이 절은 PR #20 준비 단계의 이력이다. 활성화된 통합 형식과 명령 계약은 8절을 따른다.
+- PR #19 (https://github.com/Junseop1228/containment/pull/19), 6913957에 의존한다. 6절의 ChatChoices/EndingRules를 그대로 재사용한다.
+- 준비 단계만 구현: 도메인 ↔ 저장 DTO ↔ ByteArray, 순수 v1 후보 변환. 운영 Repository/Storage/ProgressData의 읽기·쓰기·새 게임 및 실제 DataStore 파일은 변경하지 않는다. 앱은 계속 기존 schema_version=1 경로로 동작한다.
+
+### 도메인과 소유 범위
+- `LocalRunOwner.id`는 명시적인 로컬 소유자다. 나중에 호출자가 한 번 생성·보존하고 전달할 값이며, 변환기/복원기가 생성하지 않는다. 인증 계정 식별자로 해석하거나 로그인 시 자동 이전하지 않는다.
+- `RunFacts`에는 runId, WIP `ProgressSnapshot` 하나, 불변 ChatChoiceRecord, 고정 RunStartHistory, RunEvidence, 최종 선택, 배점·판정 규칙 버전을 둔다. 별도의 튜토리얼/P1 복제 필드는 도메인에 두지 않는다.
+- `RunEvidence`는 그 회차 판단에 사용한 날씨·타인 연결·위치·필수 진행·최종 조작 완료 근거다. 현재 계정 원장이나 외부 API 검증을 구현한 것이 아니다. 이 사실의 출처/회차 귀속 확인은 후속 통합 책임이다.
+- 필수 진행 전체 완료는 WIP의 기록 확인 완료도 필요하다. WIP 완료만으로 후반 필수 진행 전체 완료를 추론하지 않는다. 센서 타이머는 저장하지 않는다.
+- `CurrentRun.Active`는 진행 중 사실을 보유하고, `CurrentRun.Completed(runId)`는 completedRuns의 원본 결과만 참조한다. CompletedRun에 당시 사실/선택 요약·점수·엔딩·버전(사실에 포함)·완료 시각을 보존한다. 현재 완료 회차의 별도 선택/결과 복제본은 없다.
+- 진행 중 포기 시 새 runId의 Active로 교체하며 완료 이력을 만들지 않는 정책이다. 완료 이력은 새 회차에서도 보존한다. 같은 runId의 이력 중복, 진행 중 ID와 완료 이력 ID 중복, 없는 완료 참조는 거절한다. 새 게임 명령과 기존 ID 대비 새 ID 검사·이력 보존 트랜잭션은 후속이다.
+- 시작 발견 이력은 사본이며 이후 원본 변경에 영향받지 않는다. 실제 시작 전에 캡처했는지는 저장 바이트만으로 증명할 수 없고 후속 회차 생성 계층이 보장해야 한다.
+
+### 저장 표현과 엄격한 복원
+- 새 라이브러리 없이 java.io DataInputStream/DataOutputStream을 사용한다. Java 객체 직렬화, 정규식 JSON, 임의 구분자 조립은 사용하지 않는다. 도메인은 코덱/DTO를 참조하지 않는다.
+- 후보 스키마는 RunProgressData.SCHEMA_VERSION=2. 기존 ProgressData.SCHEMA_VERSION=1이나 실제 파일을 올려 쓰지 않는다. 배점/판정 지원 버전은 각각 1이며 서로 별개의 버전이다.
+- 바이너리 순서: magic(0x4354524E), 스키마 int, localOwnerId, 현재 종류 flag, Active 사실 또는 완료 참조, 완료 목록. int/long은 DataStream의 big-endian 형식, Boolean은 0/1, 문자열은 writeUTF/readUTF의 길이 포함 modified UTF-8, 목록은 int 개수 + 항목이다.
+- 사실 순서: runId; WIP Boolean 3개; 순서 있는 메시지 목록; (대화,선택) 목록; 특별 선택 목록; 시작 발견 목록; weather/otherRecord/location/requiredProgress/finalOperation Boolean 5개; 최종 선택 존재 flag와 ID; 배점/판정 버전 int 2개.
+- 완료 항목은 사실 + 당시 신뢰/통제 int + 엔딩 ID + 완료 시각 long(ms)이다. 완료 시각은 호출자 값이며 음수를 거절한다. clock/UUID/파일 접근 없음.
+- 후보 형식 한도: 전체 1 MiB, 목록당 1,000개, 문자열 256자, 소유자/runId는 공백만인 값 금지·최대 128자. 초과·잘림·여분 바이트·잘못된 magic/Boolean은 명시적 오류다. 이 한도와 장기 이력 보관 방식은 실제 통합 전에 검토한다.
+- DTO는 원시 항목을 List로 유지한다. 같은 대화의 동일/상충 중복, 특별/발견/메시지/완료 ID 중복을 Map/Set 전환 전에 거절한다. 알 수 없는 대화·선택·특별·메시지·엔딩·최종 선택 ID를 삭제하지 않는다.
+- `RunProgressMapping.restore/store`와 Codec 경계에서 검증한다. 도메인 생성자 자체는 검증 팩터리가 아니므로 외부 복원은 반드시 매핑 경계를 사용한다.
+- WIP 선후 관계, 기록 완료 없는 메시지 요청, 특별 선택 근거, 참조·완료 결과를 검사한다. 완료는 현재 지원 규칙으로 재계산한 점수·엔딩과 일치해야 한다. 조작 완료는 이력 확정과 함께 저장할 대상으로 Active에서는 거절한다.
+- `InvalidRunDataException.reason`으로 UNSUPPORTED_SCHEMA/UNSUPPORTED_RULES/INVALID_ID/DUPLICATE_ENTRY/INVALID_PROGRESS/INVALID_SPECIAL/INVALID_REFERENCE/INVALID_COMPLETION/MALFORMED_FORMAT을 구분한다.
+- 미래/지원하지 않는 과거 버전은 현재 규칙으로 해석하지 않는다. 일반화된 과거 규칙 실행기 없음. 코덱은 원본 바이트를 변경하거나 복구 저장하지 않는다.
+
+### v1 후보 변환
+- `RunProgressMapping.fromV1(data, runId, localOwnerId)`는 schema 1만 받는다. 원래 튜토리얼/P1/기록 사실과 메시지 순서를 보존한다.
+- 기존 v1의 느슨한 메시지 필터링·중복 제거를 재사용하지 않는다. 알 수 없는 메시지, 중복, 모순은 명시적으로 거절하며 정리한 결과로 바꾸지 않는다. 현재 알려진 MessageId는 한 종류여서 유효 큐 테스트는 빈 큐/단일 항목이다.
+- 신규 선택·특별 조건·위치·날씨/타인 연결·최종 선택·엔딩·완료 이력을 만들지 않는다. 시작 이력은 빈 로컬 이력이며 실제 계정 전체 이력이 아니다. 시간/ID 임의 생성 없이 제공 ID를 사용한다.
+- 반환값은 검증된 후보 모델이다. 파일 읽기/덮어쓰기·실제 마이그레이션 실행·스키마 승격은 없다.
+
+### 실제 저장 통합에서 필요한 작업
+- 같은 공용 Repository의 기존 진행과 회차 상태를 하나의 저장 트랜잭션으로 통합한다. 기존 v1 저장과 신규 회차 저장이 같은 사실을 각각 수정하는 병렬 경로를 만들지 않는다.
+- ByteArray를 실제 DataStore에 담을 어댑터/저장 포맷, 파일/키 정책과 마이그레이션 활성화는 후속이다. 준비 모델만 추가된 현재는 어떤 어댑터도 호출하지 않는다.
+- 완료 저장과 새 회차 시작의 원자성, 중복 재시도·회차 ID 일치·응답 유실, 저장 실패 후 메모리/디스크 일관성을 구현·검증해야 한다. 이번 단위 테스트가 이 동작을 검증한 것은 아니다.
+- 계정 담당자는 검증된 조건 스냅샷을 제공하며 A는 로컬 원장과 회차 근거를 구분한다. 로컬 기록을 실제 계정에 귀속시키는 인증/이전/동기화는 별도 합의가 필요하다.
+- 기존 메시지 ID 역할, D1~D5 대사·해금 순서, 격리 센서 조작, UI/Navigation, Firebase/로그인/QR/날씨/위치 API는 변경하지 않는다. Android UI 컴포넌트 추가 작업이 아니다.
+
+## 8. 실제 회차 저장 통합 / Task ID 미정
+사용자 승인 A군 범위이며 B·C·외부 담당자 리뷰 전 연결 계약이다. PR #19 → #20 기준을 이어받았고 원격 머지 상태는 확인하지 않았다.
+
+### 원본·호환 진입점
+- 기존 AppContainer의 ProgressRepository 하나와 progress_data Preferences DataStore 하나를 유지한다. RunProgress가 유일한 수정 원본이며 snapshot은 같은 값의 WIP 파생 StateFlow다. ProgressStore는 순수한 일회 전이 계산에만 사용한다.
+- loadInitialData 성공 후 Ready를 공개한다. 파일 오류·미지원·모순에서는 Error를 유지하고 일반 새 게임으로 덮어쓰지 않는다. RecoveredFromCorruption 자동 복구는 구현하지 않는다.
+- 기존 dispatch(event), acknowledgeMessage(id), resetNewGame(), snapshot, initializationState, saveStatus 호출은 유지한다. runId 없는 이벤트는 호출 순간 회차에 묶이므로 새 회차 이후 호출된 오래된 콜백은 식별할 수 없다. 신규 연결은 dispatch(expectedRunId, event), acknowledgeMessage(expectedRunId, id)를 사용한다.
+- 신규 변경은 execute(RunCommand), 조회는 runProgress/pendingSave, 저장 재시도는 retryLastSave()를 사용한다. 모든 RunCommand는 expectedRunId가 필수다. 핵심 대화의 현재 해금·Repository 검사 계약은 9절을 따른다.
+
+### 저장·실패·취소
+- WIP dispatch/표시 확인은 기존 메모리 우선 의미를 유지한다. 저장 실패 후보와 base/target revision을 보관하고 같은 이벤트 중복도 재저장한다. 다른 WIP 변경은 미해결 후보가 있으면 차단한다.
+- 신규 명령은 미저장 WIP를 먼저 저장한다. 실패하면 새 명령은 반영하지 않는다. 신규 후보는 디스크 성공 뒤 공개·Committed 반환한다. IOException은 SaveFailed로 재시도 가능하며 검증/충돌은 ValidationFailed와 Error로 분리한다. 다른 신규 명령은 미해결 신규 후보 중에는 PENDING_SAVE로 거절한다.
+- 자동 무한 재시도는 없다. 동일 명령 또는 retryLastSave로 동일 후보를 재시도한다. 명령 후보·완료 시각·식별자는 재생성하지 않는다. revision은 저장마다 증가하며 파일의 기존 revision/owner와 대조하고 동일 payload 재전달은 멱등 처리한다.
+- Repository 자체 worker와 Mutex가 요청을 직렬화한다. 호출자의 await 취소는 worker 저장을 취소하지 않는다. 저장 작업 자체 CancellationException은 전파하고 ReconciliationRequired를 노출한다. 다음 변경 전에 직렬화된 무변경 DataStore edit로 저장 여부를 재확인한다. 파일 I/O는 IO dispatcher에서 수행하며 UI 콜백을 받지 않는다. 저장소/테스트 소유자는 종료 시 close()를 호출한다.
+
+### 완료·새 회차
+- 검증된 외부 완료 사건만 ConfirmCondition으로 전달한다. REQUIRED_PROGRESS는 첫 기록 확인을 선행 조건으로 요구하나 P1/기록 완료에서 자동 추론하지 않는다.
+- Complete(expectedRunId, choice, completedAtMillis)는 최종 선택과 실제 최종 조작 확인을 받고 기존 EndingRules를 재사용한다. 완료 근거·엔딩·CompletedRun 이력·현재 완료 참조를 한 후보로 저장한다. Active에 조작만 완료된 상태는 저장하지 않는다.
+- 같은 현재 완료 요청은 기존 결과, 상충 요청은 CONFLICT, 완료 이후 선택/조건/결과 변경은 COMPLETED로 거절한다. 이전 회차 명령은 WRONG_RUN이다.
+- Start(requestId, expectedRunId, newRunId)는 회차를 교체하며 WIP/선택/큐/회차 근거를 초기화하고 완료 이력은 보존한다. 포기는 완료 이력을 만들지 않는다. 로컬 완료 엔딩 집합을 새 RunStartHistory에 캡처한다.
+- 마지막 Start의 세 식별자를 lastStart 하나로 영속화한다. 같은 요청 응답 유실 후 재전달은 같은 결과이고, 같은 requestId의 다른 값은 CONFLICT다. 더 오래된 요청은 expectedRunId 불일치로 거절한다. 호출자는 요청마다 새로운 requestId/newRunId를 생성하고 재시도에는 같은 값을 사용한다. 임의의 과거 ID 재사용은 계약 위반이다.
+- resetNewGame()도 같은 Start 경로를 사용하며 메모리 내 호환 요청 식별자를 유지한다. 프로세스 재생성 이후 runId 없는 함수만으로 이전 사용자 의도와 새 사용자 의도를 구분할 수 없으므로 응답 유실 보호가 필요한 신규 호출자는 명시적 Start를 사용한다.
+- PR #21 새 게임 재시도 수명 보완(2026-11-16): compatibilityStart는 같은 Start의 실패·취소·재시도와 진행 없는 반복 호출 동안 유지한다. 다른 요청의 후보가 검증을 통과해 begin에서 저장 후보로 접수되면, 메모리 공개/저장 suspend 이전에 해제한다. WIP·표시 확인·선택/조건/완료·다른 명시적 Start를 포함한다. 거절/중복/후보 검증 실패만으로는 해제하지 않는다. 저장에 실패한 새 후보는 기존 pending 경로가 소유하므로 후보·식별자는 계속 재사용한다.
+- 저장 전 취소된 WIP의 retryLastSave 복구 후 resetNewGame은 새 요청을 만들고 실제 진행을 초기화한다. 다른 명시적 Start 후에도 과거 compatibility 요청을 재사용하지 않는다. 저장 형식·Mutex·revision/재확인 계약은 바꾸지 않는다. PR #22는 기존 1c07ed9를 기반으로 하므로 이 수정의 후속 반영이 필요하다.
+- PR #22 후속 반영(2026-11-16): 23136e54의 수명 수정·회귀 테스트를 feature/dialogue-access-rules에 병합하여 9절 해금 검사/도입 열람/v4와 함께 검증했다. story 전체 및 assembleDebug 성공(exit 0, 24s). 기존 규칙·저장 검증을 완화하지 않았으며 실기기는 미실행이다.
+
+### 통합 당시 형식·마이그레이션
+아래 v3 설명은 PR #21 도입 당시의 계약이다. 현재 활성 형식과 지원 범위는 10절을 따른다.
+- schema_version=3 + byteArrayPreferencesKey("run_progress_payload")를 같은 기존 파일에 저장한다. magic과 내부 버전은 PR #20 코덱을 유지하되 v3는 v2 본문 뒤 revision long, lastStart 존재 flag 및 requestId/expectedRunId/newRunId를 추가한다. 배점·판정 버전은 각각 1을 유지한다.
+- 운영 v1은 기존 4개 타입 키를 엄격하게 읽는다. 알려진 v1 키에 버전 키만 없으면 암묵적 v1이다. 최초 실행도 새 회차를 같은 edit에서 저장한다. 사실·큐는 보존하고 과거 선택·단서·엔딩·요청 기록은 만들지 않는다.
+- PR #20 바이너리 v2는 외부 marker=2/내부=2가 일치할 때 읽고 revision=0, lastStart=null로 v3 승격한다. 후보 저장·v1 알려진 키 제거는 같은 edit에서 처리하며 관계없는 키는 보존한다.
+- 원시 타입 오류, 논리 모순, v1/바이너리 공존, marker/payload 불일치·누락, 구형 JSON, 미지원 버전, 읽기 실패는 자동 정리하지 않고 원본을 보존한다. 기존 1 MiB/목록 1,000/ID 길이 제한을 유지하며 초과 이력을 자동 삭제하지 않는다.
+
+### 외부·UI 경계와 남은 일
+- RunEvidence는 회차 판단 근거다. 기존 EndingConditions 어댑터를 사용할 뿐 실제 계정 원장이 아니다. ConfirmCondition은 외부 담당자가 검증한 사실만 받는 최소 계약이며 Firebase/로그인/날씨/QR/위치 API는 구현하지 않는다.
+- 영구 단서의 회차 간 보존은 외부 원장 연결 전까지 미완료다. 새 회차에 날씨/타인 연결/위치 근거를 복사하지 않으며 로컬 이력을 실제 계정에 자동 귀속하지 않는다.
+- 기존 튜토리얼/P1/기록/큐 연결은 유지한다. 신규 선택·특별 조건·최종 선택·최종 조작·명시적 Start는 UI 미연결이다. 새 Android UI 컴포넌트·대사·센서 판정은 추가하지 않았다.
+- 실기기에서는 기존 튜토리얼→P1→기록 확인 후 앱 강제 종료/재실행하여 사실과 대기열 복원, 표시 확인 후 재실행하여 큐 제거 유지, 새 게임 실패 시 기존 화면 진행 유지와 재시도를 확인해야 한다. 신규 명령은 담당 화면 연결 후 동일 절차를 추가 검증한다.
+
+## 9. 핵심 대화 접근 규칙 / Task ID 미정
+- PR #21(https://github.com/Junseop1228/containment/pull/21)에 의존한다. 기준 HEAD 1c07ed98ac73029b404c61caa8f682027df1dc87에서 feature/dialogue-access-rules로 분기했다. 원격 머지 상태는 조회하지 않았다.
+- A군 story 범위의 구현이다. B군 UI/Navigation·본문·대사·센서·배점·엔딩 규칙은 변경하지 않는다. 이번 명령은 아직 UI에서 호출하지 않는다.
+
+### 조회와 승인
+- B군은 repository.runProgress를 관찰하고 같은 스냅샷에 DialogueAccessRules.status(run, dialogueId)를 적용한다. Loading/Error에서는 입력하지 않는다.
+- 반환은 DialogueAccess.Locked(reason), Available, Confirmed(choice)다. 이미 저장된 선택은 선행 조건이 현재 없더라도 Confirmed다. 완료 회차에서 미확정 대화는 RUN_COMPLETED로 잠근다.
+- D1: tutorialCompleted + introMessageRead. D2: D1 확정 + p1Completed + firstRecordViewed. D3~D5: CONTENT_UNASSIGNED로 잠금. D2의 현재 정책에 도입 읽음이나 튜토리얼 조건을 추가 중복 요구하지 않는다.
+- 해금은 현재 사실과 선택에서 파생하며 별도 수정 가능한 해금 Boolean을 저장하지 않는다. Locked 사유는 TUTORIAL_INCOMPLETE, INTRO_MESSAGE_UNCONFIRMED, D1_UNCONFIRMED, P1_INCOMPLETE, FIRST_RECORD_UNCONFIRMED, CONTENT_UNASSIGNED, RUN_COMPLETED다.
+- Choose는 동일 직렬화 경로 안에서 회차/완료/공통 접근 규칙을 검사한다. 잠긴 신규 선택은 Rejected(DIALOGUE_LOCKED, dialogueLock=해당 사유)로 거절한다. 기존 동일 선택은 duplicate=true, 다른 선택은 CONFLICT다. 완료 회차 변경은 기존 계약대로 COMPLETED다.
+- 기존 저장의 선택에 현재 신규 해금 조건을 소급 적용하지 않는다. 선행 D1이 없는 D4도 보존하고 Confirmed로 조회한다. 선행 대화·완료 사실을 자동 생성하지 않는다.
+- P1 접근 조건은 유지한다. D1 확정을 P1 필수 조건으로 추가하지 않는다. D3~D5 미배정으로 현재 신규 플레이는 핵심 대화를 전부 채워 엔딩까지 도달할 수 없다. 과거 선택 기록의 완료·복원과 순수 모델의 9개 엔딩 판정은 계속 지원한다.
+
+### 도입 본문 열람 확인
+- 새 명령: RunCommand.ConfirmIntroMessageRead(expectedRunId). 현재 회차의 기존 도입 본문을 실제 표시한 뒤 B군이 호출한다. 대화 목록 진입·배너 닫기·기존 rememberSaveable 값 복사만으로 호출하지 않는다.
+- tutorialCompleted를 선행 조건으로 요구한다. 초기화 전/이전 회차/완료 회차는 거절한다. 반복 확인은 duplicate=true이고 저장을 추가하지 않는다.
+- RunFacts.introMessageRead만 변경하며 기존 저장 후보 경로로 디스크 성공 뒤 공개한다. 실패 시 기존 확정 상태 유지·다른 신규 요청 차단·동일 명령/후보 재시도 및 취소 결과 재확인 계약을 따른다.
+- 새 회차는 false로 초기화한다. FIRST_UNKNOWN_MESSAGE 이름/용도·기록 이후 큐는 바꾸거나 소비하지 않는다. acknowledgeMessage와 Choose도 각각 독립 사건이다.
+
+### B군 연결 순서
+1. 화면 진입 때의 runId를 ViewModel/화면 요청 문맥에 보관한다. 같은 화면의 뒤늦은 콜백을 현재 새 회차 ID로 바꿔 보내지 않는다. 회차가 교체되면 기존 화면의 입력을 중단한다.
+2. 도입 본문 실제 표시 확인 후 ConfirmIntroMessageRead(보관한 runId)를 전송한다. 이미 저장된 열람은 중복 안전하다.
+3. 같은 runProgress 스냅샷에서 대화 상태를 조회한다. Confirmed는 저장된 답변을 표시하고 변경을 허용하지 않는다. Locked는 사유를 표시하고 선택을 막는다.
+4. Available에서 Choose(runId, dialogueId, choiceId)를 보낸다. 저장 중에는 선택 버튼을 잠그고 중복 요청을 억제한다. saveStatus/pendingSave도 관찰한다.
+5. Committed 또는 해당 선택이 공개 runProgress에 저장된 것을 확인한 뒤 답변을 확정하고 다음 기능을 표시한다. 낙관적으로 점수·선택을 수정하지 않는다.
+6. SaveFailed에서는 동일 runId/대화/선택 명령으로 재시도한다. 다른 선택으로 후보를 교체하지 않는다. 취소로 응답을 놓치면 공개 상태를 재확인한다. ValidationFailed는 저장 재시도 가능한 I/O 실패와 구분한다.
+7. 기록 이후 큐는 해당 본문을 실제 표시한 뒤 별도 acknowledgeMessage(expectedRunId, messageId)로 확인한다. 도입 열람·채팅 선택만으로 확인하지 않는다.
+
+### PR #22 저장 v4와 구형 변환
+아래 v4 설명은 PR #22 도입 당시의 계약이다. 현재 활성 형식과 지원 범위는 10절을 따른다.
+- 기존 파일·키·DataStore 인스턴스를 유지하며 외부 schema_version=4와 내부 버전=4를 일치시킨다. v3 본문/수정 revision/Start receipt 뒤에 길이 포함 목록(int 개수 + UTF runId)을 추가한다. 목록은 introMessageRead=true인 현재 또는 완료 회차 ID만 정렬하여 담는다. DTO/도메인은 각 RunFacts에 Boolean으로 소유한다.
+- v2/v3의 구조와 경계는 그대로 읽고 없는 열람은 false로 둔다. v1 변환도 false다. v2 revision=0/receipt=null, v3 revision/receipt는 보존한다. v4의 중복/없는 회차 ID·잘못된 길이는 거절하며 열람=true인데 튜토리얼이 미완료인 모순도 거절한다.
+- 후보 저장·marker 승격·v1 키 제거는 동일 edit에서 처리하고 성공 전 Ready를 공개하지 않는다. 혼합 키·내외 버전 불일치·미지원/모순 오류는 원본을 보존한다.
+- 기존 WIP·큐·선택·특별 근거·완료 시각·완료 참조·당시 엔딩을 보존한다. 기존 동일 배점/엔딩 규칙의 복원 무결성 검사는 유지하지만 새 대화 해금 규칙으로 과거 선택을 삭제하거나 완료 결과를 재분류하지 않는다.
+- 영구 단서·계정 원장·외부 API 및 신규 채팅 UI 연결은 이번 범위 밖이다.
+
+## 10. P2 진행·두 번째 기록·회차 저장 / Task ID 미정
+- PR #22 후속 작업. 기준 feature/dialogue-access-rules 67d4d129aeb33b88864cdf4f04c843253cd54fde에서 feature/p2-run-progress를 생성했다. main이나 팀원 P3 브랜치는 merge하지 않았다.
+- 재사용 출처: origin/main 614b9d33 및 origin/feature/task-b2-03-p3-darkroom 7f01a83의 P2_MORSE, SECOND_WORKSHOP_RECORD, SECOND_UNKNOWN_MESSAGE, p2Completed/secondRecordViewed 및 WipAccessRules 선행 조건. 동일 책임의 ID·Repository는 새로 만들지 않았다.
+- 팀원 코드에서 조정한 부분: P2 성공의 기록 자동 확인·메시지 등록 제거, 잘못된 선행 조건 오류를 FIRST_RECORD_VIEWED/P2_COMPLETED로 구분. 팀원 Preferences P2 키 이름은 유지하고 기존 RunProgress 단일 저장 구조로 변환한다. P3 모델·판정·화면은 가져오지 않는다.
+
+### A군 이벤트·접근 조건
+| 사건 | 선행 조건 | 반영 사실 | 메시지 |
+| --- | --- | --- | --- |
+| PuzzleSucceeded(P2_MORSE) | tutorialCompleted + p1Completed + firstRecordViewed | p2Completed만 true | 등록하지 않음 |
+| RecordViewed(SECOND_WORKSHOP_RECORD) | 위 조건 + p2Completed | secondRecordViewed만 true | SECOND_UNKNOWN_MESSAGE 최초 1회 등록 |
+| acknowledgeMessage(SECOND_UNKNOWN_MESSAGE) | 실제 표시한 큐의 첫 항목 | 대기열만 제거 | 해금·기록·선택 유지 |
+
+- P2 완료는 녹음 목록의 해금 상태 및 두 번째 기록 접근 조건으로 사용한다. SECOND_WORKSHOP_RECORD의 B군 대상은 rec_01(Transmission_Signal_07.wav)이다. CR-9093-C는 P3의 세 번째 기록이며 재사용하지 않는다.
+- 기록 확인의 정의는 rec_01 상세 화면의 명시적인 확인 버튼이다. 화면 진입·뒤로가기·퍼즐 성공·실제 음성 재생 완료를 확인으로 취급하지 않는다.
+- 동일 이벤트는 IgnoredDuplicate이고 기록 재확인으로 소비된 메시지를 다시 등록하지 않는다. 기존 큐 순서는 유지한다.
+- 신규 호출은 화면 진입 시 보관한 runId를 포함해 repository.dispatch(expectedRunId, event)를 사용한다. 이전 회차/완료 회차는 거절한다. runId 없는 기존 호환 함수는 유지하지만 오래된 콜백 식별에 한계가 있다.
+- 채팅 Choose/도입 열람/acknowledge는 각각 별도 사건이다. D1/D2 해금·D3~D5 미배정 잠금·배점/엔딩 조건·PR #21 새 게임 요청 수명 수정은 변경하지 않는다. P2 완료를 requiredProgressCompleted나 finalOperationCompleted로 자동 승격하지 않는다.
+
+### 메모리 반영·저장·B군 다음 화면
+- 기존 WIP 계약을 유지한다. dispatch의 Applied는 메모리 반영이며 저장 성공을 뜻하지 않는다. 실패 시에도 WIP와 그 후보 큐가 메모리에 남고 pendingSave/SaveFailed로 추적된다.
+- 기록 확인 사실과 후속 큐는 하나의 원자적 저장 후보에 들어간다. 별도의 두 번째 저장이나 병렬 진행 원본을 만들지 않는다. 후보가 디스크에 저장된 뒤에만 B군이 후속 메시지를 실제 표시한다.
+- 공개 API는 runProgress, saveStatus, pendingSave의 읽기 전용 StateFlow다. private pending 후보는 UI에서 접근하지 않는다. Saved와 pendingSave=null은 사건 식별자가 아니며, 각각을 Compose에서 따로 관찰한 값만 조합하거나 이전 Saved를 이번 저장 완료로 취급하지 않는다.
+- B군은 해당 dispatch(expectedRunId, event)를 await하고 Rejected는 중단한다. Applied/IgnoredDuplicate만으로 이동하지 말고 이어서 suspend 조회 isWipEventSaved(expectedRunId, event)를 await한다. true일 때만 이 회차의 해당 사실이 저장돼 있음을 확인한 것으로 처리한다.
+- 이 조회는 기존 worker/Mutex 안에서 취소 결과를 먼저 재확인하고 Ready·미해결 후보 없음·Saved·같은 진행 중 회차·해당 이벤트 사실을 한 번에 검사한다. 사건을 새로 반영하거나 저장 실패를 자동 재시도하지 않는다. 이미 저장된 중복도 true이므로 “이번 입력이 새 쓰기를 생성했다”는 영수증은 아니다.
+- 새 공개 조회는 일반 Saved를 P2/기록 확인 증거로 오인하지 않는다. 예를 들어 P2가 저장됐어도 RecordViewed(SECOND_WORKSHOP_RECORD) 조회는 실제 secondRecordViewed가 저장되기 전까지 false다. 다른 미해결 후보가 있으면 보수적으로 false다.
+- Applied 뒤 SaveFailed이면 메모리 사실이 true여도 조회는 false다. retryLastSave 또는 동일 expectedRunId/event를 await한 뒤 같은 조회를 다시 호출한다. 저장 전 취소라면 조회는 false·후보 유지, 저장 후 응답만 취소됐다면 재확인 뒤 true가 될 수 있다. 자동 무한 재시도하지 않는다.
+- 화면 재진입은 초기 loadInitialData 완료 뒤 조회한다. 디스크에 남은 사실은 true, 메모리에만 있던 실패 후보는 false다. 프로세스 종료로 잃은 저장 후보를 true로 복구하지 않는다. 조회 후 화면 이동 직전에도 화면이 같은 runId/수명주기에 있는지 확인하며 새 회차로 바뀌면 이동/표시를 취소한다. 조회는 반환 이후의 회차 전환까지 잠그거나 UI 콜백을 잠금 안에서 실행하지 않는다.
+- 새 메시지는 해당 기록 사실의 저장을 확인하고 대기열 첫 항목이 그 메시지일 때 표시한다. 이미 소비한 사건의 저장 조회도 true일 수 있으므로 조회 결과로 새 대기 항목을 만들지 않는다. 표시 이후에만 보관한 runId와 메시지 ID로 acknowledge한다. 확인 응답은 메모리 반영을 뜻하며 저장이 실패하면 기존 후보를 재시도한다. 저장 전에 종료하면 다음 실행에서 기존 큐가 복원될 수 있다.
+- 표시 확인으로 큐에서 제거된 메시지는 읽지 않음 상태만 해제한다. B군에서 저장된 기록 사실을 바탕으로 기존 대화 이력을 유지한다. 앞선 메시지가 대기 중이면 실제 표시·확인 후 다음 항목으로 넘어간다.
+
+### B군 연결 지점
+2026-11-21 기준 현재 로컬 앱의 Navigation은 P1까지만 연결돼 있다. 아래 줄은 P2 UI가 이미 있는 `origin/main` 4b4b394(PR #26)의 경로를 기준으로 한다.
+
+1. `ui/screens/puzzles/P2PuzzleScreen.kt:165,225,290`의 완료 및 기존 dispatch를 회차 ID가 있는 성공 처리 한 곳으로 모은다. 저장 확인 뒤 `navigation/AppNavigation.kt:375–391`의 녹음 목록 복귀를 실행한다. 녹음 목록에서 퍼즐에 진입한 경우 기존 목록으로 복귀해 중복 엔트리를 피한다.
+2. `AppNavigation.kt:425–462`의 녹음 목록/상세와 `ui/screens/apps/RecorderDetailScreen.kt:152–180`의 rec_01 확인 버튼을 사용한다. 동일 회차의 P2 완료 저장을 기준으로 대상 녹음을 해금하고, rec_01 확인에서만 `ProgressEvent.RecordViewed(RecordId.SECOND_WORKSHOP_RECORD)`를 전달한다.
+3. `AppNavigation.kt:255–272,292–304`의 진입 시 자동 소비와 P2 성공만으로 메시지를 여는 조건을 교체한다. 알림과 `ui/screens/MessagesScreen.kt:390–396`의 본문을 같은 갤러리 안내로 맞춘다. 실제 해당 본문이 표시된 콜백에서 `repository.acknowledgeMessage(screenRunId, MessageId.SECOND_UNKNOWN_MESSAGE)`를 호출한다.
+4. `AppNavigation.kt:116`의 초기화 뒤 Ready에서 복원된 회차를 화면에 연결한다. 저장된 P2·기록 사실과 대기열로 녹음 접근·읽지 않음 표시를 복원한다.
+
+성공 처리 예시다. `screenRunId`와 화면 엔트리는 진입 시 보관한다. 녹음 확인 버튼도 같은 순서를 쓰고 사건만 `RecordViewed(SECOND_WORKSHOP_RECORD)`로 바꾼다.
+
+```kotlin
+val event = ProgressEvent.PuzzleSucceeded(PuzzleId.P2_MORSE)
+val result = repository.dispatch(screenRunId, event)
+if (result is ProgressEventResult.Rejected) return
+val saved = repository.isWipEventSaved(screenRunId, event)
+// Use saved only while the original screen is current and RESUMED in the same active run.
+```
+
+`saved=false`면 현재 화면을 유지하고 상태를 확인한다. 저장 실패의 재시도는 같은 `dispatch(screenRunId, event)`를 호출하고 조회를 반복한다. `retryLastSave()`는 화면이 담당한 후보임을 확인한 경우에만 사용한다. 회차가 바뀌면 이전 화면의 작업을 중단한다.
+
+### 활성 저장 v6와 마이그레이션
+- RunFacts.wip의 ProgressState가 유일한 현재 진행 원본이다. ProgressData(v1 호환 DTO)·StoredRunFacts·Mapping·Codec·DataStore 모두 P2 및 P3 사실(`p3Completed`, `thirdRecordViewed`)을 반영한다. 새 회차는 모든 사실/현재 큐를 false/빈 상태로 초기화하며 완료 이력은 보존한다.
+- 외부 schema_version=6과 내부 버전=6을 일치시킨다. v4 본문/도입 열람 ID 목록, v5 P2 사실 목록 뒤에 v6 P3 사실 목록(int 개수, 각 항목은 UTF runId + p3Completed Boolean + thirdRecordViewed Boolean)을 추가한다. 둘 중 하나가 true인 현재/완료 회차만 정렬해 저장하고, 없는 항목은 false다. 중복·알 수 없는 회차 ID·잘린 값·범위 초과는 거절한다.
+- v2/v3/v4/v5의 기존 바이트 경계를 유지해 읽고 없는 P3 두 사실은 false로 둔다. v1의 P3 키 부재도 false이며 큐·화면·완료 엔딩에서 선행 사실을 추론하지 않는다. 기존 선택·완료 당시 결과·규칙 버전·시각·revision·Start receipt·도입 열람은 보존한다.
+- 팀원 Preferences(c232f88 및 4b4b394)의 일반 저장은 P3 미플레이 때도 `p3_completed`와 `third_record_viewed`를 false로 기록한다. P2 v5는 키 존재 자체를 거절했다. 로컬 v6는 두 키를 Boolean으로 읽어 유효한 false/true 값을 변환하며, 기존 P2 두 키도 같은 방식으로 검증한다.
+- 기존 큐는 순서대로 보존하며 마이그레이션으로 새 메시지를 등록하지 않는다. 기존 `secondRecordViewed=true`는 저장된 사실로 보존한다. 그 값으로 실제 확인 버튼을 눌렀는지 알 수는 없다.
+- 지원 키 제거와 포맷 승격은 한 DataStore edit에서 처리하고 관계없는 키는 유지한다. 모순된 선행 조건, 알 수 없는 메시지 ID, 잘못된 타입, 바이너리와 구형 키 혼합, 버전 불일치, I/O 실패는 원본 보존 대상으로 처리한다. 읽기·변환 실패 시 초기화 Error를 표시한다.
+- v6 전환은 단방향이다. 같은 설치의 데이터를 함께 다루는 팀 빌드는 A군 어댑터와 저장 경로를 통일해야 한다. 원격팀 코드와 실제 설치 및 재실행을 연결하기 전에는 팀 통합과 실기기 시연이 미검증이다.
+
+### B군 UI 호출부 및 이벤트 규칙 (P3 확장)
+1. **P3 퍼즐 성공 (`PuzzleId.P3_DARKROOM`)**: `repository.dispatch(runId, ProgressEvent.PuzzleSucceeded(PuzzleId.P3_DARKROOM))`을 호출한다. 이 이벤트는 `p3Completed = true`만을 반영하며, 세 번째 기록 열람(`thirdRecordViewed`)을 자동으로 true로 설정하거나 메시지를 큐에 자동 등록하지 않는다.
+2. **세 번째 기록 명시적 확인 (`RecordId.THIRD_WORKSHOP_RECORD`)**: 실제 P3 기록 상세의 확인 버튼에서 `repository.dispatch(runId, ProgressEvent.RecordViewed(RecordId.THIRD_WORKSHOP_RECORD))`를 호출한다. `thirdRecordViewed`와 `THIRD_UNKNOWN_MESSAGE` 후보는 메모리에 함께 반영된다. 같은 회차의 저장을 확인한 뒤 메시지를 표시한다. P3 화면의 구체적 연결은 B군과 확인한다.
+3. **메시지 소비**: MessagesScreen에서 `THIRD_UNKNOWN_MESSAGE` 본문을 실제 표시한 후 `repository.acknowledgeMessage(runId, MessageId.THIRD_UNKNOWN_MESSAGE)`를 호출하여 대기 큐에서 제거한다.
+
+### 검증 이력
+- P2 v5 도입 당시 P2 관련 테스트와 story 전체 및 assembleDebug가 성공했다. 당시 P3 키 거절 검증은 v5에 해당한다. 후속 v6와 저장 확인의 검증 결과는 `docs/verification.md`의 날짜별 기록을 따른다.
+- 실기기에서는 B군 연결 후 P2 성공 → 녹음 목록 → rec_01 확인 → 갤러리 안내 → 재실행을 검증한다.
+
+### 2026-11-22 main 통합 연결 (PR #28 기준)
+- 기록 관리·진행 조건·저장의 기준은 PR #28 `0be92d5`다. `story/` 운영 코드는 이 버전과 동일하게 유지한다. 기존 main의 P2 성공 시 기록 자동 확인, P2/P3 성공 시 후속 메시지 자동 등록 정책은 사용하지 않는다.
+- `ProgressActionStateHolder`는 화면 진입 시 보관한 회차 ID와 사건으로 dispatch하고, Applied/IgnoredDuplicate 뒤에도 `isWipEventSaved`를 확인한다. 튜토리얼·P1~P3·기록 확인 화면이 공통으로 사용한다. 저장 실패 시 이동하지 않고 같은 사건을 재시도한다. 저장 후 원래 화면이 RESUMED이고 같은 진행 중 회차일 때 한 번만 이동한다.
+- P2 성공 후 기존 녹음 목록이 있으면 복귀하고, 없으면 새 목록으로 이동한다. rec_01의 명시적 확인만 두 번째 기록을 확정한다. P3 성공은 CR-9093-C로 이동하고, 그 화면의 확인 버튼만 세 번째 기록을 확정한다.
+- Navigation은 미저장 WIP 후보를 콘텐츠 해금·본문·알림에 사용하지 않는다. 저장 상태와 회차 동일성을 확인한 스냅샷으로 기존 진행·메시지 이력을 유지하며, 이동 직전에도 확정된 스냅샷을 반영한다.
+- 후속 메시지 본문과 홈 미리보기는 각각 firstRecordViewed / secondRecordViewed / thirdRecordViewed에 연결한다. 퍼즐 완료만으로 해당 메시지를 노출하지 않는다. P2 후속 미리보기와 본문은 같은 갤러리 안내를 사용한다.
+- UNKNOWN 메시지 목록 진입은 대기열을 소비하지 않는다. 대화 상세에서 실제 LazyColumn 가시 영역에 해당 본문이 배치되고 프레임을 지난 뒤, RESUMED 상태에서만 표시 확인을 요청한다. 도입 본문은 ConfirmIntroMessageRead, 기록 이후 본문은 실제 표시된 큐의 첫 ID로 acknowledgeMessage를 호출한다. 두 요청은 독립적이며 실패 시 같은 요청을 명시적으로 재시도한다.
+- 도입 읽음·홈의 첫 퍼즐 해금은 RunFacts.introMessageRead를 기준으로 하고, 배너 수신 시각·닫힘은 회차별 UI 표시 상태로 관리한다. 기존 rememberSaveable 읽음 값을 저장 사실로 승격하지 않는다.
+- 로비 새 게임은 PR #28의 원본 보존 및 reset 결과를 따른다. NotInitialized/Rejected/저장 실패는 오류로 표시하고 이동하지 않는다. 읽기 실패 상태에서 원본을 초기화하는 복구는 제공하지 않는다.
+- 이 연결로 신규 채팅 선택 UI나 PR #33의 D3~D5 해금 규칙을 추가하지 않는다. PR #28의 잠금 정책을 유지한다. 구버전 P3 조기 메시지 데이터의 변환 실패는 별도 미해결 사항이며, 데이터 삭제나 기록 확인 추론으로 우회하지 않는다. 위의 미연결 설명은 각 PR 작성 당시 이력이며, 현재 UI 연결 범위는 이 절을 따른다.
+
+## 11. 비필수 과제 결과 이벤트 (C → A) / 후속 연결 계약
+
+### 담당과 연결 범위
+- C군은 위치·날씨·QR 입력과 판정을 맡고 성공 조건을 충족한 검증 결과를 전달한다. 실패·취소에는 성공 이벤트를 발송하지 않는다.
+- B군은 PR #34의 기존 로그인과 `users/{uid}` 프로필 저장을 재사용하며 로비·Navigation·사용자 확인 화면을 연결한다.
+- A군 홍민지(callmeminji)는 계정별 게임 저장 귀속, 로컬 저장 선택, 서버 백업, 실패 재시도와 중복 방지를 맡는다. 로그인만으로 로컬 저장을 귀속하지 않으며 로컬 소유자 ID는 인증 UID와 별도로 유지한다.
+
+### 결과와 요청 문맥
+- 제안된 `OptionalTaskEvent`(sealed type, `judge/`)의 결과 종류는 `LocationClueCompleted`, `WeatherClueUnlocked`, `ExternalRecordLinked(otherUid: String)`이다. 아래 식별자와 수신 검사는 후속 연결 요구사항이다. 이 문서 변경은 이벤트 타입이나 저장 경로를 추가하지 않는다.
+- `LocationClueCompleted`는 요청 시작 당시의 `runId`에 귀속한다. 수신 시 그 회차가 여전히 활성인지 확인한다. 계정에 귀속된 작업은 시작 때 캡처한 UID와 인증 세션까지 대조한다. 계정 전환 또는 재로그인 뒤 도착한 이전 세션의 결과는 현재 계정에 적용하지 않는다.
+- `WeatherClueUnlocked`와 `ExternalRecordLinked`는 요청 시작 당시 UID의 계정 영구 원장에 검증 근거와 함께 보존한다. 수신 시 같은 UID와 세션을 확인한다. `otherUid`는 검증된 상대 식별자이며 요청 계정 UID와 구분한다. 회차 `evidence`는 해당 회차에 채택한 근거이며 계정 원장으로 자동 승격하지 않는다.
+- 동일 결과 재전달과 저장 재시도의 멱등성은 A군 저장 수신부가 보장한다. 위치는 회차와 단서, 날씨는 소유 UID와 단서, 타인 연결은 소유 UID와 검증된 상대 식별자를 기준으로 중복을 확인한다. 최종 이벤트 형식과 검증 근거는 연결 PR에서 확정한다.
+- 실제 회차·계정 저장 수신부가 연결될 때까지 C군은 임시 싱크를 사용한다. 디버그 입력은 실제 결과와 구분하고 실제 기록에 반영하지 않는다. 식별 방식은 A·C군이 연결 전에 합의한다.
+
+### 공개 QR 조회
+- 타인 계정 확인에는 공개용 필드만 반환하는 별도 조회 계약을 둔다. 비공개 `users/{uid}` 원본, 게임 저장, 엔딩 이력 원본, 영구 사실·검증 근거에는 타인 읽기 권한을 부여하지 않는다. 공개 엔딩 수집 정보의 포함 여부와 공개 필드·권한은 후속 리뷰에서 확정한다.
