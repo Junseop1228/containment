@@ -2,7 +2,8 @@
 
 - Member: JUNU
 - Period: 2026-11-21 ~ 2026-11-27
-- Tool used for these changes: Codex desktop coding agent. Android Studio model for this task: TODO(user); previous weekly logs do not establish its use for this change.
+- Tool used for these changes: Codex desktop coding agent.
+- Android Studio reference model: Gemini 3.1 Pro (Android Studio Agent Mode), as recorded in the Week 2 log. This identifies the existing Android Studio setup separately from the tool that authored these changes.
 
 ## TASK-B1-06 Google Authentication
 
