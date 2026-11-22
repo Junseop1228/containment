@@ -106,7 +106,7 @@ class P2StorageTest {
                     assertFalse(result.currentFacts.introMessageRead)
                     assertTrue(result.currentFacts.record.choices.isEmpty())
                     val prefs = store.data.first()
-                    assertEquals(5, prefs[DataStoreProgressStorage.KEY_VERSION])
+                    assertEquals(6, prefs[DataStoreProgressStorage.KEY_VERSION])
                     assertNull(prefs[DataStoreProgressStorage.KEY_P2_COMPLETED])
                     assertNull(prefs[DataStoreProgressStorage.KEY_SECOND_RECORD_VIEWED])
                     assertEquals("keep", prefs[stringPreferencesKey("unrelated")])
@@ -146,7 +146,7 @@ class P2StorageTest {
                 assertFalse(migrated.currentFacts.wip.progress.p2Completed)
                 assertFalse(migrated.currentFacts.wip.progress.secondRecordViewed)
                 assertEquals(ending.ending, migrated.completedRuns.getValue(terminal.runId).ending)
-                assertEquals(5, store.data.first()[DataStoreProgressStorage.KEY_VERSION])
+                assertEquals(6, store.data.first()[DataStoreProgressStorage.KEY_VERSION])
             }
             withStore(file) { _, storage ->
                 assertEquals(RunProgressMapping.store(original),
@@ -155,14 +155,42 @@ class P2StorageTest {
         }
     }
 
-    @Test fun unsupportedP3ContradictionsWrongTypesAndMixedKeysKeepOriginalPreferences() = runBlocking {
+    @Test fun v5PreservesP2FactsAndQueueWhenUpgradedAndReopened() = runBlocking {
+        val file = folder.newFile("p2-v5.preferences_pb")
+        val original = RunProgressMapping.fromV1(
+            ProgressData(
+                tutorialCompleted = true,
+                p1Completed = true,
+                firstRecordViewed = true,
+                p2Completed = true,
+                secondRecordViewed = true,
+                pendingMessages = listOf("FIRST_UNKNOWN_MESSAGE", "SECOND_UNKNOWN_MESSAGE"),
+            ),
+            "run",
+            "owner",
+        )
+        withStore(file) { store, storage ->
+            store.edit {
+                it[DataStoreProgressStorage.KEY_VERSION] = 5
+                it[DataStoreProgressStorage.KEY_PAYLOAD] = HistoricalRunFixtures.v5(original)
+            }
+            val migrated = storage.loadOrMigrate("unused", "unused")
+            assertEquals(RunProgressMapping.store(original), RunProgressMapping.store(migrated))
+            assertEquals(6, store.data.first()[DataStoreProgressStorage.KEY_VERSION])
+        }
+        withStore(file) { _, storage ->
+            val restored = storage.readCurrent()
+            assertEquals(RunProgressMapping.store(original), RunProgressMapping.store(restored))
+        }
+    }
+
+    @Test fun contradictoryProgressWrongTypesAndMixedKeysKeepOriginalPreferences() = runBlocking {
         val file = folder.newFile("invalid.preferences_pb")
         withStore(file) { store, storage ->
             val seeds: List<suspend () -> Unit> = listOf(
                 { store.edit { it.clear(); it[booleanPreferencesKey("p3_completed")] = true } },
-                { store.edit { it.clear(); it[booleanPreferencesKey("p3_completed")] = false } },
                 { store.edit { it.clear(); it[booleanPreferencesKey("third_record_viewed")] = true } },
-                { store.edit { it.clear(); it[booleanPreferencesKey("third_record_viewed")] = false } },
+                { store.edit { it.clear(); it[stringPreferencesKey("p3_completed")] = "true" } },
                 { store.edit { it.clear(); it[stringPreferencesKey("p2_completed")] = "true" } },
                 { store.edit { it.clear(); it[DataStoreProgressStorage.KEY_P2_COMPLETED] = true } },
                 { store.edit { it.clear(); it[DataStoreProgressStorage.KEY_SECOND_RECORD_VIEWED] = true } },
@@ -175,7 +203,7 @@ class P2StorageTest {
                 } },
                 { store.edit {
                     it.clear()
-                    it[DataStoreProgressStorage.KEY_VERSION] = 5
+                    it[DataStoreProgressStorage.KEY_VERSION] = 6
                     it[DataStoreProgressStorage.KEY_PAYLOAD] = RunProgressCodec.encode(
                         RunProgressMapping.fromV1(ProgressData(), "run", "owner"))
                     it[DataStoreProgressStorage.KEY_P2_COMPLETED] = false

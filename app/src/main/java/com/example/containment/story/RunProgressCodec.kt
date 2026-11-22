@@ -53,6 +53,13 @@ object RunProgressCodec {
                 writeBoolean(it.p2Completed)
                 writeBoolean(it.secondRecordViewed)
             }
+            // v6 tail: per-run P3 facts, absent entries mean both facts are unconfirmed.
+            val p3Runs = listOfNotNull(data.activeRun) + data.completedRuns.map { it.facts }
+            out.items(p3Runs.filter { it.p3Completed || it.thirdRecordViewed }.sortedBy { it.runId }) {
+                text(it.runId)
+                writeBoolean(it.p3Completed)
+                writeBoolean(it.thirdRecordViewed)
+            }
         }
         return bytes.toByteArray()
     }
@@ -86,10 +93,17 @@ object RunProgressCodec {
                     p2Runs.any { it.first !in knownRuns }
                 ) malformed()
                 val p2ById = p2Runs.associate { it.first to (it.second to it.third) }
+                val p3Runs = if (version >= 6) input.items { Triple(text(), flag(), flag()) } else emptyList()
+                if (p3Runs.map { it.first }.distinct().size != p3Runs.size ||
+                    p3Runs.any { it.first !in knownRuns }
+                ) malformed()
+                val p3ById = p3Runs.associate { it.first to (it.second to it.third) }
                 fun restored(data: StoredRunFacts) = data.copy(
                     introMessageRead = data.runId in readRuns,
                     p2Completed = p2ById[data.runId]?.first ?: false,
                     secondRecordViewed = p2ById[data.runId]?.second ?: false,
+                    p3Completed = p3ById[data.runId]?.first ?: false,
+                    thirdRecordViewed = p3ById[data.runId]?.second ?: false,
                 )
                 if (input.available() != 0) malformed()
                 return RunProgressMapping.restore(

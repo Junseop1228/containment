@@ -42,6 +42,19 @@ object JudgeConfig {
     /** Required shake count for tutorial completion (8 shakes). Adjustable for tutorial tuning per DEC-02. Spec: docs/spec/c-sensor-judge.md DEC-02 */
     const val SHAKE_TARGET_COUNT: Int = 8
 
+    /** Max lux for low light exposure (Photo 01 / VER / L / M). Spec: P3 darkroom */
+    const val P3_LOW_MAX_LUX: Float = 40.0f
+    /** Min lux for middle light exposure (Photo 02 / IT / U / E). Spec: P3 darkroom */
+    const val P3_MID_MIN_LUX: Float = 40.0f
+    /** Max lux for middle light exposure (Photo 02). Spec: P3 darkroom */
+    const val P3_MID_MAX_LUX: Float = 300.0f
+    /** Min lux for high light exposure (Photo 03 / AS / X / A). Spec: P3 darkroom */
+    const val P3_HIGH_MIN_LUX: Float = 300.0f
+    /** Required hold duration for exposure capture in ms (1000ms = 1.0s). Spec: P3 darkroom */
+    const val P3_HOLD_DURATION_MS: Long = 1000L
+    /** Moving average window for light sensor in ms (300ms). Spec: P3 darkroom */
+    const val P3_MOVING_AVERAGE_WINDOW_MS: Long = 300L
+
     init {
         require(P1_STAGE_TARGET_ANGLES_DEG.size == P1_STAGE_TOLERANCES_DEG.size) {
             "P1_STAGE_TARGET_ANGLES_DEG and P1_STAGE_TOLERANCES_DEG must have the same size."

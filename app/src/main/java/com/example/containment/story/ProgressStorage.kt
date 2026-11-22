@@ -31,11 +31,13 @@ class DataStoreProgressStorage(
         val KEY_FIRST_RECORD_VIEWED = booleanPreferencesKey("first_record_viewed")
         val KEY_P2_COMPLETED = booleanPreferencesKey("p2_completed")
         val KEY_SECOND_RECORD_VIEWED = booleanPreferencesKey("second_record_viewed")
+        val KEY_P3_COMPLETED = booleanPreferencesKey("p3_completed")
+        val KEY_THIRD_RECORD_VIEWED = booleanPreferencesKey("third_record_viewed")
         val KEY_PENDING_MESSAGES = stringPreferencesKey("pending_messages")
         val KEY_LEGACY_JSON = stringPreferencesKey("progress_data")
         private val oldKeys = listOf(
             KEY_TUTORIAL_COMPLETED, KEY_P1_COMPLETED, KEY_FIRST_RECORD_VIEWED, KEY_PENDING_MESSAGES,
-            KEY_P2_COMPLETED, KEY_SECOND_RECORD_VIEWED,
+            KEY_P2_COMPLETED, KEY_SECOND_RECORD_VIEWED, KEY_P3_COMPLETED, KEY_THIRD_RECORD_VIEWED,
         )
     }
 
@@ -48,10 +50,6 @@ class DataStoreProgressStorage(
     }
 
     private fun binary(prefs: Preferences): RunProgress? {
-        // These known teammate keys belong to unsupported P3 data, even if their values are false.
-        if (prefs.asMap().keys.any { it.name == "p3_completed" || it.name == "third_record_viewed" }) {
-            throw InvalidRunDataException(RunDataError.UNSUPPORTED_PROGRESS)
-        }
         if (prefs.asMap().keys.any { it.name == KEY_LEGACY_JSON.name }) {
             throw LegacyDataFormatException("Legacy JSON requires separate recovery; New Game cannot erase it")
         }
@@ -88,6 +86,8 @@ class DataStoreProgressStorage(
             firstRecordViewed = prefs.typed(KEY_FIRST_RECORD_VIEWED) ?: false,
             p2Completed = prefs.typed(KEY_P2_COMPLETED) ?: false,
             secondRecordViewed = prefs.typed(KEY_SECOND_RECORD_VIEWED) ?: false,
+            p3Completed = prefs.typed(KEY_P3_COMPLETED) ?: false,
+            thirdRecordViewed = prefs.typed(KEY_THIRD_RECORD_VIEWED) ?: false,
             pendingMessages = pending,
         )
     }

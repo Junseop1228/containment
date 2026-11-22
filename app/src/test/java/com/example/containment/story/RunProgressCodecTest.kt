@@ -137,7 +137,7 @@ class RunProgressCodecTest {
 
     @Test
     fun unsupportedSchemaAndEitherRuleVersionAreExplicit() {
-        for (version in listOf(-1, 0, 1, 6, 999)) {
+        for (version in listOf(-1, 0, 1, 7, 999)) {
             reject(RunDataError.UNSUPPORTED_SCHEMA, data().copy(schemaVersion = version))
         }
         for (version in listOf(0, 2)) {
@@ -366,7 +366,7 @@ class RunProgressCodecTest {
             assertThrows(InvalidRunDataException::class.java) { RunProgressCodec.decode(bytes.copyOf(size)) }
         }
         assertThrows(InvalidRunDataException::class.java) { RunProgressCodec.decode(bytes + 0) }
-        val future = bytes.copyOf().also { it[7] = 6 }
+        val future = bytes.copyOf().also { it[7] = 7 }
         assertEquals(RunDataError.UNSUPPORTED_SCHEMA,
             assertThrows(InvalidRunDataException::class.java) { RunProgressCodec.decode(future) }.reason)
         val corrupt = bytes.copyOf().also { it[0] = 0 }

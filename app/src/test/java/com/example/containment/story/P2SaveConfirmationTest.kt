@@ -16,6 +16,8 @@ class P2SaveConfirmationTest {
     private class Storage : ProgressStorage {
         var disk: RunProgress? = null
         var fail = false
+        var failRead = false
+        var writeAttempts = 0
         var cancelBefore = false
         var cancelAfter = false
         var gate: CompletableDeferred<Unit>? = null
@@ -24,8 +26,13 @@ class P2SaveConfirmationTest {
             disk ?: RunProgressMapping.fromV1(ProgressData(
                 tutorialCompleted = true, p1Completed = true, firstRecordViewed = true,
             ), runId, localOwnerId).also { disk = it }
-        override suspend fun readCurrent() = checkNotNull(disk)
+        override suspend fun readCurrent(): RunProgress {
+            if (failRead) throw IOException("Read failed")
+            return checkNotNull(disk)
+        }
+
         override suspend fun writeData(data: RunProgress, expectedRevision: Long) {
+            writeAttempts++
             entered.complete(Unit)
             gate?.await()
             if (cancelBefore) {
@@ -118,6 +125,46 @@ class P2SaveConfirmationTest {
                 assertTrue(reentered.isWipEventSaved(id, puzzle))
                 assertFalse(reentered.isWipEventSaved(id, record))
             } finally { reentered.close() }
+        }
+    }
+
+    @Test fun failedReconciliationReadDoesNotConfirmOrRetryTheRecordWrite() = runBlocking {
+        val storage = Storage()
+        val repository = ProgressRepository(storage)
+        try {
+            repository.loadInitialData()
+            val id = repository.runProgress.value!!.currentFacts.runId
+            assertEquals(ProgressEventResult.Applied, repository.dispatch(id, puzzle))
+            storage.cancelAfter = true
+            try {
+                repository.dispatch(id, record)
+                fail("Cancellation must propagate")
+            } catch (_: CancellationException) {
+                // Storage committed the record candidate before reporting cancellation.
+            }
+            val pending = checkNotNull(repository.pendingSave.value)
+            val disk = checkNotNull(storage.disk)
+            val writes = storage.writeAttempts
+            val messages = listOf(MessageId.SECOND_UNKNOWN_MESSAGE)
+            assertTrue(disk.currentFacts.wip.progress.secondRecordViewed)
+            assertEquals(messages, disk.currentFacts.wip.pendingMessages)
+
+            storage.failRead = true
+            assertFalse(repository.isWipEventSaved(id, record))
+            assertTrue(repository.saveStatus.value is SaveStatus.SaveFailed)
+            assertEquals(pending, repository.pendingSave.value)
+            assertEquals(messages, repository.snapshot.value.pendingMessages)
+            assertEquals(writes, storage.writeAttempts)
+
+            storage.failRead = false
+            assertTrue(repository.isWipEventSaved(id, record))
+            assertNull(repository.pendingSave.value)
+            assertEquals(SaveStatus.Saved, repository.saveStatus.value)
+            assertEquals(messages, repository.snapshot.value.pendingMessages)
+            assertEquals(disk.revision, repository.runProgress.value!!.revision)
+            assertEquals(writes, storage.writeAttempts)
+        } finally {
+            repository.close()
         }
     }
 
