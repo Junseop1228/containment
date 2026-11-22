@@ -8,6 +8,8 @@
 ### 1.1 경로 목록 (Route Definitions)
 | 경로 이름 (Route) | 화면 설명 | 전달 인수 | 비고 |
 | :--- | :--- | :--- | :--- |
+| `title_sign_in` | 타이틀·Google 로그인 화면 (`TitleSignInScreen`) | 없음 | 게임 밖 진입 화면, Google Sign-In 연동 대기 |
+| `lobby` | 로그인 후 로비 화면 (`LobbyScreen`) | 없음 | 게임 밖 로비 (New Game / Continue / Sign Out) |
 | `intro` | 도입 (중고폰 구매 스토리 & 초기화 진행) | 없음 | 시작 화면 |
 | `reset_error` | 초기화 오류 화면 (`S02 Reset Error`) | 없음 | 오류 코드 `07-114-C` 표시 |
 | `tutorial` | 센서 진단 튜토리얼 (`S03 Recovery Diagnostic`) | 없음 | 센서 정렬 상호작용 연습, `BuildConfig.DEBUG` 전용 수동 진행 지원 (release는 C군 흔들기 판정 연동 전까지 진행 차단) |
@@ -58,6 +60,24 @@
 - **연속 탭 중복 이동 방지 (Debounce)**:
   - 모든 버튼 및 터치 이벤트에 `SingleClick` Guard (500ms 쿨다운) 적용.
   - Navigation 수행 중 상태 플래그를 두어 백스택에 동일 Destination이 중복 생성되는 현상 차단.
+
+### 1.5 로그인 및 로비 상태·콜백 계약 (Google Auth & Lobby Contract)
+- **화면 역할 및 진입 연동**:
+  - `title_sign_in` 및 `lobby`는 게임 안 가상 OS/홈 화면과 구분되는 게임 밖 진입 화면이다.
+  - 로그인 성공 전에는 `title_sign_in`, 로그인 성공 후에는 `lobby`가 표출된다.
+- **저장 로드 및 복원 기능의 책임 구분 (Local Startup Load vs Continue Restore)**:
+  - **앱 시작 시 로컬 저장 로드**: `AppNavigation` 시작 시 `repository.loadInitialData()`가 자동으로 로컬 DataStore 저장을 로드하여 `SaveCheckStatus` (`HasSave` / `NoSave` / `Error`)를 결정함.
+  - **로비 Continue 이어하기 버튼**: 클라우드/계정 동기화 복원 요청용으로 설계됨. 외부 복원 제공자가 전달한 검증된 목적지(`targetRoute`) 수신 시에만 이동하며, 미연동 시 `LobbyActionStatus.ActionFailed` 에러 상태를 표출하고 로비에 머무름 (UI 단에서 임의로 `HOME`/`INTRO`를 추측하지 않음).
+- **구현 사실 (UI/Navigation Layer)**:
+  - `TitleSignInScreen` 및 `LobbyScreen` Composable, `TitleLobbyState`, `TitleLobbyViewModel`, `SignInStatus`, `SaveCheckStatus`, `LobbyActionStatus` 불변 상태 모델 구현 완료.
+  - New Game 덮어쓰기 확인 대화상자, 로컬 저장 손상 시 복구 리셋 대화상자(Reset Save & Recover), 리셋 성공 토큰 기반 UI 상태 초기화 연동 구현 완료.
+  - `BuildConfig.DEBUG` 전용 개발용 우회 로그인 진입점 지원.
+- **A군 데이터 계약 요청 (Group A Contract Request)**:
+  - 현재 B군 UI 단에서는 첫 메시지 읽음·수신 시각을 `rememberSaveable` 메모리 상태로 보유함.
+  - 앱 완전히 종료 후 재실행 시 첫 메시지 읽음 상태가 유지되도록 A군의 `story/ProgressData` 및 `ProgressState`에 `firstMessageIsRead: Boolean` 및 `firstMessageArrivedAtMillis: Long?` 영속 저장을 요청함.
+- **연동 대기 사항 (External Integration Pending)**:
+  - **실제 Google Sign-In / Firebase Auth**: `requestSignIn` 콜백에 실제 Google SDK 연동 필요.
+  - **계정별 저장 / 클라우드 동기화**: `performContinueRestore` 콜백에 계정 귀속 클라우드 복원 제공자 연동 필요.
 
 ## 2. 게임 이벤트 (A2-01, 담당 A) — WIP 연결 제안
 **B·C군 리뷰 전인 제안 상태. 콘텐츠 ID와 열람 기준은 임시 연결안이며 확정 규약이 아니다.**
@@ -128,6 +148,7 @@ store.acknowledgeMessage(MessageId.FIRST_UNKNOWN_MESSAGE)
 UI는 진행 사실을 직접 변경하지 않는다. C군 판정 상태 값·애니메이션 종료는 성공 이벤트를 대체하지 않는다.
 
 ### A3-01/A3-02 로컬 저장 연결 규약 — B·C군 공유
+아래 타입 키 설명은 운영 v1의 이력이다. 이번 회차 통합의 활성 저장·실패·새 게임 정책은 8절을 따른다.
 - **단일 저장 파일 및 타비의 타입 키 저장**:
   - 저장소 파일(`progress_data`)에 대해 앱 내 단일 `ProgressRepository` 인스턴스를 공유한다.
   - 정규식 JSON 파싱을 제거하고 Preferences DataStore의 타입 키(`schema_version`, `tutorial_completed`, `p1_completed`, `first_record_viewed`, `pending_messages`)를 사용한다.
@@ -137,7 +158,7 @@ UI는 진행 사실을 직접 변경하지 않는다. C군 판정 상태 값·�
   - 준비 전 `dispatch` 호출 시 `ProgressEventResult.Rejected(Prerequisite.NOT_INITIALIZED)`를 반환하며, 이는 유실 방지가 아닌 호출자 상태 미준수 거부이다.
 - **미배포 WIP 구형 JSON 형식 감지 및 복구**:
   - 미배포 WIP 단계의 구형 JSON 키(`progress_data`) 감지 시 `LegacyDataFormatException`을 발생시켜 `InitializationState.Error` 상태로 진입하며 원본을 자동 덮어쓰지 않는다.
-  - 사용자는 `resetNewGame()`을 호출하여 구형 키를 제거하고 새 게임으로 초기화하여 정상 복구할 수 있다.
+  - 회차 통합 이후 `resetNewGame()`은 오류 상태에서 거절한다. 구형 키·알 수 없는 데이터의 삭제 복구 경로는 제공하지 않는다.
 - **저장 상태 관찰 및 실패 처리**:
   - `repository.saveStatus` (`Idle`, `Saving`, `Saved`, `SaveFailed`) 상태를 읽기 전용으로 제공한다.
   - 저장 실패(`SaveFailed`) 시 UI/앱은 `repository.retryLastSave()`를 호출하여 최신 진행 상태 저장을 재시도할 수 있다 (자동 무한 재시도 금지).

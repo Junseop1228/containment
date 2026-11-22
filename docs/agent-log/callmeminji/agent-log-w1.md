@@ -137,3 +137,99 @@ A군의 채팅 선택 기록·점수 계산·순수 엔딩 판정을 UI·센서�
 - 코드 작성 도중 아직 생성 전인 EndingRules/EndingConditions 참조가 IDE에 일시 표시됐지만 두 파일 생성 후 검사에서 오류는 없었고 테스트 컴파일도 성공했다.
 - docs/spec/contracts.md 끝의 추가 빈 줄을 diff 검사에서 발견해 제거했다. 사용자 수동 수정은 이번 대화에서 보고되지 않았다.
 - RecoveredFromCorruption 복구 경로 부재는 별도 기존 이슈로 문서화했으며 수정하지 않았다. README의 Gemini-only 문구와 Codex 허용 여부는 기존 이력을 보존하고 규칙 자체를 수정하지 않았다.
+
+## 회차 저장 모델·직렬화·v1 변환 검증 / Task ID 미정
+
+### Purpose of agent use
+PR #19(6913957)에 의존하는 후속 저장 준비 모델을 기존 앱 v1 경로와 분리하고, 엄격한 복원 및 결정적 v1 후보 변환을 구현·검증하기 위해 사용했다.
+
+### Key prompts
+1. feature/run-progress-persistence 준비 및 현재 회차·완료 이력·새 회차·마이그레이션을 조회·설계만 수행.
+2. 전체 저장 통합은 제외하고 불변 모델·직렬화·엄격한 변환·v1 후보 생성만 구현. 기존 운영 저장/UI/센서/빌드 변경 및 commit/push/pull/merge/rebase/reset 금지.
+
+### What the agent changed and verified
+- Agent: 사용자 확인 기준 Android Studio Built-in Agent. 표시 모델명: 미확인(TODO(user)). 과거 모델명은 이번 작업에 재사용하지 않았다.
+- Branch/base: feature/run-progress-persistence / 6913957aa1c5e79db708c3277a06f45e632a0afe. PR #19의 채팅·엔딩 모델에 의존. 기존 미추적 gradle/gradle-daemon-jvm.properties 보존.
+- Files: story/RunProgress.kt, RunProgressData.kt, RunProgressCodec.kt, test의 RunProgressCodecTest.kt; docs/tasks/A.md, docs/spec/contracts.md, 이 로그.
+- Behavior: 로컬 소유 범위·불변 회차/이력·단일 WIP 스냅샷·완료 참조, 판단 근거와 규칙 버전, 원시 중복/ID/특별 근거/완료 결과 검사. 새 라이브러리 없이 DataInput/OutputStream 길이 포함 바이너리 사용. 도메인/저장 DTO 분리.
+- v1: 호출자 runId/localOwnerId 사용, 기존 사실·큐 보존, 신규 선택/획득/엔딩 생성 없음. 반환은 후보 모델이며 실제 파일 마이그레이션 없음.
+- Tests: `.\gradlew.bat :app:testDebugUnitTest --tests 'com.example.containment.story.*'` 첫 실행 exit 1 / 56 tests completed, 1 failed. 신규 완료 오류 검사 입력의 날씨 근거도 지워 SPECIAL 오류가 먼저 발생한 테스트 구성 실수 수정 후 같은 story 전체 명령 재실행: exit 0 / BUILD SUCCESSFUL in 5s. 기존 설정 그대로 사용, 환경 우회 없음.
+- 신규 @Test 코드 13개: Active/Completed 바이너리·DTO 왕복, WIP/큐, 점수, 특별 조건 누락, 원시 중복, ID/버전, 참조/완료 결과, 불변성, 결정적 v1 변환, 잘린/여분/손상 바이트 검사. 최종 XML별 실행/실패/skipped 수치는 집계하지 않았고 제외 정책을 우회하지 않았다.
+- git diff --check 통과. 운영 ProgressData(schema 1)/ProgressRepository/ProgressStorage/ChatChoices/EndingRules·UI·센서·Navigation·빌드/의존성 미변경. schema 2는 새 후보 형식에만 존재하며 앱에서 호출하지 않는다.
+- 미실행/미구현: 전체 앱 테스트·실기기, 실제 파일 마이그레이션·새 게임 저장·동시성·응답 유실 처리·계정 인증/이전/동기화. 새 Android UI 컴포넌트 구현이 아니다. stage/commit/push/pull/merge/rebase/reset 미실행.
+
+### Errors and manual fixes
+- Codec의 read 람다가 DataInputStream.read 메서드와 충돌하는 IDE 오류를 확인하고 명시적 invoke로 수정했다. v1 테스트의 잘못된 위치 인수도 테스트 실행 전에 수정했다.
+- 첫 테스트 실행의 1실패는 특별 선택 근거를 지운 입력으로 다른 거절 사유를 먼저 만든 테스트 오류였다. 근거를 유지한 입력으로 고쳐 전체 story 작업 성공을 확인했다.
+- 기존 RecoveredFromCorruption 경로 부재·메시지 ID 역할·미정 해금/격리 조작은 수정하지 않았다. 사용자 수동 수정은 이번 대화에서 보고되지 않았다.
+
+### 커밋 전 코덱 최종 검토
+- 요청: 기존 구현을 유지하며 길이·할당·형식·안정 ID와 첫 실패 입력 수정을 검토. 실제 결함만 최소 수정, stage/commit/push 금지.
+- 발견/수정: encode의 전체 출력 제한이 버퍼 생성 후 적용되던 것을 쓰기 전 제한으로 변경. decode의 readUTF 후 문자 제한을 보완하여 선언 바이트 길이(최대 768)·남은 입력을 확인한 뒤 작은 버퍼를 할당하고, 디코딩 후 256자 제한도 유지했다. 형식과 ID 표현은 변경하지 않았다.
+- 기존 magic/스키마/입력 1 MiB/목록 1,000/잘림·여분 바이트 검사는 유지. enum ordinal은 정렬에만 사용하며 저장 ID는 name 문자열이다. 이름 변경 시 저장 호환성 검토가 필요하다.
+- RunProgressCodecTest에 2개 테스트 추가(현재 코드 @Test 15개): 과대 입력·UTF 길이 선언/문자 수/잘림·다중 바이트 호환, 음수/과대 목록 개수·1,000개 경계. 출력 제한의 쓰기 전 적용은 코드 검토로 확인했다.
+- 실행: `.\gradlew.bat :app:testDebugUnitTest --tests 'com.example.containment.story.RunProgressCodecTest'`, BUILD SUCCESSFUL in 20s / exit 0. 실제 결함 수정에 관련된 코덱 테스트만 실행했고 전체 story 작업은 이번 검토에서 반복하지 않았다. XML별 집계 미확인.
+- 첫 실패 입력: 해당 테스트 파일은 미추적이므로 git diff/ls-files에 이전 버전이 없어 실패 직전 Git diff 확인은 불가. 대화의 실제 편집 도구 기록에서 RunEvidence(finalOperationCompleted=true) → active().evidence.copy(finalOperationCompleted=true)를 확인했다. 날씨 근거를 유지하는 변경이고 기대 INVALID_COMPLETION은 유지하여 의도한 완료 상태를 검사한다.
+- 이번 검토 변경은 RunProgressCodec.kt, RunProgressCodecTest.kt, 이 로그뿐이다. 운영 저장/UI/빌드 및 미추적 Gradle 파일은 그대로 보존한다.
+
+## 실제 Repository·DataStore 회차 저장 통합 재개 / Task ID 미정 (2026-11-12)
+
+### Purpose of agent use
+크레딧 소진으로 중단된 기존 미커밋 구현을 보존하고 현재 코드와 문서·테스트의 불일치를 바로잡아 실제 저장 통합을 검증했다.
+
+### Key prompts
+1. 이전 작업을 삭제/재작성하지 말고 현재 브랜치·HEAD·diff·신규 파일·문서·로그와 테스트 상태를 먼저 확인하여 한국어로 보고.
+2. 단일 Repository/DataStore/RunProgress 원본, 신규 명령 저장 성공 후 확정, WIP 실패 후보·재시도, 완료·새 회차·마이그레이션·취소/원본 보존 계약을 마무리. Git 변경 명령·빌드 환경 변경·새 라이브러리 금지.
+3. 실제 테스트·빌드 결과와 UI/외부 원장 미연결 경계를 기록.
+
+### What the agent changed and verified
+- 도구: 사용자 확인 기준 Android Studio Built-in Agent. 실제 사용한 워크스페이스 도구는 studio_* MCP. 표시 모델명은 미확인(TODO(user)); 추측하거나 과거 모델명을 재사용하지 않았다.
+- 시작 상태: feature/run-progress-integration, HEAD 94498fd666180318b9d015c25605c5d2271260bb, staged 없음. 기존 story 8개 수정 파일과 미추적 RunCommand.kt를 이어받았다. 미추적 gradle/gradle-daemon-jvm.properties는 읽기/수정/삭제하지 않고 보존했다. 원격 PR 머지 상태는 조회하지 않았다.
+- 이어받은 구현: ProgressRepository/Storage의 단일 회차 원본·명령/저장 후보·worker/Mutex·revision·완료/새 회차 처리, RunProgress/DTO/Codec v3 확장, SaveStatus/이벤트/새 게임 결과 타입. 이번 로그에서 이 구현을 새로 전부 작성했다고 집계하지 않는다.
+- 이번 코드 보완: ProgressRepository의 이전 회차 완료 요청을 현재 회차 확인 전에 성공 반환하던 경로 차단, 파생 snapshot 관찰의 동일 객체 중복 방출 방지. Codec/DTO의 준비 전용이라는 오래된 KDoc 정정.
+- 테스트: ProgressRepositoryTest Storage 대역을 새 계약에 맞춤. 오류/구형 JSON에서 새 게임으로 원본을 지우던 기대는 이번 사용자 원본 보존 정책에 따라 거절·보존 검사로 변경했다. 미래 버전 거절 테스트는 활성 v3 대신 v4 입력을 사용하며 기대값을 약화하지 않았다. 기존 테스트 삭제 없음.
+- 신규 RunIntegrationTest: 초기 저장 실패, 선택/특별/조건 실패, WIP 재저장, 미해결 후보 차단, 완료 원자성·시각 유지·중복/상충·완료 이후 거절·이전 회차 거절, 새 회차 실패/처리 기록/오래된 재전달, 호출자 취소와 worker 취소 결과 재확인, 동시 순서.
+- 신규 RunStorageIntegrationTest: 실제 Preferences 파일의 암묵적 v1 보존 변환·관계없는 키 보존, PR #20 v2→v3, commit 전 마이그레이션 실패 주입, 미지원/타입/모순/혼합/marker 불일치 원본 보존, 과거 revision 쓰기 차단, 선택·완료 이력·Start receipt 재생성 복원. 같은 파일 재개방 전에 첫 scope cancelAndJoin 완료.
+- 실행 1: story 전체 + assembleDebug, exit 1 / 69 tests completed, 2 failed / 3m 3s. 두 실패는 기존 미래 버전 입력 3이 새 지원 버전이 된 문제였다.
+- 실행 2: `.\gradlew.bat :app:testDebugUnitTest --tests 'com.example.containment.story.*' :app:assembleDebug --console=plain`, exit 0 / BUILD SUCCESSFUL in 52s. story 회귀 및 debug 호출부 컴파일 호환 확인.
+- 실행 3: 추가 실제 파일 완료/선택/receipt 복원 테스트 후 `.\gradlew.bat :app:testDebugUnitTest --tests 'com.example.containment.story.RunStorageIntegrationTest' --console=plain`, exit 0 / BUILD SUCCESSFUL in 9s. 소스와 Gradle 완료 출력으로 결과 확인. IDE find_files에 test-results XML이 노출되지 않아 XML별 tests/failures/skipped 수치는 집계하지 않았고 제외 정책을 우회하지 않았다.
+- 문서: contracts.md 8절 활성 통합 계약, A.md의 Task ID 미정 통합 항목, verification.md의 검증 매핑 추가. 이전 준비 단계/로그는 보존했다.
+- 제한: UI/센서/Navigation·대사·배점·엔딩 규칙·외부 API·의존성·AGP/Kotlin/SDK/Wrapper 미변경. 신규 명령 UI 미연결, 영구 단서 외부 원장 미연결, 로컬 이력의 실제 계정 자동 귀속 없음. 새 Android UI 컴포넌트 구현으로 집계하지 않는다.
+- 실기기/전체 앱 테스트/release 빌드 미실행. 기기 절차와 미확인 결과는 verification.md에 TODO(user). git add/commit/push/pull/merge/rebase/reset/clean 및 브랜치 생성·전환 미실행.
+
+### Errors and manual fixes
+- 첫 테스트의 스키마 3 거절 입력 2건을 지원 범위에 맞춰 4로 변경 후 성공 확인. 기대 거절 사유는 유지했다.
+- 기존 테스트의 Flow first 호출을 잘못된 패키지 함수 형태로 편집해 IDE 오류 2건이 발생했으나 확장 함수 import와 data.first()로 고친 뒤 컴파일 성공했다.
+- git diff가 기본 pager에서 대기하여 q로 종료하고 --no-pager 읽기 명령으로 다시 확인했다. 파일/Git 상태 변경 없음.
+- 컴파일러 메타데이터 및 DataStore protobuf Unsafe deprecation 경고는 남았으나 빌드 성공. Gradle 환경 설정 변경·우회·무한 재시도 없음. 사용자 수동 수정은 이번 대화에서 보고되지 않았다.
+
+## 핵심 대화 해금 규칙·Repository 검사 / Task ID 미정 (2026-11-12)
+
+### Purpose of agent use
+기존 플레이를 유지하면서 D1/D2 해금과 D3~D5 미배정 잠금, 도입 열람의 회차 저장, Repository 내부 입력 검사를 구현하고 저장 호환성과 회귀를 검증했다.
+
+### Key prompts
+1. PR #19~#21 생성 후 읽기 전용으로 실제 흐름·미구현 기능·D1~D5 배치·A/B 경계 설계 확인. 이 단계는 파일 수정·테스트 실행 없이 조회·제안만 수행.
+2. 조건 일치 시 현재 HEAD에서 feature/dialogue-access-rules 생성·전환. D1을 P1 필수로 추가하지 않고 D1=튜토리얼+도입 읽음, D2=D1+P1+첫 기록, D3~D5 미배정 잠금 구현.
+3. 명시적 도입 열람 명령·공통 해금 규칙·Choose 내부 검사·새 형식 버전·구형 선택/이력 보존·실제 테스트·B군 계약 기록. UI/본문/센서/배점/엔딩/빌드 환경 변경 금지.
+
+### What the agent changed and verified
+- 도구: 사용자 확인 기준 Android Studio Built-in Agent, studio_* MCP 사용. 실제 표시 모델명은 미확인(TODO(user)), 추정하지 않았다.
+- 시작: feature/run-progress-integration, HEAD 1c07ed98ac73029b404c61caa8f682027df1dc87, 추적 파일 변경/staged 없음, 미추적 gradle/gradle-daemon-jvm.properties만 존재. 같은 이름의 브랜치 없음 확인 후 사용자 승인대로 git switch -c feature/dialogue-access-rules 실행 성공.
+- PR #21 의존 작업. 원격 조회·머지 상태 판단 없음. commit/push/pull/merge/rebase/reset/clean/add 미실행. 기존 미추적 Gradle 파일 읽기·수정·삭제 없음.
+- 신규 story/DialogueAccessRules.kt: Locked(reason)/Available/Confirmed(choice), D1/D2 선행 조건과 D3~D5 CONTENT_UNASSIGNED. 기존 확정 선택은 선행 누락과 무관하게 보존·조회. 별도 해금 Boolean 저장 없음.
+- story/RunCommand.kt, ProgressRepository.kt: ConfirmIntroMessageRead(expectedRunId)와 DIALOGUE_LOCKED 세부 사유 추가. 도입 확인은 튜토리얼 선행·초기화/회차/완료 검사 후 기존 디스크 우선 확정 경로 사용. Choose는 같은 Mutex 경로에서 조회와 같은 규칙으로 신규 선택을 검사. 중복·변경 거절·미해결 후보·취소 계약 유지.
+- RunProgress.kt, RunProgressData.kt, RunProgressCodec.kt, ProgressStorage.kt: introMessageRead 회차 사실, v4 활성화. v3 본문 뒤 도입 열람 확인 회차 ID 목록 추가. v1~v3의 새 사실은 false로 변환하며 기존 WIP/선택/큐/완료 이력/시각/receipt 보존. 새 해금 규칙을 복원 무결성 검사에 넣지 않았다.
+- 신규 테스트: DialogueAccessTest, HistoricalRunFixtures(test 소스만). 기존 RunIntegrationTest/RunStorageIntegrationTest의 완료·특별 선택 시나리오는 과거 저장을 복원한 상황으로 구분했다. 운영 Repository에 우회 API는 추가하지 않았다. 순수 ChatEndingModelTest와 9개 엔딩 검사는 변경하지 않았다.
+- RunStorageIntegrationTest: 실제 v2/v3 파일 승격에서 선행 D1 없는 D4·WIP·큐·완료 결과 보존, 도입 열람/선택 저장 후 새 인스턴스 복원. 첫 scope를 cancelAndJoin한 후 다음 DataStore 생성. RunProgressCodecTest: v4 Active/완료 열람 왕복 및 구형 DTO의 가짜 새 사실 거절, 미래 버전 입력 4→5 변경.
+- 실행 1: `.\gradlew.bat :app:testDebugUnitTest --tests 'com.example.containment.story.*' :app:assembleDebug --console=plain`, exit 0 / BUILD SUCCESSFUL in 49s. story 회귀와 기존 호출부 debug 빌드 성공.
+- 실행 2: 추가 저장·코덱 테스트 후 `.\gradlew.bat :app:testDebugUnitTest --tests 'com.example.containment.story.RunProgressCodecTest' --tests 'com.example.containment.story.RunStorageIntegrationTest' --console=plain`, exit 0 / BUILD SUCCESSFUL in 13s. XML은 IDE 검색에 노출되지 않아 수치 집계하지 않았고 제외 정책을 우회하지 않았다.
+- 문서: contracts.md 9절 B군 연결·형식·호환 계약, A.md 공식 Task ID 미정 항목, verification.md 테스트 매핑 추가. 기존 로그 보존.
+- 제한: 도입 확인/채팅 선택 UI 미연결. D3~D5 미배정으로 신규 플레이 엔딩 도달 불가. P1 접근 조건·UI·Navigation·대사·실제 기록 본문·센서 판정·배점/엔딩 규칙·라이브러리/빌드 버전 미변경. 새 Android UI 컴포넌트 구현 아님.
+- 실기기·전체 앱 테스트·release 빌드는 미실행. B 연결 후 확인 절차와 TODO(user)는 verification.md에 기록했다.
+
+### Errors and manual fixes
+- 파일 병렬 수정 과정에서 새 필드를 아직 적용하기 전의 일시적인 미해결 참조 IDE 진단이 있었으며 관련 모델 적용 후 컴파일·테스트 성공. 실제 테스트 실패는 없었다.
+- 기존 미래 버전 테스트의 4는 이번 지원 버전이므로 실행 전 5로 이동했다. 기존 완료·특별 선택 테스트의 fixture/선행 조건을 새 정책에 맞춰 구분했고 테스트 삭제·거절 기대 약화 없음.
+- docs/tasks/A.md의 범위 밖 줄 번호로 읽기를 시도해 invalid range가 반환되어 실제 존재 범위로 확인했다. 파일 변경 유실 없음.
+- 컴파일러 메타데이터/DataStore protobuf Unsafe deprecation 경고는 남았지만 두 실행 모두 성공. 환경 설정 변경·무한 재시도 없음. 사용자 수동 수정은 이번 작업에서 보고되지 않았다.

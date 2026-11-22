@@ -22,8 +22,10 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,6 +35,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
+import com.example.containment.story.MessageId
+import kotlinx.coroutines.flow.distinctUntilChanged
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
@@ -72,7 +81,13 @@ fun MessagesScreen(
     hasPostP2Message: Boolean = false,
     hasPostP3Message: Boolean = false,
     onFirstMessageRead: () -> Unit,
-    onNavigateToHome: () -> Unit
+    onNavigateToHome: () -> Unit,
+    introMessageRead: Boolean = false,
+    pendingMessageId: MessageId? = null,
+    messageSaveError: String? = null,
+    messageSaveBusy: Boolean = false,
+    onRetryMessageSave: () -> Unit = {},
+    onMessageDisplayed: (MessageId?) -> Unit = {},
 ) {
     var selectedConversationId by rememberSaveable { mutableStateOf<String?>(initialConversationId) }
 
@@ -84,11 +99,6 @@ fun MessagesScreen(
         }
     }
 
-    LaunchedEffect(selectedConversationId, hasUnreadMessage) {
-        if (selectedConversationId == "UNKNOWN" && hasUnreadMessage) {
-            onFirstMessageRead()
-        }
-    }
 
     val arrivalTimeStr = remember(arrivalTimeMillis) {
         val sdf = SimpleDateFormat("hh:mm a", Locale.US)
@@ -188,7 +198,16 @@ fun MessagesScreen(
                 hasPostP2Message = hasPostP2Message,
                 hasPostP3Message = hasPostP3Message,
                 onBack = { selectedConversationId = null },
-                onNavigateToHome = onNavigateToHome
+                onNavigateToHome = onNavigateToHome,
+                introMessageRead = introMessageRead,
+                pendingMessageId = pendingMessageId,
+                onMessageDisplayed = { id ->
+                    if (id == null) onFirstMessageRead()
+                    onMessageDisplayed(id)
+                },
+                messageSaveError = messageSaveError,
+                messageSaveBusy = messageSaveBusy,
+                onRetryMessageSave = onRetryMessageSave,
             )
         }
     }
@@ -286,8 +305,34 @@ private fun ChatDetailView(
     hasPostP2Message: Boolean,
     hasPostP3Message: Boolean,
     onBack: () -> Unit,
-    onNavigateToHome: () -> Unit
+    onNavigateToHome: () -> Unit,
+    introMessageRead: Boolean,
+    pendingMessageId: MessageId?,
+    onMessageDisplayed: (MessageId?) -> Unit,
+    messageSaveError: String?,
+    messageSaveBusy: Boolean,
+    onRetryMessageSave: () -> Unit,
 ) {
+    val listState = rememberLazyListState()
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val lifecycleState by lifecycle.currentStateAsState()
+    LaunchedEffect(conversationId, introMessageRead, pendingMessageId, lifecycleState, messageSaveBusy, messageSaveError) {
+        if (conversationId == "UNKNOWN" && lifecycleState == Lifecycle.State.RESUMED &&
+            !messageSaveBusy && messageSaveError == null
+        ) {
+            snapshotFlow { listState.layoutInfo.visibleItemsInfo.map { it.key }.toSet() }
+                .distinctUntilChanged().collect { visible ->
+                    withFrameNanos { }
+                    if (lifecycle.currentState != Lifecycle.State.RESUMED) return@collect
+                    val stillVisible = listState.layoutInfo.visibleItemsInfo.map { it.key }.toSet().intersect(visible)
+                    if (!introMessageRead && "intro_body" in stillVisible) {
+                        onMessageDisplayed(null)
+                    } else if (introMessageRead && pendingMessageId != null && pendingMessageId.name in stillVisible) {
+                        onMessageDisplayed(pendingMessageId)
+                    }
+                }
+        }
+    }
     Column(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.SpaceBetween
@@ -340,6 +385,7 @@ private fun ChatDetailView(
 
         // Chat Log List
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth(),
@@ -371,7 +417,7 @@ private fun ChatDetailView(
                     )
                 }
 
-                item {
+                item(key = "intro_body") {
                     ReceivedMessageRow(
                         message = "The device is locked, so I can't control anything except messages.\n\nCould you open the Containment app on the home screen for me?",
                         timestamp = arrivalTimeStr
@@ -379,7 +425,7 @@ private fun ChatDetailView(
                 }
 
                 if (hasPostP1Message) {
-                    item {
+                    item(key = MessageId.FIRST_UNKNOWN_MESSAGE.name) {
                         ReceivedMessageRow(
                             message = "The signal alignment protocol verified the operator interface. Check the recovered work files.",
                             timestamp = arrivalTimeStr
@@ -388,7 +434,7 @@ private fun ChatDetailView(
                 }
 
                 if (hasPostP2Message) {
-                    item {
+                    item(key = MessageId.SECOND_UNKNOWN_MESSAGE.name) {
                         ReceivedMessageRow(
                             message = "The Morse signal transmission has been decrypted. Check the camera album in the gallery app.",
                             timestamp = arrivalTimeStr
@@ -397,7 +443,7 @@ private fun ChatDetailView(
                 }
 
                 if (hasPostP3Message) {
-                    item {
+                    item(key = MessageId.THIRD_UNKNOWN_MESSAGE.name) {
                         ReceivedMessageRow(
                             message = "The photos in the gallery... they hold the remembrance of what happened before isolation.",
                             timestamp = arrivalTimeStr
@@ -412,6 +458,11 @@ private fun ChatDetailView(
                     )
                 }
             }
+        }
+
+        if (messageSaveError != null) {
+            Text(messageSaveError, color = AlertRed)
+            Button(onClick = onRetryMessageSave) { Text("Retry Save") }
         }
 
         // Reply Footer Hint

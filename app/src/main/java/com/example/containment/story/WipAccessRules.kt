@@ -6,7 +6,8 @@ object WipAccessRules {
         when (puzzleId) {
             PuzzleId.P1_TILT -> state.tutorialCompleted
             PuzzleId.P2_MORSE -> state.tutorialCompleted && state.p1Completed && state.firstRecordViewed
-            PuzzleId.P3_DARKROOM -> state.tutorialCompleted && state.p1Completed && state.firstRecordViewed && state.p2Completed && state.secondRecordViewed
+            PuzzleId.P3_DARKROOM -> state.tutorialCompleted && state.p1Completed && state.firstRecordViewed &&
+                    state.p2Completed && state.secondRecordViewed
         }
 
     fun canAccessRecord(state: ProgressState, recordId: RecordId): Boolean =
@@ -25,10 +26,8 @@ object WipAccessRules {
                 canAccessRecord(state, RecordId.FIRST_WORKSHOP_RECORD) &&
                     state.firstRecordViewed
             MessageId.SECOND_UNKNOWN_MESSAGE ->
-                canAccessRecord(state, RecordId.SECOND_WORKSHOP_RECORD) &&
-                    state.secondRecordViewed
+                canAccessRecord(state, RecordId.SECOND_WORKSHOP_RECORD) && state.secondRecordViewed
             MessageId.THIRD_UNKNOWN_MESSAGE ->
-                canAccessRecord(state, RecordId.THIRD_WORKSHOP_RECORD) &&
-                    state.thirdRecordViewed
+                canAccessRecord(state, RecordId.THIRD_WORKSHOP_RECORD) && state.thirdRecordViewed
         }
 }

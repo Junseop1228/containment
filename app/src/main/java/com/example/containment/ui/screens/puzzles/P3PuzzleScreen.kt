@@ -20,12 +20,13 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import com.example.containment.ui.screens.rememberProgressAction
+import com.example.containment.ui.screens.ProgressSaveError
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -55,7 +56,6 @@ import com.example.containment.sensor.LightSensorSampler
 import com.example.containment.story.ProgressEvent
 import com.example.containment.story.ProgressRepository
 import com.example.containment.story.PuzzleId
-import com.example.containment.story.SaveStatus
 import com.example.containment.ui.components.PuzzleFrame
 import com.example.containment.ui.theme.AlertRed
 import com.example.containment.ui.theme.BorderDark
@@ -66,7 +66,6 @@ import com.example.containment.ui.theme.PanelBackground
 import com.example.containment.ui.theme.TextMuted
 import com.example.containment.ui.theme.TextPrimary
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.milliseconds
 
 @Composable
@@ -78,7 +77,6 @@ fun P3PuzzleScreen(
     val context = LocalContext.current
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val isResumed = lifecycleState == Lifecycle.State.RESUMED
-    val scope = rememberCoroutineScope()
     val keyboardController = LocalSoftwareKeyboardController.current
 
     val sampler = remember { LightSensorSampler(context) }
@@ -90,7 +88,11 @@ fun P3PuzzleScreen(
     var successStarted by rememberSaveable { mutableStateOf(false) }
     var hasDeliveredSuccess by remember { mutableStateOf(false) }
     var accumulatedSuccessMs by rememberSaveable { mutableLongStateOf(0L) }
-    var saveFailedError by remember { mutableStateOf<Throwable?>(null) }
+    val progressAction = rememberProgressAction(
+        repository, ProgressEvent.PuzzleSucceeded(PuzzleId.P3_DARKROOM),
+        readyToLeave = successStarted && accumulatedSuccessMs >= 5000L,
+        onSaved = { onPuzzleSuccess("CR-9093-C") },
+    )
 
     // Lottie compositions for REMEMBER, OUR, DAYS
     val rememberComp = rememberLottieComposition(LottieCompositionSpec.Asset("lottie/p3_darkroom_remember_exposure.json")).value
@@ -152,35 +154,15 @@ fun P3PuzzleScreen(
     // Success timer & persistent save verification
     LaunchedEffect(isResumed, successStarted) {
         if (isResumed && successStarted) {
+            progressAction.submit()
             var lastNanos = System.nanoTime()
             while (accumulatedSuccessMs < 5000L) {
                 withFrameNanos { nanos ->
                     val delta = (nanos - lastNanos) / 1_000_000L
                     lastNanos = nanos
-                    if (delta > 0 && delta < 200) {
-                        accumulatedSuccessMs += delta
-                    }
+                    if (delta > 0 && delta < 200) accumulatedSuccessMs += delta
                 }
                 delay(16.milliseconds)
-            }
-
-            val saveStatus = repository?.saveStatus?.value
-            if (saveStatus is SaveStatus.SaveFailed) {
-                saveFailedError = saveStatus.cause
-            } else if (saveStatus is SaveStatus.Saved) {
-                onPuzzleSuccess("CR-9093-C")
-            } else {
-                while (repository?.saveStatus?.value !is SaveStatus.Saved) {
-                    val currentStatus = repository?.saveStatus?.value
-                    if (currentStatus is SaveStatus.SaveFailed) {
-                        saveFailedError = currentStatus.cause
-                        break
-                    }
-                    delay(100.milliseconds)
-                }
-                if (repository?.saveStatus?.value is SaveStatus.Saved) {
-                    onPuzzleSuccess("CR-9093-C")
-                }
             }
         }
     }
@@ -215,9 +197,6 @@ fun P3PuzzleScreen(
                             if (judgeState.isPuzzleSolved && !hasDeliveredSuccess) {
                                 hasDeliveredSuccess = true
                                 successStarted = true
-                                scope.launch {
-                                    repository?.dispatch(ProgressEvent.PuzzleSucceeded(PuzzleId.P3_DARKROOM))
-                                }
                             }
                         }
                     }
@@ -228,9 +207,6 @@ fun P3PuzzleScreen(
             if (judgeState.isPuzzleSolved && !hasDeliveredSuccess) {
                 hasDeliveredSuccess = true
                 successStarted = true
-                scope.launch {
-                    repository?.dispatch(ProgressEvent.PuzzleSucceeded(PuzzleId.P3_DARKROOM))
-                }
             }
         }
     } else {
@@ -272,42 +248,7 @@ fun P3PuzzleScreen(
                 }
             }
 
-            if (saveFailedError != null) {
-                Surface(
-                    color = AlertRed.copy(alpha = 0.2f),
-                    shape = RoundedCornerShape(8.dp),
-                    border = BorderStroke(1.dp, AlertRed)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(12.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(
-                            text = "SAVE FAILED: ${saveFailedError?.localizedMessage}",
-                            color = AlertRed,
-                            fontSize = 12.sp
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Button(
-                            onClick = {
-                                scope.launch {
-                                    val success = repository?.retryLastSave() == true
-                                    if (success) {
-                                        saveFailedError = null
-                                        onPuzzleSuccess("CR-9093-C")
-                                    }
-                                }
-                            },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = CyanAccent,
-                                contentColor = DarkBackground
-                            )
-                        ) {
-                            Text("Retry Save & Continue", fontWeight = FontWeight.Bold, color = DarkBackground)
-                        }
-                    }
-                }
-            }
+            ProgressSaveError(progressAction)
 
             // Ambient Light Instruction & Automatic Exposure Zone Indicator (No manual photo buttons)
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -480,9 +421,6 @@ fun P3PuzzleScreen(
                                 if (judgeState.isPuzzleSolved && !hasDeliveredSuccess) {
                                     hasDeliveredSuccess = true
                                     successStarted = true
-                                    scope.launch {
-                                        repository?.dispatch(ProgressEvent.PuzzleSucceeded(PuzzleId.P3_DARKROOM))
-                                    }
                                 }
                             } else {
                                 errorMessage = "Incorrect keyword. Collected clues retained."

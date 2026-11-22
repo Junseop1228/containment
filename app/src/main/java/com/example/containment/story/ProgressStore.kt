@@ -48,24 +48,34 @@ class ProgressStore(
                         progress.copy(p1Completed = true)
                     }
                     PuzzleId.P2_MORSE -> {
-                        if (progress.p2Completed) {
-                            return ProgressEventResult.IgnoredDuplicate
-                        }
+                        if (progress.p2Completed) return ProgressEventResult.IgnoredDuplicate
+                        if (!progress.tutorialCompleted) return ProgressEventResult.Rejected(
+                            ProgressEventResult.Prerequisite.TUTORIAL_COMPLETED,
+                        )
+                        if (!progress.p1Completed) return ProgressEventResult.Rejected(
+                            ProgressEventResult.Prerequisite.P1_COMPLETED,
+                        )
                         if (!WipAccessRules.canAccessPuzzle(progress, event.puzzleId)) {
-                            return ProgressEventResult.Rejected(
-                                ProgressEventResult.Prerequisite.TUTORIAL_COMPLETED,
-                            )
+                            return ProgressEventResult.Rejected(ProgressEventResult.Prerequisite.FIRST_RECORD_VIEWED)
                         }
-                        progress.copy(p2Completed = true, secondRecordViewed = true)
+                        progress.copy(p2Completed = true)
                     }
                     PuzzleId.P3_DARKROOM -> {
-                        if (progress.p3Completed) {
-                            return ProgressEventResult.IgnoredDuplicate
-                        }
+                        if (progress.p3Completed) return ProgressEventResult.IgnoredDuplicate
+                        if (!progress.tutorialCompleted) return ProgressEventResult.Rejected(
+                            ProgressEventResult.Prerequisite.TUTORIAL_COMPLETED,
+                        )
+                        if (!progress.p1Completed) return ProgressEventResult.Rejected(
+                            ProgressEventResult.Prerequisite.P1_COMPLETED,
+                        )
+                        if (!progress.firstRecordViewed) return ProgressEventResult.Rejected(
+                            ProgressEventResult.Prerequisite.FIRST_RECORD_VIEWED,
+                        )
+                        if (!progress.p2Completed) return ProgressEventResult.Rejected(
+                            ProgressEventResult.Prerequisite.P2_COMPLETED,
+                        )
                         if (!WipAccessRules.canAccessPuzzle(progress, event.puzzleId)) {
-                            return ProgressEventResult.Rejected(
-                                ProgressEventResult.Prerequisite.TUTORIAL_COMPLETED,
-                            )
+                            return ProgressEventResult.Rejected(ProgressEventResult.Prerequisite.SECOND_RECORD_VIEWED)
                         }
                         progress.copy(p3Completed = true)
                     }
@@ -89,49 +99,29 @@ class ProgressStore(
                         progress.copy(firstRecordViewed = true)
                     }
                     RecordId.SECOND_WORKSHOP_RECORD -> {
-                        if (progress.secondRecordViewed) {
-                            return ProgressEventResult.IgnoredDuplicate
-                        }
-                        if (!progress.p2Completed) {
-                            return ProgressEventResult.Rejected(
-                                ProgressEventResult.Prerequisite.P1_COMPLETED,
-                            )
+                        if (progress.secondRecordViewed) return ProgressEventResult.IgnoredDuplicate
+                        if (!WipAccessRules.canAccessRecord(progress, event.recordId)) {
+                            return ProgressEventResult.Rejected(ProgressEventResult.Prerequisite.P2_COMPLETED)
                         }
                         progress.copy(secondRecordViewed = true)
                     }
                     RecordId.THIRD_WORKSHOP_RECORD -> {
-                        if (progress.thirdRecordViewed) {
-                            return ProgressEventResult.IgnoredDuplicate
-                        }
-                        if (!progress.p3Completed) {
-                            return ProgressEventResult.Rejected(
-                                ProgressEventResult.Prerequisite.P1_COMPLETED,
-                            )
+                        if (progress.thirdRecordViewed) return ProgressEventResult.IgnoredDuplicate
+                        if (!WipAccessRules.canAccessRecord(progress, event.recordId)) {
+                            return ProgressEventResult.Rejected(ProgressEventResult.Prerequisite.P3_COMPLETED)
                         }
                         progress.copy(thirdRecordViewed = true)
                     }
                 }
             }
-            val pending = before.pendingMessages.toMutableList().apply {
-                if (event is ProgressEvent.RecordViewed) {
-                    when (event.recordId) {
-                        RecordId.FIRST_WORKSHOP_RECORD -> {
-                            if (!contains(MessageId.FIRST_UNKNOWN_MESSAGE)) add(MessageId.FIRST_UNKNOWN_MESSAGE)
-                        }
-                        RecordId.SECOND_WORKSHOP_RECORD -> {
-                            if (!contains(MessageId.SECOND_UNKNOWN_MESSAGE)) add(MessageId.SECOND_UNKNOWN_MESSAGE)
-                        }
-                        RecordId.THIRD_WORKSHOP_RECORD -> {
-                            if (!contains(MessageId.THIRD_UNKNOWN_MESSAGE)) add(MessageId.THIRD_UNKNOWN_MESSAGE)
-                        }
-                    }
+            val pending = if (event is ProgressEvent.RecordViewed) {
+                before.pendingMessages + when (event.recordId) {
+                    RecordId.FIRST_WORKSHOP_RECORD -> MessageId.FIRST_UNKNOWN_MESSAGE
+                    RecordId.SECOND_WORKSHOP_RECORD -> MessageId.SECOND_UNKNOWN_MESSAGE
+                    RecordId.THIRD_WORKSHOP_RECORD -> MessageId.THIRD_UNKNOWN_MESSAGE
                 }
-                if (event is ProgressEvent.PuzzleSucceeded && event.puzzleId == PuzzleId.P2_MORSE) {
-                    if (!contains(MessageId.SECOND_UNKNOWN_MESSAGE)) add(MessageId.SECOND_UNKNOWN_MESSAGE)
-                }
-                if (event is ProgressEvent.PuzzleSucceeded && event.puzzleId == PuzzleId.P3_DARKROOM) {
-                    if (!contains(MessageId.THIRD_UNKNOWN_MESSAGE)) add(MessageId.THIRD_UNKNOWN_MESSAGE)
-                }
+            } else {
+                before.pendingMessages
             }
             val after = ProgressSnapshot(nextProgress, pending)
             if (mutableState.compareAndSet(before, after)) {

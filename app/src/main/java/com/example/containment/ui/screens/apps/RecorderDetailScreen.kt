@@ -10,9 +10,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -25,7 +24,9 @@ import androidx.compose.ui.unit.sp
 import com.example.containment.story.ProgressEvent
 import com.example.containment.story.ProgressRepository
 import com.example.containment.story.RecordId
-import com.example.containment.story.SaveStatus
+import com.example.containment.ui.screens.ProgressActionStatus
+import com.example.containment.ui.screens.ProgressSaveError
+import com.example.containment.ui.screens.rememberProgressAction
 import com.example.containment.ui.theme.*
 import kotlinx.coroutines.launch
 import kotlin.math.sin
@@ -38,8 +39,11 @@ fun RecorderDetailScreen(
     onNavigateToHome: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
-    var isSaving by remember { mutableStateOf(false) }
-    var errorMessage by remember { mutableStateOf<String?>(null) }
+    val progressAction = rememberProgressAction(
+        repository, ProgressEvent.RecordViewed(RecordId.SECOND_WORKSHOP_RECORD), onSaved = onBack,
+    )
+    val status by progressAction.status.collectAsState()
+    val isSaving = status is ProgressActionStatus.Saving
 
     val title = when (recordingId) {
         "rec_01" -> "Transmission_Signal_07.wav"
@@ -154,40 +158,15 @@ fun RecorderDetailScreen(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                if (errorMessage != null) {
-                    Text(
-                        text = errorMessage ?: "",
-                        color = AlertRed,
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 11.sp
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                }
+                ProgressSaveError(progressAction)
                 Button(
                     onClick = {
                         if (isSaving) return@Button
-                        isSaving = true
-                        errorMessage = null
                         scope.launch {
-                            try {
-                                repository?.dispatch(ProgressEvent.RecordViewed(RecordId.SECOND_WORKSHOP_RECORD))
-                                val saveStatus = repository?.saveStatus?.value
-                                if (saveStatus is SaveStatus.SaveFailed) {
-                                    val retried = repository.retryLastSave()
-                                    if (!retried) {
-                                        errorMessage = "SAVE FAILED. PLEASE RETRY."
-                                        isSaving = false
-                                        return@launch
-                                    }
-                                }
-                                onBack()
-                            } catch (e: Exception) {
-                                errorMessage = "ERROR: ${e.localizedMessage}"
-                                isSaving = false
-                            }
+                            progressAction.submit()
                         }
                     },
-                    enabled = !isSaving,
+                    enabled = !isSaving && progressAction.isCurrentRun(),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(52.dp),
