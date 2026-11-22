@@ -7,7 +7,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,14 +18,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -46,7 +44,6 @@ import com.example.containment.judge.TutorialShakeJudge
 import com.example.containment.sensor.SensorSampleEffect
 import com.example.containment.story.ProgressEvent
 import com.example.containment.story.ProgressRepository
-import com.example.containment.story.SaveStatus
 import com.example.containment.ui.components.TutorialLottieView
 import com.example.containment.ui.theme.AlertRed
 import com.example.containment.ui.theme.BorderDark
@@ -56,8 +53,6 @@ import com.example.containment.ui.theme.DarkBackground
 import com.example.containment.ui.theme.PanelBackground
 import com.example.containment.ui.theme.TextMuted
 import com.example.containment.ui.theme.TextPrimary
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 @Composable
 fun TutorialScreen(
@@ -66,13 +61,14 @@ fun TutorialScreen(
 ) {
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val isResumed = lifecycleState == Lifecycle.State.RESUMED
-    val scope = rememberCoroutineScope()
 
     val judge = remember { TutorialShakeJudge() }
     var judgeState by remember { mutableStateOf(JudgeState()) }
     var completed by rememberSaveable { mutableStateOf(false) }
-    var isSaving by remember { mutableStateOf(false) }
-    var saveFailedError by remember { mutableStateOf<Throwable?>(null) }
+    val progressAction = rememberProgressAction(repository, ProgressEvent.TutorialCompleted, onSaved = onTutorialComplete)
+    LaunchedEffect(completed, isResumed) {
+        if (completed && isResumed) progressAction.submit()
+    }
     var debugStep by rememberSaveable { mutableStateOf(0) }
 
     // Restoration Ready latch to prevent restored core from resetting when moving after accumulation
@@ -91,18 +87,6 @@ fun TutorialScreen(
 
             if (result.event is JudgeEvent.TutorialShakeDone && !completed) {
                 completed = true
-                isSaving = true
-                scope.launch {
-                    repository?.dispatch(ProgressEvent.TutorialCompleted)
-                    isSaving = false
-                    val status = repository?.saveStatus?.value
-                    Log.d("TutorialScreen", "TutorialCompleted dispatched, saveStatus=$status")
-                    if (status is SaveStatus.SaveFailed) {
-                        saveFailedError = status.cause
-                    } else {
-                        onTutorialComplete()
-                    }
-                }
             }
         }
     }
@@ -178,15 +162,8 @@ fun TutorialScreen(
                             }
                             3 -> {
                                 completed = true
-                                isSaving = true
                                 restorationReady = true
                                 judgeState = judgeState.copy(status = JudgeState.Status.SUCCESS, progress = 1.0f)
-                                scope.launch {
-                                    repository?.dispatch(ProgressEvent.TutorialCompleted)
-                                    isSaving = false
-                                    delay(1000L)
-                                    onTutorialComplete()
-                                }
                             }
                         }
                     }
@@ -249,43 +226,7 @@ fun TutorialScreen(
             }
 
             // Save Failed Alert Banner & Retry Button
-            if (saveFailedError != null) {
-                Spacer(modifier = Modifier.height(12.dp))
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(AlertRed.copy(alpha = 0.2f), shape = RoundedCornerShape(8.dp))
-                        .border(1.dp, AlertRed, shape = RoundedCornerShape(8.dp))
-                        .padding(12.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(
-                        text = "Save Failed: ${saveFailedError?.localizedMessage}",
-                        color = AlertRed,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Button(
-                        onClick = {
-                            scope.launch {
-                                isSaving = true
-                                val success = repository?.retryLastSave() ?: false
-                                isSaving = false
-                                if (success) {
-                                    saveFailedError = null
-                                    onTutorialComplete()
-                                }
-                            }
-                        },
-                        enabled = !isSaving,
-                        colors = ButtonDefaults.buttonColors(containerColor = AlertRed, contentColor = DarkBackground),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
-                    ) {
-                        Text(if (isSaving) "Saving..." else "Retry Save", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
+            ProgressSaveError(progressAction)
         }
 
         Spacer(modifier = Modifier.height(20.dp))

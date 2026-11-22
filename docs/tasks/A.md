@@ -15,6 +15,7 @@
 - AC-A2-01 같은 이벤트 반복에도 메시지 1회
 - AC-A2-02 사진 열람·P2 완료 둘 다 충족 시에만 다음 사건
 - AC-A2-03 P3 성공만 권한 해제, 후속 알림 1회
+  - 2026-11-22 PR #28 기준 통합: P3 성공은 완료 사실만 저장하고 CR-9093-C의 명시적 확인에서 세 번째 기록 열람과 후속 큐를 함께 저장한다. B 호출부도 동일 회차·사건의 저장 확인 후 이동하도록 연결한다. 상세는 contracts.md 10절의 main 통합 연결 및 verification.md를 따른다. 실기기 검증과 구버전 조기 P3 메시지 변환 문제는 미완료다.
 - AC-A2-04 관리 기록 3종 열람 시에만 최종 선택 진입
 
 ### TASK-A2-01 WIP 상태 모델 완료 기준
@@ -65,6 +66,45 @@ B·C군 리뷰 전 연결 제안을 유지하며, 기존 후반부 AC는 이번 
 - 이번 제외: ProgressState/Store/Repository/Storage 및 저장 스키마 변경, UI/Navigation/MainActivity/센서 변경, 외부 API, 라이브러리 추가. 새 Android UI 컴포넌트 구현으로 집계하지 않는다.
 - 후속: 앱–ProgressRepository 연결 보완 및 실기기 검증(651b86e에는 WIP 연결 존재), 도입 메시지/D1~D5 해금 순서, 튜토리얼 센서 연결 검증 및 최종 조작 연결, 신규 회차·계정 데이터와 저장 마이그레이션, 도감·공유·로그인·외부 조건 연결.
 - 기존 별도 이슈: `RecoveredFromCorruption` 타입은 있지만 Repository에 해당 상태로 전환하는 복구 경로가 없다. 이번에 수정하지 않는다.
+
+## 회차 저장 모델·직렬화·v1 변환 검증 / Task ID 미정
+- 선행: PR #19 (https://github.com/Junseop1228/containment/pull/19), 기준 커밋 6913957. 선행 채팅·엔딩 타입에 의존하는 후속 준비 작업이다.
+- 구현 범위: `RunProgress.kt` 불변 로컬 회차/완료 이력, `RunProgressData.kt` 저장 DTO·엄격한 매핑·순수 v1 변환, `RunProgressCodec.kt` 바이너리 왕복 변환.
+- 검증 기준(공식 AC ID 아님): 왕복·기존 WIP/대기열 보존·점수 재계산·특별 근거·중복 항목·알 수 없는 ID/버전·완료 참조와 당시 결과·불변성·결정적 v1 변환 및 기존 story 회귀. 테스트는 `RunProgressCodecTest`.
+- 정책: 진행 중 회차 포기는 완료 이력을 만들지 않음. 새 회차는 새로운 runId, 완료 이력은 보존. 완료 회차는 runId별 원본 이력을 참조. 실제 새 게임 명령·보존 트랜잭션은 미구현이며 이 항목을 동작 검증 완료로 취급하지 않는다.
+- 현재 앱은 기존 v1 경로를 계속 사용한다. ProgressRepository/ProgressStorage/ProgressData 및 DataStore 파일/스키마는 변경하지 않는다. 신규 후보 스키마 2는 활성화되지 않았다.
+- 상세 저장 형식·복원/소유 범위·후속은 contracts.md 7절. 새 라이브러리·빌드 설정 변경 없음.
+- 미구현/미검증: 파일 마이그레이션 실행, 새 게임 저장, 동시성, 응답 유실, 계정 인증/이전/동기화, 실제 API/UI 연결.
+
+## 실제 Repository·DataStore 회차 저장 통합 / Task ID 미정
+- 사용자 승인 범위: PR #20 기준 feature/run-progress-integration의 기존 미커밋 구현을 보존하고 검증·보완. 기존 A3 AC를 대체하는 공식 Task ID는 배정하지 않았다.
+- 구현: 같은 ProgressRepository/Preferences 파일에서 RunProgress를 단일 원본으로 사용. WIP 메모리 우선 저장, 신규 명령 디스크 우선 확정, 미해결 후보 차단·동일 재시도, revision/회차 검사, 완료 원자 저장, 완료 이력 보존 새 회차, 마지막 Start receipt 영속화.
+- 형식: 운영 v1 타입 키와 PR #20 준비 바이너리 v2를 엄격히 읽고 활성 바이너리 v3로 원자 변환. 타입·논리·marker 불일치/미지원/읽기 오류에서는 원본 보존 및 일반 새 게임 거절. 상세 계약은 contracts.md 8절.
+- 검증: ProgressRepositoryTest의 14개 기존 테스트를 새 Storage 인터페이스에 맞춤. 파괴적 오류 복구 기대값은 이번 사용자 원본 보존 정책에 맞춰 거절·보존 검사로 변경했다. RunProgressCodecTest의 미래 버전 입력은 지원 버전 3에서 4로 변경했으며 거절 기대는 유지했다.
+- 신규 RunIntegrationTest: 마이그레이션 실패·선택/특별 선택/조건/완료/새 회차 실패·후보 차단·중복·이전 회차·완료 후 변경·WIP 재저장·취소/동시 요청. RunStorageIntegrationTest: 실제 파일 v1/v2 변환·실패 트랜잭션·원본 보존·revision 충돌·새 인스턴스의 완료/선택/Start receipt 복원. 첫 scope cancelAndJoin 후 다음 인스턴스를 생성한다.
+- 실제 실행: story 전체 테스트 및 assembleDebug 명령 exit 0 / BUILD SUCCESSFUL in 52s. 이후 추가한 실제 완료 이력/선택/receipt 복원 테스트를 포함한 RunStorageIntegrationTest 명령 exit 0 / BUILD SUCCESSFUL in 9s. 최초 실행 69개 중 2실패는 미래 버전 입력이 활성 v3와 겹친 테스트 문제였으며 위 변경 후 성공했다. XML별 수치는 IDE 검색에서 결과 파일이 노출되지 않아 집계하지 않았다.
+- 미완료/미연결: 신규 명령 UI, D1~D5 해금 순서, 최종 센서 조작, 영구 단서 외부 원장·계정 귀속, 외부 API. 실제 기기·전체 앱 테스트·release 빌드는 미실행. Android UI 컴포넌트를 추가한 작업이 아니다.
+- 기존 초기화 실패에서 새 게임으로 복구하던 정책은 원본 보존으로 변경했다. runId 없는 기존 콜백 보호 한계와 resetNewGame의 프로세스 간 요청 식별 한계를 contracts.md 8절에 기록했다.
+
+## 핵심 대화 해금 규칙·Repository 검사 / Task ID 미정
+- PR #21에 의존. 기준 1c07ed98ac73029b404c61caa8f682027df1dc87에서 feature/dialogue-access-rules 생성·전환. 원격 머지 상태 미조회.
+- 공통 DialogueAccessRules: Locked(reason)/Available/Confirmed(choice). D1=튜토리얼+도입 본문 열람, D2=D1+실제 P1+첫 기록 확인, D3~D5=CONTENT_UNASSIGNED. 기존 P1 접근 조건 유지.
+- ConfirmIntroMessageRead(expectedRunId): 본문 실제 표시 뒤 B군이 호출할 저장 성공 후 확정 명령. 선행·회차·완료 검사, 중복·실패·재시도·취소 경로 재사용, 새 회차 false. UI 자동 호출 없음.
+- Choose는 동일 직렬화 경로에서 조회와 같은 규칙으로 승인. 잠긴 신규 선택은 DIALOGUE_LOCKED + 세부 사유. 기존 동일 선택 중복·다른 선택 충돌 계약 유지.
+- 저장 v4: v3 본문 뒤 도입 열람 확인 회차 ID 목록 추가. v1/v2/v3의 열람은 false, WIP·큐·선택·이력 보존. 현재 해금 규칙을 과거 선택 복원에 소급하지 않는다.
+- 검증: DialogueAccessTest의 조건 조합/직접 호출 잠금/중복·변경/열람 실패·재시도·복원·새 회차/완료·이전 회차/큐 분리/취소. 실제 DataStore의 v2/v3→v4 보존 및 열람·선택 재개방, Codec v4 왕복/모순 검사. 기존 순수 ChatEndingModelTest의 배점·9개 엔딩 검사는 변경 없음.
+- 기존 완료·특별 선택 통합 테스트는 신규 D3~D5 잠금 때문에 과거 저장 fixture 복원 상황으로 구분했다. 테스트 삭제나 운영 Repository 잠금 우회 API 추가 없음. 미래 버전 거절 입력만 4→5로 이동.
+- 실행: story 전체 + assembleDebug exit 0 / BUILD SUCCESSFUL in 49s. 추가 저장·코덱 검사 후 두 클래스 재실행 exit 0 / BUILD SUCCESSFUL in 13s. XML별 수치 미집계. 상세 매핑은 verification.md.
+- 제한: D3~D5 미배정으로 현재 신규 플레이는 엔딩까지 도달 불가. 신규 도입 확인·채팅 UI 미연결, 실제 기기/전체 앱 테스트/release 빌드 미실행. UI·Navigation·본문·센서·배점·엔딩·빌드 버전 변경 없음. B군 계약은 contracts.md 9절.
+
+## P2 진행·두 번째 기록·회차 저장 / Task ID 미정
+- PR #22 후속. 67d4d129에서 feature/p2-run-progress 생성. main/P3 브랜치 merge 없음, stage/commit/push 없음.
+- 팀원 origin/main 614b9d33와 P3 브랜치 7f01a83의 P2_MORSE/SECOND_WORKSHOP_RECORD/SECOND_UNKNOWN_MESSAGE 및 선행 조건을 재사용한다. A군의 단일 RunProgress 경로로 조정하며 P3는 구현하지 않는다.
+- 정책: P2 성공은 p2Completed만, rec_01 상세 명시적 확인은 secondRecordViewed와 후속 메시지 후보를 함께 반영. 기록 확인 저장 완료 뒤 갤러리 안내 표시. 음성 재생 완료는 조건이 아니다.
+- 구현: ProgressState/Store/접근 조건·ID/거절 사유, v1 DTO·Run DTO/Mapping·Codec v5·실제 DataStore. 기존 회차 ID·실패·취소·완료 보호·새 게임 재시도 경로 재사용. Repository·배점/엔딩·D3~D5 잠금 변경 없음.
+- 변환: v1~v4 없는 사실 false, P2-only 팀원 Preferences의 기존 true/큐 보존(실제 버튼 증거로 표현하지 않음), 선택/완료/요청/도입 사실 보존. P3 키(거짓 포함)·타입/모순/혼합/미지원은 원본 보존 후 명시적 오류. 변환으로 큐 생성 없음.
+- 검증: P2ProgressTest/P2StorageTest 성공(exit 0, 23s), story 전체 및 assembleDebug 성공(exit 0, 8s). 과거 완료와 PR #21/#22 회귀 포함. 구형 fixture와 버전 기대만 v5에 맞춰 조정했으며 테스트 기대 완화/삭제 없음. 상세는 verification.md.
+- 남은 작업: B군 P2→녹음 목록 이동, rec_01 확인 버튼과 runId 전달, 메시지 본문 표시 후 acknowledge, 알림 문구 역할 통일. UI/Navigation/본문/에셋·P3 구현 및 실제 새 흐름 연결은 미완료. contracts.md 10절을 전달한다. 실기기/release/전체 앱 테스트 미실행.
 
 ## 주차 목표
 - 2주차: 콘텐츠 목록·홈 골격, P1 후 메시지, 저장 모델 / 3주차: P2 조건, 잠금·손상, 이어하기 / 4주차: P3·P4·최종 진입, 엔딩 저장 / 5주차: 검증

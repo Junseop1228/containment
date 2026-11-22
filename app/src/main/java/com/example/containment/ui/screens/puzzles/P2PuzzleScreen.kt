@@ -38,6 +38,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import com.example.containment.ui.screens.rememberProgressAction
+import com.example.containment.ui.screens.ProgressSaveError
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -71,7 +73,6 @@ import com.example.containment.BuildConfig
 import com.example.containment.story.ProgressEvent
 import com.example.containment.story.ProgressRepository
 import com.example.containment.story.PuzzleId
-import com.example.containment.story.SaveStatus
 import com.example.containment.ui.components.PuzzleFrame
 import com.example.containment.ui.theme.AlertRed
 import com.example.containment.ui.theme.BorderDark
@@ -113,6 +114,11 @@ fun P2PuzzleScreen(
     var successStarted by rememberSaveable { mutableStateOf(false) }
     var hasDeliveredSuccess by remember { mutableStateOf(false) }
     var accumulatedSuccessMs by rememberSaveable { mutableLongStateOf(0L) }
+    val progressAction = rememberProgressAction(
+        repository, ProgressEvent.PuzzleSucceeded(PuzzleId.P2_MORSE),
+        readyToLeave = successStarted && accumulatedSuccessMs >= P2MorseConfig.SUCCESS_DISPLAY_MS,
+        onSaved = { onPuzzleSuccess("rec_01") },
+    )
 
     val vibrator = remember {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -147,22 +153,16 @@ fun P2PuzzleScreen(
     // Success elapsed time tracking (5 seconds read time matching P1)
     LaunchedEffect(isResumed, successStarted) {
         if (isResumed && successStarted) {
+            progressAction.submit()
             var lastNanos = System.nanoTime()
             while (accumulatedSuccessMs < P2MorseConfig.SUCCESS_DISPLAY_MS) {
                 withFrameNanos { nanos ->
                     val delta = (nanos - lastNanos) / 1_000_000L
                     lastNanos = nanos
-                    if (delta > 0 && delta < 200) {
-                        accumulatedSuccessMs += delta
-                    }
+                    if (delta > 0 && delta < 200) accumulatedSuccessMs += delta
                 }
                 delay(16.milliseconds)
             }
-            val saveStatus = repository?.saveStatus?.value
-            if (saveStatus is SaveStatus.SaveFailed) {
-                repository?.retryLastSave()
-            }
-            onPuzzleSuccess("rec_01")
         }
     }
 
@@ -221,9 +221,6 @@ fun P2PuzzleScreen(
                 successStarted = true
                 if (!hasDeliveredSuccess) {
                     hasDeliveredSuccess = true
-                    scope.launch {
-                        repository?.dispatch(ProgressEvent.PuzzleSucceeded(PuzzleId.P2_MORSE))
-                    }
                 }
             }
         } else {
@@ -271,6 +268,7 @@ fun P2PuzzleScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
+                ProgressSaveError(progressAction)
                 // 1. Receiver Lottie Container (640x320 bounds)
                 Box(
                     modifier = Modifier
@@ -286,9 +284,6 @@ fun P2PuzzleScreen(
                                 successStarted = true
                                 if (!hasDeliveredSuccess) {
                                     hasDeliveredSuccess = true
-                                    scope.launch {
-                                        repository?.dispatch(ProgressEvent.PuzzleSucceeded(PuzzleId.P2_MORSE))
-                                    }
                                 }
                             }
                         },

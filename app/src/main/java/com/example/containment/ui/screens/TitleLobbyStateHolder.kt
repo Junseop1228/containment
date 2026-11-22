@@ -289,6 +289,14 @@ class TitleLobbyStateHolder(
                     )
                 }
             }
+            is ProgressResetResult.Rejected -> {
+                _state.update {
+                    it.copy(
+                        actionStatus = LobbyActionStatus.ActionFailed("New game was rejected: ${result.reason}"),
+                        activeRequestId = 0L
+                    )
+                }
+            }
         }
         return result
     }

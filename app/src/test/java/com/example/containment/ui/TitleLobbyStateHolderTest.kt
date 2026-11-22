@@ -4,6 +4,8 @@ import com.example.containment.navigation.Routes
 import com.example.containment.story.ProgressData
 import com.example.containment.story.ProgressRepository
 import com.example.containment.story.ProgressResetResult
+import com.example.containment.story.RunProgress
+import com.example.containment.story.RunProgressMapping
 import com.example.containment.story.ProgressStorage
 import com.example.containment.ui.screens.AuthUser
 import com.example.containment.ui.screens.LobbyActionStatus
@@ -24,6 +26,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import java.io.IOException
@@ -34,10 +37,13 @@ class TitleLobbyStateHolderTest {
     private lateinit var repository: ProgressRepository
     private lateinit var stateHolder: TitleLobbyStateHolder
 
+    @After
+    fun tearDown() = runBlocking { repository.close() }
+
     @Before
     fun setUp() {
         fakeStorage = ControlledFakeStorage()
-        repository = ProgressRepository(fakeStorage)
+        repository = ProgressRepository(fakeStorage, dispatcher = Dispatchers.Unconfined)
         stateHolder = TitleLobbyStateHolder()
     }
 
@@ -350,7 +356,7 @@ class TitleLobbyStateHolderTest {
         assertEquals(Routes.TITLE_SIGN_IN, stateHolder.pendingNavigationRoute)
 
         // Save data on disk remains preserved
-        val restoredData = fakeStorage.readData()
+        val restoredData = fakeStorage.readCurrent().currentFacts.wip.progress
         assertNotNull(restoredData)
         assertTrue(restoredData!!.tutorialCompleted)
     }
@@ -370,19 +376,20 @@ class TitleLobbyStateHolderTest {
     }
 
     @Test
-    fun testResetRecovery_OnLoadError_TriggersResetAndNavigates() = runBlocking {
+    fun testResetRecovery_OnLoadError_PreservesDataAndDoesNotNavigate() = runBlocking {
         fakeStorage.readError = IOException("Corrupted storage file")
         repository.loadInitialData()
 
         stateHolder.onShowResetRecoveryDialog()
         assertTrue(stateHolder.showResetRecoveryDialog)
 
-        fakeStorage.readError = null
         val result = stateHolder.performNewGameReset(repository, isOverwriting = true)
 
         assertFalse(stateHolder.showResetRecoveryDialog)
-        assertEquals(ProgressResetResult.Success, result)
-        assertEquals(Routes.INTRO, stateHolder.pendingNavigationRoute)
+        assertEquals(ProgressResetResult.NotInitialized, result)
+        assertNull(stateHolder.pendingNavigationRoute)
+        assertTrue(stateHolder.lobbyActionStatus is LobbyActionStatus.ActionFailed)
+        assertNull(fakeStorage.data)
     }
 
     @Test
@@ -411,25 +418,29 @@ class TitleLobbyStateHolderTest {
 
     private class ControlledFakeStorage : ProgressStorage {
         var data: ProgressData? = null
+        private var disk: RunProgress? = null
         var readError: Throwable? = null
         var writeError: Throwable? = null
         var clearError: Throwable? = null
         var holdWriteSignal: CompletableDeferred<Unit>? = null
 
-        override suspend fun readData(): ProgressData? {
+        override suspend fun loadOrMigrate(runId: String, localOwnerId: String): RunProgress {
             readError?.let { throw it }
-            return data
+            return disk ?: RunProgressMapping.fromV1(data ?: ProgressData(), runId, localOwnerId).also { disk = it }
         }
 
-        override suspend fun writeData(data: ProgressData) {
+        override suspend fun readCurrent(): RunProgress {
+            readError?.let { throw it }
+            return checkNotNull(disk)
+        }
+
+        override suspend fun writeData(data: RunProgress, expectedRevision: Long) {
             writeError?.let { throw it }
             holdWriteSignal?.await()
-            this.data = data
+            check(disk!!.revision == expectedRevision)
+            disk = data
+            this.data = ProgressData.fromSnapshot(data.currentFacts.wip)
         }
 
-        override suspend fun clear() {
-            clearError?.let { throw it }
-            this.data = null
-        }
     }
 }

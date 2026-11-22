@@ -1,161 +1,428 @@
 package com.example.containment.story
 
+import java.io.IOException
+import java.util.UUID
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalForInheritanceCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import java.io.IOException
+
+enum class PendingOperation { WIP, MESSAGE_ACK, RUN_COMMAND }
+data class PendingSaveState(
+    val runId: String, val baseRevision: Long, val targetRevision: Long,
+    val operation: PendingOperation, val memoryApplied: Boolean,
+)
 
 /**
- * Controller for game progress state, event processing, and local storage.
- *
- * Enforces sequential execution via a Mutex across load, dispatch, acknowledge,
- * retry, and New Game reset. Ensures previous pending save tasks never overwrite
- * a newer New Game state.
+ * Sole live progress owner. The singleton's worker survives a screen cancelling its await.
+ * All reads/commands/retries share one Mutex; no UI callback executes in that lock.
  */
 class ProgressRepository(
     private val storage: ProgressStorage,
-    private val store: ProgressStore = ProgressStore(),
+    private val newId: () -> String = { UUID.randomUUID().toString() },
+    dispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
+    private val workerJob = SupervisorJob()
+    private val workerScope = CoroutineScope(workerJob + dispatcher)
     private val mutex = Mutex()
+    private val initialRunId = newId()
+    private val initialOwnerId = newId()
 
-    private val _initializationState =
-        MutableStateFlow<InitializationState>(InitializationState.Loading)
-    val initializationState: StateFlow<InitializationState> =
-        _initializationState.asStateFlow()
-
-    private val _saveStatus = MutableStateFlow<SaveStatus>(SaveStatus.Idle)
-    val saveStatus: StateFlow<SaveStatus> = _saveStatus.asStateFlow()
-
-    val snapshot: StateFlow<ProgressSnapshot> = store.state
-
-    suspend fun loadInitialData(): InitializationState = mutex.withLock {
-        if (_initializationState.value is InitializationState.Ready ||
-            _initializationState.value is InitializationState.RecoveredFromCorruption
-        ) {
-            return@withLock _initializationState.value
-        }
-
-        _initializationState.value = InitializationState.Loading
-        try {
-            val data = storage.readData()
-            if (data == null) {
-                val freshSnapshot = ProgressSnapshot()
-                store.resetTo(freshSnapshot)
-                storage.writeData(ProgressData.fromSnapshot(freshSnapshot))
-                val state = InitializationState.Ready(freshSnapshot)
-                _initializationState.value = state
-                _saveStatus.value = SaveStatus.Saved
-                return@withLock state
+    private val mutableRun = MutableStateFlow<RunProgress?>(null)
+    val runProgress: StateFlow<RunProgress?> = mutableRun.asStateFlow()
+    private val emptyWip = ProgressSnapshot()
+    // A synchronous derived view, not a second mutable operating store.
+    @OptIn(ExperimentalForInheritanceCoroutinesApi::class)
+    val snapshot: StateFlow<ProgressSnapshot> = object : StateFlow<ProgressSnapshot> {
+        override val value get() = mutableRun.value?.currentFacts?.wip ?: emptyWip
+        override val replayCache get() = listOf(value)
+        override suspend fun collect(collector: FlowCollector<ProgressSnapshot>): Nothing {
+            var previous: ProgressSnapshot? = null
+            mutableRun.collect {
+                val next = it?.currentFacts?.wip ?: emptyWip
+                if (next != previous) {
+                    previous = next
+                    collector.emit(next)
+                }
             }
-
-            val restoredSnapshot = data.toSnapshot()
-            store.resetTo(restoredSnapshot)
-            val state = InitializationState.Ready(restoredSnapshot)
-            _initializationState.value = state
-            _saveStatus.value = SaveStatus.Saved
-            return@withLock state
-        } catch (e: UnsupportedSchemaVersionException) {
-            val state = InitializationState.Error(e)
-            _initializationState.value = state
-            _saveStatus.value = SaveStatus.SaveFailed(e)
-            return@withLock state
-        } catch (e: InvalidProgressDataException) {
-            val state = InitializationState.Error(e)
-            _initializationState.value = state
-            _saveStatus.value = SaveStatus.SaveFailed(e)
-            return@withLock state
-        } catch (e: LegacyDataFormatException) {
-            val state = InitializationState.Error(e)
-            _initializationState.value = state
-            _saveStatus.value = SaveStatus.SaveFailed(e)
-            return@withLock state
-        } catch (e: IOException) {
-            val state = InitializationState.Error(e)
-            _initializationState.value = state
-            _saveStatus.value = SaveStatus.SaveFailed(e)
-            return@withLock state
-        } catch (e: Exception) {
-            val state = InitializationState.Error(e)
-            _initializationState.value = state
-            _saveStatus.value = SaveStatus.SaveFailed(e)
-            return@withLock state
         }
     }
 
-    suspend fun dispatch(event: ProgressEvent): ProgressEventResult = mutex.withLock {
-        if (!isReady()) {
-            return@withLock ProgressEventResult.Rejected(
-                ProgressEventResult.Prerequisite.NOT_INITIALIZED,
-            )
+    private val mutableInitialization = MutableStateFlow<InitializationState>(InitializationState.Loading)
+    val initializationState = mutableInitialization.asStateFlow()
+    private val mutableSaveStatus = MutableStateFlow<SaveStatus>(SaveStatus.Idle)
+    val saveStatus = mutableSaveStatus.asStateFlow()
+    private val mutablePending = MutableStateFlow<PendingSaveState?>(null)
+    val pendingSave = mutablePending.asStateFlow()
+
+    private data class WipRequest(val runId: String, val event: ProgressEvent)
+    private data class AckRequest(val runId: String, val messageId: MessageId)
+    private data class Pending(
+        val key: Any, val candidate: RunProgress, val baseRevision: Long,
+        val memoryApplied: Boolean, val operation: PendingOperation,
+    )
+    private var pending: Pending? = null
+    private var needsReconciliation = false
+    private var compatibilityStart: RunCommand.Start? = null
+
+    private suspend fun <T> serial(block: suspend () -> T): T =
+        workerScope.async { mutex.withLock { block() } }.await()
+
+    /** Tests/owners must finish the worker before recreating its storage scope. */
+    suspend fun close() { workerJob.cancelAndJoin() }
+
+    suspend fun loadInitialData(): InitializationState = serial {
+        if ((needsReconciliation || !ready()) && mutableRun.value != null) {
+            needsReconciliation = true
+            reconcile()
+            return@serial mutableInitialization.value
         }
-
-        val result = store.dispatch(event)
-        if (result is ProgressEventResult.Applied) {
-            performSave(store.state.value)
-        }
-        return@withLock result
-    }
-
-    suspend fun acknowledgeMessage(messageId: MessageId): Boolean = mutex.withLock {
-        if (!isReady()) return@withLock false
-
-        val changed = store.acknowledgeMessage(messageId)
-        if (changed) {
-            performSave(store.state.value)
-        }
-        return@withLock changed
-    }
-
-    suspend fun resetNewGame(): ProgressResetResult = mutex.withLock {
-        if (!canReset()) return@withLock ProgressResetResult.NotInitialized
-
-        _saveStatus.value = SaveStatus.Saving
-        val freshSnapshot = ProgressSnapshot()
-        val data = ProgressData.fromSnapshot(freshSnapshot)
+        if (ready()) return@serial mutableInitialization.value
+        mutableInitialization.value = InitializationState.Loading
         try {
-            storage.writeData(data)
-            store.resetTo(freshSnapshot)
-            _initializationState.value = InitializationState.Ready(freshSnapshot)
-            _saveStatus.value = SaveStatus.Saved
-            return@withLock ProgressResetResult.Success
-        } catch (e: Exception) {
-            _saveStatus.value = SaveStatus.SaveFailed(e)
-            return@withLock ProgressResetResult.DiskFailed(e)
+            val data = storage.loadOrMigrate(initialRunId, initialOwnerId)
+            publish(data)
+            mutableInitialization.value = InitializationState.Ready(data.currentFacts.wip)
+            mutableSaveStatus.value = SaveStatus.Saved
+            needsReconciliation = false
+        } catch (error: CancellationException) {
+            needsReconciliation = true
+            mutableSaveStatus.value = SaveStatus.ReconciliationRequired
+            throw error
+        } catch (error: Exception) {
+            mutableInitialization.value = InitializationState.Error(error)
+            mutableSaveStatus.value = if (error is IOException) SaveStatus.SaveFailed(error)
+                else SaveStatus.ValidationFailed(error)
+        }
+        mutableInitialization.value
+    }
+
+    private fun ready() = mutableRun.value != null && mutableInitialization.value is InitializationState.Ready
+
+    private fun publish(data: RunProgress) {
+        mutableRun.value = data
+        mutableInitialization.value = InitializationState.Ready(data.currentFacts.wip)
+    }
+
+    private fun clearPending() {
+        pending = null
+        mutablePending.value = null
+    }
+
+    private fun same(a: RunProgress, b: RunProgress) =
+        RunProgressCodec.encode(a).contentEquals(RunProgressCodec.encode(b))
+
+    private suspend fun reconcile(): Boolean {
+        if (!needsReconciliation) return ready()
+        try {
+            // No-change edit is serialized after any earlier cancelled DataStore transaction.
+            val disk = storage.readCurrent()
+            val saved = pending
+            when {
+                saved != null && same(disk, saved.candidate) -> {
+                    publish(disk)
+                    clearPending()
+                    mutableSaveStatus.value = SaveStatus.Saved
+                }
+                saved != null && disk.revision == saved.baseRevision &&
+                    disk.owner == saved.candidate.owner -> {
+                    // Original candidate remains retryable; an optimistic WIP view is preserved.
+                    if (!saved.memoryApplied) publish(disk)
+                    mutableSaveStatus.value = SaveStatus.SaveFailed(IOException("Cancelled write was not committed"))
+                }
+                saved == null -> {
+                    publish(disk)
+                    mutableSaveStatus.value = SaveStatus.Saved
+                }
+                else -> throw ProgressStorageConflictException()
+            }
+            needsReconciliation = false
+            mutableInitialization.value = InitializationState.Ready(mutableRun.value!!.currentFacts.wip)
+            return true
+        } catch (error: CancellationException) {
+            mutableSaveStatus.value = SaveStatus.ReconciliationRequired
+            throw error
+        } catch (error: Exception) {
+            mutableInitialization.value = InitializationState.Error(error)
+            mutableSaveStatus.value = if (error is IOException) SaveStatus.SaveFailed(error)
+                else SaveStatus.ValidationFailed(error)
+            return false
         }
     }
 
-    suspend fun retryLastSave(): Boolean = mutex.withLock {
-        if (!isReady()) return@withLock false
-        if (_saveStatus.value !is SaveStatus.SaveFailed) return@withLock false
-
-        return@withLock performSave(store.state.value)
+    private fun revised(
+        before: RunProgress, current: CurrentRun = before.current,
+        archive: Map<String, CompletedRun> = before.completedRuns,
+        receipt: RunStartReceipt? = before.lastStart,
+    ): RunProgress {
+        require(before.revision < Long.MAX_VALUE)
+        return RunProgress(before.owner, current, archive, before.revision + 1, receipt)
     }
 
-    private suspend fun performSave(snapshot: ProgressSnapshot): Boolean {
-        _saveStatus.value = SaveStatus.Saving
-        val data = ProgressData.fromSnapshot(snapshot)
-        return try {
-            storage.writeData(data)
-            _saveStatus.value = SaveStatus.Saved
-            true
-        } catch (e: Exception) {
-            _saveStatus.value = SaveStatus.SaveFailed(e)
-            false
+    private suspend fun begin(
+        key: Any, candidate: RunProgress, operation: PendingOperation,
+        memoryApplied: Boolean = false,
+    ): RunCommandResult {
+        try {
+            RunProgressCodec.encode(candidate)
+        } catch (error: IllegalArgumentException) {
+            mutableSaveStatus.value = SaveStatus.ValidationFailed(error)
+            return RunCommandResult.ValidationFailed(error)
+        }
+        val before = mutableRun.value!!
+        // A different validated mutation ends the compatibility request's retry lifetime.
+        // Retire it before publishing or suspending in storage, including cancelled writes.
+        // The same Start retains its IDs/candidate through failure, retry, and duplicate calls.
+        if (key != compatibilityStart) compatibilityStart = null
+        pending = Pending(key, candidate, before.revision, memoryApplied, operation)
+        mutablePending.value = PendingSaveState(
+            candidate.currentFacts.runId, before.revision, candidate.revision, operation, memoryApplied,
+        )
+        if (memoryApplied) publish(candidate)
+        return savePending()
+    }
+
+    private suspend fun savePending(): RunCommandResult {
+        val saved = pending ?: return RunCommandResult.Rejected(RunCommandRejection.INVALID_REQUEST)
+        val live = mutableRun.value!!
+        if (live.revision != saved.baseRevision + if (saved.memoryApplied) 1 else 0) {
+            return RunCommandResult.Rejected(RunCommandRejection.CONFLICT)
+        }
+        mutableSaveStatus.value = SaveStatus.Saving
+        try {
+            storage.writeData(saved.candidate, saved.baseRevision)
+            publish(saved.candidate)
+            clearPending()
+            mutableSaveStatus.value = SaveStatus.Saved
+            return RunCommandResult.Committed(saved.candidate)
+        } catch (error: CancellationException) {
+            needsReconciliation = true
+            mutableSaveStatus.value = SaveStatus.ReconciliationRequired
+            throw error
+        } catch (error: IOException) {
+            mutableSaveStatus.value = SaveStatus.SaveFailed(error)
+            return RunCommandResult.SaveFailed(error)
+        } catch (error: Exception) {
+            // An externally changed/invalid file cannot be repaired by blind write retries.
+            mutableInitialization.value = InitializationState.Error(error)
+            mutableSaveStatus.value = SaveStatus.ValidationFailed(error)
+            return RunCommandResult.ValidationFailed(error)
         }
     }
 
-    private fun isReady(): Boolean {
-        val current = _initializationState.value
-        return current is InitializationState.Ready ||
-            current is InitializationState.RecoveredFromCorruption
+    suspend fun retryLastSave(): Boolean = serial {
+        val hadWork = pending != null || needsReconciliation
+        if (!reconcile() || !ready()) return@serial false
+        if (pending == null) return@serial hadWork && mutableSaveStatus.value is SaveStatus.Saved
+        savePending() is RunCommandResult.Committed
     }
 
-    private fun canReset(): Boolean {
-        val current = _initializationState.value
-        return current is InitializationState.Ready ||
-            current is InitializationState.RecoveredFromCorruption ||
-            current is InitializationState.Error
+    /**
+     * Confirms that this run's event fact is durably present at this serialized check.
+     * This is not a receipt for a new write: an already saved duplicate also returns true.
+     * Never applies an event or retries a failed write. Unknown cancelled outcomes are read first.
+     */
+    suspend fun isWipEventSaved(expectedRunId: String, event: ProgressEvent): Boolean = serial {
+        if (!reconcile() || !ready() || pending != null || mutableSaveStatus.value !is SaveStatus.Saved) {
+            return@serial false
+        }
+        val facts = (mutableRun.value!!.current as? CurrentRun.Active)?.facts ?: return@serial false
+        if (facts.runId != expectedRunId) return@serial false
+        val progress = facts.wip.progress
+        when (event) {
+            ProgressEvent.TutorialCompleted -> progress.tutorialCompleted
+            is ProgressEvent.PuzzleSucceeded -> when (event.puzzleId) {
+                PuzzleId.P1_TILT -> progress.p1Completed
+                PuzzleId.P2_MORSE -> progress.p2Completed
+                PuzzleId.P3_DARKROOM -> progress.p3Completed
+            }
+            is ProgressEvent.RecordViewed -> when (event.recordId) {
+                RecordId.FIRST_WORKSHOP_RECORD -> progress.firstRecordViewed
+                RecordId.SECOND_WORKSHOP_RECORD -> progress.secondRecordViewed
+                RecordId.THIRD_WORKSHOP_RECORD -> progress.thirdRecordViewed
+            }
+        }
+    }
+
+    /** Legacy callers bind at invocation; a callback invoked after a reset cannot be identified. */
+    suspend fun dispatch(event: ProgressEvent): ProgressEventResult {
+        val captured = mutableRun.value?.currentFacts?.runId
+        return dispatch(captured ?: "", event)
+    }
+
+    suspend fun dispatch(expectedRunId: String, event: ProgressEvent): ProgressEventResult = serial {
+        fun rejected(reason: ProgressEventResult.Prerequisite) = ProgressEventResult.Rejected(reason)
+        if (!reconcile() || !ready()) return@serial rejected(ProgressEventResult.Prerequisite.NOT_INITIALIZED)
+        val before = mutableRun.value!!
+        if (before.currentFacts.runId != expectedRunId) return@serial rejected(ProgressEventResult.Prerequisite.WRONG_RUN)
+        val request = WipRequest(expectedRunId, event)
+        pending?.let {
+            if (it.key == request && it.operation == PendingOperation.WIP) {
+                savePending()
+                return@serial ProgressEventResult.IgnoredDuplicate
+            }
+            return@serial rejected(ProgressEventResult.Prerequisite.PENDING_SAVE)
+        }
+        val facts = (before.current as? CurrentRun.Active)?.facts
+            ?: return@serial rejected(ProgressEventResult.Prerequisite.RUN_COMPLETED)
+        // Ephemeral transition calculation only; no ProgressStore is retained as an operating owner.
+        val transition = ProgressStore(facts.wip)
+        val result = transition.dispatch(event)
+        if (result is ProgressEventResult.Applied) {
+            val saved = begin(request, revised(before, CurrentRun.Active(facts.copy(wip = transition.state.value))),
+                PendingOperation.WIP, memoryApplied = true)
+            if (saved is RunCommandResult.ValidationFailed) {
+                return@serial rejected(ProgressEventResult.Prerequisite.STORAGE_VALIDATION)
+            }
+        }
+        result
+    }
+
+    suspend fun acknowledgeMessage(messageId: MessageId): Boolean {
+        val captured = mutableRun.value?.currentFacts?.runId ?: ""
+        return acknowledgeMessage(captured, messageId)
+    }
+
+    suspend fun acknowledgeMessage(expectedRunId: String, messageId: MessageId): Boolean = serial {
+        if (!reconcile() || !ready()) return@serial false
+        val before = mutableRun.value!!
+        if (before.currentFacts.runId != expectedRunId) return@serial false
+        val key = AckRequest(expectedRunId, messageId)
+        pending?.let {
+            if (it.key == key) savePending()
+            return@serial false
+        }
+        val facts = (before.current as? CurrentRun.Active)?.facts ?: return@serial false
+        val transition = ProgressStore(facts.wip)
+        if (!transition.acknowledgeMessage(messageId)) return@serial false
+        val result = begin(key, revised(before, CurrentRun.Active(facts.copy(wip = transition.state.value))),
+            PendingOperation.MESSAGE_ACK, memoryApplied = true)
+        result !is RunCommandResult.ValidationFailed
+    }
+
+    suspend fun execute(command: RunCommand): RunCommandResult = serial { executeLocked(command) }
+
+    private suspend fun executeLocked(command: RunCommand): RunCommandResult {
+        fun reject(reason: RunCommandRejection) = RunCommandResult.Rejected(reason)
+        if (!reconcile() || !ready()) return reject(RunCommandRejection.NOT_INITIALIZED)
+        pending?.let {
+            if (it.key == command) return savePending()
+            // Flush an unsaved WIP first; if it fails, the new command is not evaluated.
+            if (it.operation == PendingOperation.WIP || it.operation == PendingOperation.MESSAGE_ACK) {
+                val result = savePending()
+                if (result !is RunCommandResult.Committed) return result
+            } else return reject(RunCommandRejection.PENDING_SAVE)
+        }
+        val before = mutableRun.value!!
+        if (command is RunCommand.Start && before.lastStart?.requestId == command.requestId) {
+            return if (before.lastStart == RunStartReceipt(command.requestId, command.expectedRunId, command.newRunId)) {
+                RunCommandResult.Committed(before, duplicate = true)
+            } else reject(RunCommandRejection.CONFLICT)
+        }
+        if (before.currentFacts.runId != command.expectedRunId) return reject(RunCommandRejection.WRONG_RUN)
+        if (command is RunCommand.Complete) {
+            before.completedRuns[command.expectedRunId]?.let {
+                return if (it.facts.finalChoice == command.choice && it.completedAtMillis == command.completedAtMillis) {
+                    RunCommandResult.Committed(before, duplicate = true)
+                } else reject(RunCommandRejection.CONFLICT)
+            }
+        }
+        val facts = before.currentFacts
+        if (command is RunCommand.Start) {
+            if (command.newRunId == facts.runId || command.newRunId in before.completedRuns ||
+                command.requestId.isBlank() || command.newRunId.isBlank()
+            ) return reject(RunCommandRejection.INVALID_REQUEST)
+            val next = RunFacts(
+                command.newRunId,
+                runStartHistory = RunStartHistory(before.completedRuns.values.map { it.ending }.toSet()),
+            )
+            val receipt = RunStartReceipt(command.requestId, command.expectedRunId, command.newRunId)
+            return begin(command, revised(before, CurrentRun.Active(next), receipt = receipt), PendingOperation.RUN_COMMAND)
+        }
+        if (before.current is CurrentRun.Completed) return reject(RunCommandRejection.COMPLETED)
+        var next = facts
+        when (command) {
+            is RunCommand.ConfirmIntroMessageRead -> {
+                if (!facts.wip.progress.tutorialCompleted) return reject(RunCommandRejection.PREREQUISITES)
+                if (facts.introMessageRead) return RunCommandResult.Committed(before, true)
+                next = facts.copy(introMessageRead = true)
+            }
+            is RunCommand.Choose -> {
+                when (val access = DialogueAccessRules.status(before, command.dialogue)) {
+                    is DialogueAccess.Locked -> return RunCommandResult.Rejected(
+                        RunCommandRejection.DIALOGUE_LOCKED, access.reason,
+                    )
+                    is DialogueAccess.Confirmed -> return if (access.choice == command.choice) {
+                        RunCommandResult.Committed(before, true)
+                    } else reject(RunCommandRejection.CONFLICT)
+                    DialogueAccess.Available -> {
+                        val result = facts.record.confirm(command.dialogue, command.choice)
+                        check(result is ChatChoiceResult.Applied)
+                        next = facts.copy(record = result.record)
+                    }
+                }
+            }
+            is RunCommand.Special -> when (val result = facts.record.confirmSpecial(command.choice, facts.endingConditions())) {
+                is ChatChoiceResult.Applied -> next = facts.copy(record = result.record)
+                ChatChoiceResult.IgnoredDuplicate -> return RunCommandResult.Committed(before, true)
+                is ChatChoiceResult.Rejected -> return reject(RunCommandRejection.PREREQUISITES)
+            }
+            is RunCommand.ConfirmCondition -> {
+                if (command.condition == VerifiedRunCondition.REQUIRED_PROGRESS && !facts.wip.progress.firstRecordViewed) {
+                    return reject(RunCommandRejection.PREREQUISITES)
+                }
+                val e = facts.evidence
+                val evidence = when (command.condition) {
+                    VerifiedRunCondition.WEATHER_CLUE -> e.copy(weatherClue = true)
+                    VerifiedRunCondition.OTHER_RECORD_LINKED -> e.copy(otherRecordLinked = true)
+                    VerifiedRunCondition.LOCATION_TASK -> e.copy(locationTaskCompleted = true)
+                    VerifiedRunCondition.REQUIRED_PROGRESS -> e.copy(requiredProgressCompleted = true)
+                }
+                if (evidence == e) return RunCommandResult.Committed(before, true)
+                next = facts.copy(evidence = evidence)
+            }
+            is RunCommand.SelectFinal -> {
+                if (facts.finalChoice == command.choice) return RunCommandResult.Committed(before, true)
+                if (facts.finalChoice != null) return reject(RunCommandRejection.CONFLICT)
+                next = facts.copy(finalChoice = command.choice)
+            }
+            is RunCommand.Complete -> {
+                if (facts.finalChoice != command.choice || command.completedAtMillis < 0) {
+                    return reject(RunCommandRejection.INVALID_REQUEST)
+                }
+                val terminal = facts.copy(evidence = facts.evidence.copy(finalOperationCompleted = true))
+                val result = EndingRules.evaluate(terminal.endingInput())
+                if (result !is EndingResult.Determined) return reject(RunCommandRejection.PREREQUISITES)
+                val completed = CompletedRun(terminal, result.score, result.ending, command.completedAtMillis)
+                return begin(command, revised(before, CurrentRun.Completed(facts.runId),
+                    before.completedRuns + (facts.runId to completed)), PendingOperation.RUN_COMMAND)
+            }
+            is RunCommand.Start -> error("Start was handled above")
+        }
+        return begin(command, revised(before, CurrentRun.Active(next)), PendingOperation.RUN_COMMAND)
+    }
+
+    /** Compatibility path, not a destructive recovery operation. */
+    suspend fun resetNewGame(): ProgressResetResult = serial {
+        if (!reconcile() || !ready()) return@serial ProgressResetResult.NotInitialized
+        val command = compatibilityStart ?: (pending?.key as? RunCommand.Start)
+            ?: RunCommand.Start(newId(), mutableRun.value!!.currentFacts.runId, newId())
+        compatibilityStart = command
+        when (val result = executeLocked(command)) {
+            is RunCommandResult.Committed -> ProgressResetResult.Success
+            is RunCommandResult.SaveFailed -> ProgressResetResult.DiskFailed(result.cause)
+            is RunCommandResult.ValidationFailed -> ProgressResetResult.DiskFailed(result.cause)
+            is RunCommandResult.Rejected -> ProgressResetResult.Rejected(result.reason)
+        }
     }
 }

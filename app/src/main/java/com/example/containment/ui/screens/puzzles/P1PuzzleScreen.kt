@@ -9,24 +9,24 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import com.example.containment.ui.screens.rememberProgressAction
+import com.example.containment.ui.screens.ProgressSaveError
+import com.example.containment.ui.screens.ProgressActionStatus
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -34,7 +34,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -51,7 +50,6 @@ import com.example.containment.sensor.SensorSampleEffect
 import com.example.containment.story.ProgressEvent
 import com.example.containment.story.ProgressRepository
 import com.example.containment.story.PuzzleId
-import com.example.containment.story.SaveStatus
 import com.example.containment.ui.components.LevelBarView
 import com.example.containment.ui.components.P1WaveView
 import com.example.containment.ui.components.PuzzleFrame
@@ -64,7 +62,6 @@ import com.example.containment.ui.theme.DarkBackground
 import com.example.containment.ui.theme.PanelBackground
 import com.example.containment.ui.theme.TextPrimary
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlin.math.sin
 import kotlin.random.Random
 import kotlin.time.Duration.Companion.milliseconds
@@ -86,7 +83,6 @@ fun P1PuzzleScreen(
 
     val defaultTotalStages = JudgeConfig.P1_STAGE_TARGET_ANGLES_DEG.size
     val judge = remember { P1TiltJudge() }
-    val scope = rememberCoroutineScope()
     var judgeState by remember { mutableStateOf(JudgeState(totalStages = defaultTotalStages)) }
     var latestTiltDeg by remember { mutableFloatStateOf(0.0f) }
     var hasDeliveredSuccess by remember { mutableStateOf(false) }
@@ -97,8 +93,13 @@ fun P1PuzzleScreen(
     // Success Timeline States (preserved across screen recreation)
     var successStarted by rememberSaveable { mutableStateOf(false) }
     var accumulatedSuccessMs by rememberSaveable { mutableLongStateOf(0L) }
-    var saveFailedError by remember { mutableStateOf<Throwable?>(null) }
-    var isSaving by remember { mutableStateOf(false) }
+    val progressAction = rememberProgressAction(
+        repository, ProgressEvent.PuzzleSucceeded(PuzzleId.P1_TILT),
+        readyToLeave = successStarted && accumulatedSuccessMs >= P1SuccessConfig.TOTAL_SUCCESS_DISPLAY_MS,
+        onSaved = { onPuzzleSuccess("CR-9092-B") },
+    )
+
+    val actionStatus by progressAction.status.collectAsState()
 
     // Temporary session-stable text restoration order ("Save Me")
     val targetText = "Save Me"
@@ -120,32 +121,21 @@ fun P1PuzzleScreen(
         if (result.event is JudgeEvent.PuzzleSolved && !hasDeliveredSuccess) {
             hasDeliveredSuccess = true
             successStarted = true
-            scope.launch {
-                repository?.dispatch(ProgressEvent.PuzzleSucceeded(PuzzleId.P1_TILT))
-            }
         }
     }
 
     // Active elapsed success time tracking in RESUMED state (t = 0 to 5s timeline)
     LaunchedEffect(isResumed, successStarted) {
         if (isResumed && successStarted) {
+            progressAction.submit()
             var lastNanos = System.nanoTime()
             while (accumulatedSuccessMs < P1SuccessConfig.TOTAL_SUCCESS_DISPLAY_MS) {
                 withFrameNanos { nanos ->
                     val delta = (nanos - lastNanos) / 1_000_000L
                     lastNanos = nanos
-                    if (delta > 0 && delta < 200) {
-                        accumulatedSuccessMs += delta
-                    }
+                    if (delta > 0 && delta < 200) accumulatedSuccessMs += delta
                 }
                 delay(16.milliseconds)
-            }
-            // After 5s display duration completed, check save status and navigate
-            val saveStatus = repository?.saveStatus?.value
-            if (saveStatus is SaveStatus.SaveFailed) {
-                saveFailedError = saveStatus.cause
-            } else {
-                onPuzzleSuccess("CR-9092-B")
             }
         }
     }
@@ -211,9 +201,6 @@ fun P1PuzzleScreen(
                         successStarted = true
                         if (!hasDeliveredSuccess) {
                             hasDeliveredSuccess = true
-                            scope.launch {
-                                repository?.dispatch(ProgressEvent.PuzzleSucceeded(PuzzleId.P1_TILT))
-                            }
                         }
                     }
                 }
@@ -248,41 +235,8 @@ fun P1PuzzleScreen(
                 )
 
                 // 4. Status feedback card / Save failure banner
-                if (saveFailedError != null) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(AlertRed.copy(alpha = 0.2f), shape = RoundedCornerShape(8.dp))
-                            .border(1.dp, AlertRed, shape = RoundedCornerShape(8.dp))
-                            .padding(12.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(
-                            text = "Save Failed: ${saveFailedError?.localizedMessage}",
-                            color = AlertRed,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Button(
-                            onClick = {
-                                scope.launch {
-                                    isSaving = true
-                                    val success = repository?.retryLastSave() ?: false
-                                    isSaving = false
-                                    if (success) {
-                                        saveFailedError = null
-                                        onPuzzleSuccess("CR-9092-B")
-                                    }
-                                }
-                            },
-                            enabled = !isSaving,
-                            colors = ButtonDefaults.buttonColors(containerColor = AlertRed, contentColor = DarkBackground),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
-                        ) {
-                            Text(if (isSaving) "Saving..." else "Retry Save", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
+                if (actionStatus is ProgressActionStatus.Failed) {
+                    ProgressSaveError(progressAction)
                 } else {
                     Box(
                         modifier = Modifier
