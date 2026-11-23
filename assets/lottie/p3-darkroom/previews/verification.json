@@ -1,0 +1,22 @@
+{
+  "renderer": "lottie-web SVG / headless Edge",
+  "assetsLoaded": 8,
+  "errors": [],
+  "copiesMatch": true,
+  "framesDiffer": true,
+  "mobileLayouts": [
+    {
+      "width": 360,
+      "height": 640,
+      "overflow": false,
+      "artHeight": 307.8125
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "overflow": false,
+      "artHeight": 511.8125
+    }
+  ],
+  "androidVerified": false
+}

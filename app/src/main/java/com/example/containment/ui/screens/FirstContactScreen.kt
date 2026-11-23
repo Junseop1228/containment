@@ -44,11 +44,17 @@ import com.example.containment.ui.theme.TextPrimary
 @Composable
 fun FirstContactScreen(
     showNotification: Boolean,
+    notificationPreview: String = "Is anyone there? I can't control anything except messages.",
     hasUnreadMessage: Boolean,
     isP1Unlocked: Boolean,
+    p1Completed: Boolean = false,
+    p2Completed: Boolean = false,
+    p3Completed: Boolean = false,
     onDismissNotification: () -> Unit,
     onOpenNotification: () -> Unit,
     onOpenMessages: () -> Unit,
+    onOpenRecorder: () -> Unit,
+    onOpenGallery: () -> Unit,
     onOpenP1Puzzle: () -> Unit
 ) {
     BackHandler(enabled = showNotification, onBack = onDismissNotification)
@@ -58,7 +64,12 @@ fun FirstContactScreen(
         HomeScreen(
             isP1Unlocked = isP1Unlocked,
             hasUnreadMessage = hasUnreadMessage,
+            p1Completed = p1Completed,
+            p2Completed = p2Completed,
+            p3Completed = p3Completed,
             onOpenMessages = onOpenMessages,
+            onOpenRecorder = onOpenRecorder,
+            onOpenGallery = onOpenGallery,
             onOpenP1Puzzle = onOpenP1Puzzle
         )
 
@@ -119,7 +130,7 @@ fun FirstContactScreen(
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = "Is anyone there? I can't control anything except messages.",
+                    text = notificationPreview,
                     color = TextMuted,
                     fontFamily = FontFamily.SansSerif,
                     fontSize = 13.sp
@@ -137,9 +148,14 @@ fun FirstContactScreenPreview() {
             showNotification = true,
             hasUnreadMessage = true,
             isP1Unlocked = false,
+            p1Completed = false,
+            p2Completed = false,
+            p3Completed = false,
             onDismissNotification = {},
             onOpenNotification = {},
             onOpenMessages = {},
+            onOpenRecorder = {},
+            onOpenGallery = {},
             onOpenP1Puzzle = {}
         )
     }

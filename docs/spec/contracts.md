@@ -8,6 +8,8 @@
 ### 1.1 경로 목록 (Route Definitions)
 | 경로 이름 (Route) | 화면 설명 | 전달 인수 | 비고 |
 | :--- | :--- | :--- | :--- |
+| `title_sign_in` | 타이틀·Google 로그인 화면 (`TitleSignInScreen`) | 없음 | 게임 밖 진입 화면, Google Sign-In 연동 대기 |
+| `lobby` | 로그인 후 로비 화면 (`LobbyScreen`) | 없음 | 게임 밖 로비 (New Game / Continue / Sign Out) |
 | `intro` | 도입 (중고폰 구매 스토리 & 초기화 진행) | 없음 | 시작 화면 |
 | `reset_error` | 초기화 오류 화면 (`S02 Reset Error`) | 없음 | 오류 코드 `07-114-C` 표시 |
 | `tutorial` | 센서 진단 튜토리얼 (`S03 Recovery Diagnostic`) | 없음 | 센서 정렬 상호작용 연습, `BuildConfig.DEBUG` 전용 수동 진행 지원 (release는 C군 흔들기 판정 연동 전까지 진행 차단) |
@@ -16,9 +18,13 @@
 | `messages?conversationId={conversationId}` | 메시지 특정 대화 상세 (`MessagesScreen`) | `conversationId` (선택, 예: `"UNKNOWN"`) | 푸시 알림 타격 시 직접 진입 경로 |
 | `home` | 가상 OS 홈 화면 (`HomeScreen`) | 없음 | 앱 그리드 (Messages, Files, Device, Settings, Archive, Containment) |
 | `puzzle/p1` | P1 기울기 퍼즐 (`P1PuzzleScreen`) | 없음 | P1 신호 정렬 퍼즐 |
-| `puzzle/p2` | P2 퍼즐 (예정) | 없음 | P2 퍼즐 |
-| `puzzle/p3` | P3 회전 다이얼 퍼즐 (예정) | 없음 | P3 링 정렬 퍼즐 |
+| `puzzle/p2` | P2 모스부호 디코더 퍼즐 (`P2PuzzleScreen`) | 없음 | P2 3단계 키워드 모스부호 해독 퍼즐 (진동/시각 신호, 수신기 복구, 종이 매뉴얼, 디버그/릴리즈 구분) |
+| `puzzle/p3` | P3 암실 조도 퍼즐 (`P3PuzzleScreen`, `docs/spec/p3-light-puzzle.md`) | 없음 | P3 갤러리 연동 밝기별 글자 발견 및 조합 퍼즐 |
 | `puzzle/p4` | P4 터치 분류 퍼즐 (예정) | 없음 | P4 기록 분류 퍼즐 |
+| `recorder` | 녹음기 앱 목록 화면 (`RecorderListScreen`) | 없음 | 가상 OS 녹음기 (P2 연동) |
+| `recorder_detail/{recordingId}` | 녹음 파일 상세/재생 화면 (`RecorderDetailScreen`) | `recordingId` (String) | 예: `rec_01` |
+| `gallery` | 갤러리 앱 목록 화면 (`GalleryListScreen`) | 없음 | 가상 OS 갤러리 추억 회상 (P3 연동) |
+| `gallery_detail/{photoId}` | 사진 상세 화면 (`GalleryDetailScreen`) | `photoId` (String) | 예: `photo_01` |
 | `qr_scan` | QR 코드 스캔 (예정) | 없음 | 카메라 QR 스캔 |
 | `record_detail/{recordId}` | 해금 기록 상세 화면 | `recordId` (String) | 예: `CR-9092-B` |
 | `final_choice` | 최종 선택 화면 | 없음 | 초기화 vs 해제 결단 |
@@ -54,6 +60,24 @@
 - **연속 탭 중복 이동 방지 (Debounce)**:
   - 모든 버튼 및 터치 이벤트에 `SingleClick` Guard (500ms 쿨다운) 적용.
   - Navigation 수행 중 상태 플래그를 두어 백스택에 동일 Destination이 중복 생성되는 현상 차단.
+
+### 1.5 로그인 및 로비 상태·콜백 계약 (Google Auth & Lobby Contract)
+- **화면 역할 및 진입 연동**:
+  - `title_sign_in` 및 `lobby`는 게임 안 가상 OS/홈 화면과 구분되는 게임 밖 진입 화면이다.
+  - 로그인 성공 전에는 `title_sign_in`, 로그인 성공 후에는 `lobby`가 표출된다.
+- **저장 로드 및 복원 기능의 책임 구분 (Local Startup Load vs Continue Restore)**:
+  - **앱 시작 시 로컬 저장 로드**: `AppNavigation` 시작 시 `repository.loadInitialData()`가 자동으로 로컬 DataStore 저장을 로드하여 `SaveCheckStatus` (`HasSave` / `NoSave` / `Error`)를 결정함.
+  - **로비 Continue 이어하기 버튼**: 클라우드/계정 동기화 복원 요청용으로 설계됨. 외부 복원 제공자가 전달한 검증된 목적지(`targetRoute`) 수신 시에만 이동하며, 미연동 시 `LobbyActionStatus.ActionFailed` 에러 상태를 표출하고 로비에 머무름 (UI 단에서 임의로 `HOME`/`INTRO`를 추측하지 않음).
+- **구현 사실 (UI/Navigation Layer)**:
+  - `TitleSignInScreen` 및 `LobbyScreen` Composable, `TitleLobbyState`, `TitleLobbyViewModel`, `SignInStatus`, `SaveCheckStatus`, `LobbyActionStatus` 불변 상태 모델 구현 완료.
+  - New Game 덮어쓰기 확인 대화상자, 로컬 저장 손상 시 복구 리셋 대화상자(Reset Save & Recover), 리셋 성공 토큰 기반 UI 상태 초기화 연동 구현 완료.
+  - `BuildConfig.DEBUG` 전용 개발용 우회 로그인 진입점 지원.
+- **A군 데이터 계약 요청 (Group A Contract Request)**:
+  - 현재 B군 UI 단에서는 첫 메시지 읽음·수신 시각을 `rememberSaveable` 메모리 상태로 보유함.
+  - 앱 완전히 종료 후 재실행 시 첫 메시지 읽음 상태가 유지되도록 A군의 `story/ProgressData` 및 `ProgressState`에 `firstMessageIsRead: Boolean` 및 `firstMessageArrivedAtMillis: Long?` 영속 저장을 요청함.
+- **연동 대기 사항 (External Integration Pending)**:
+  - **실제 Google Sign-In / Firebase Auth**: `requestSignIn` 콜백에 실제 Google SDK 연동 필요.
+  - **계정별 저장 / 클라우드 동기화**: `performContinueRestore` 콜백에 계정 귀속 클라우드 복원 제공자 연동 필요.
 
 ## 2. 게임 이벤트 (A2-01, 담당 A) — WIP 연결 제안
 **B·C군 리뷰 전인 제안 상태. 콘텐츠 ID와 열람 기준은 임시 연결안이며 확정 규약이 아니다.**
@@ -440,3 +464,13 @@ AC-A2-04의 관리 기록 3종 요구를 유지한다. 이번 최종 진입 검�
 5. 앱 재실행 후 `CurrentRun.Completed`가 참조하는 `CompletedRun`에서 당시 결과와 점수를 표시한다. 완료되지 않은 회차는 저장된 진행과 확정 방향을 복원한다. 조작 성공이 저장되기 전에 프로세스가 종료됐다면 저장된 방향만으로 성공을 추정하지 않고 실제 조작 성공을 다시 받아야 한다. 이미 완료 저장된 동일 요청은 기존 중복 처리 경로를 따른다.
 
 해금과 최종 진입 상태는 조회 시 계산한다. v6 저장 형식, 배점, 9개 엔딩 판정은 유지한다. 과거 선택과 완료 결과에는 제안 정책을 소급 적용하지 않는다. 구형 P3 저장에서 세 번째 기록 미확인인데 `THIRD_UNKNOWN_MESSAGE`가 대기 중인 경우 원본을 보존하고 초기화 오류로 처리하는 v6 동작은 별도 통합 이슈로 남는다.
+### 2026-11-22 main 통합 연결 (PR #28 기준)
+- 기록 관리·진행 조건·저장의 기준은 PR #28 `0be92d5`다. `story/` 운영 코드는 이 버전과 동일하게 유지한다. 기존 main의 P2 성공 시 기록 자동 확인, P2/P3 성공 시 후속 메시지 자동 등록 정책은 사용하지 않는다.
+- `ProgressActionStateHolder`는 화면 진입 시 보관한 회차 ID와 사건으로 dispatch하고, Applied/IgnoredDuplicate 뒤에도 `isWipEventSaved`를 확인한다. 튜토리얼·P1~P3·기록 확인 화면이 공통으로 사용한다. 저장 실패 시 이동하지 않고 같은 사건을 재시도한다. 저장 후 원래 화면이 RESUMED이고 같은 진행 중 회차일 때 한 번만 이동한다.
+- P2 성공 후 기존 녹음 목록이 있으면 복귀하고, 없으면 새 목록으로 이동한다. rec_01의 명시적 확인만 두 번째 기록을 확정한다. P3 성공은 CR-9093-C로 이동하고, 그 화면의 확인 버튼만 세 번째 기록을 확정한다.
+- Navigation은 미저장 WIP 후보를 콘텐츠 해금·본문·알림에 사용하지 않는다. 저장 상태와 회차 동일성을 확인한 스냅샷으로 기존 진행·메시지 이력을 유지하며, 이동 직전에도 확정된 스냅샷을 반영한다.
+- 후속 메시지 본문과 홈 미리보기는 각각 firstRecordViewed / secondRecordViewed / thirdRecordViewed에 연결한다. 퍼즐 완료만으로 해당 메시지를 노출하지 않는다. P2 후속 미리보기와 본문은 같은 갤러리 안내를 사용한다.
+- UNKNOWN 메시지 목록 진입은 대기열을 소비하지 않는다. 대화 상세에서 실제 LazyColumn 가시 영역에 해당 본문이 배치되고 프레임을 지난 뒤, RESUMED 상태에서만 표시 확인을 요청한다. 도입 본문은 ConfirmIntroMessageRead, 기록 이후 본문은 실제 표시된 큐의 첫 ID로 acknowledgeMessage를 호출한다. 두 요청은 독립적이며 실패 시 같은 요청을 명시적으로 재시도한다.
+- 도입 읽음·홈의 첫 퍼즐 해금은 RunFacts.introMessageRead를 기준으로 하고, 배너 수신 시각·닫힘은 회차별 UI 표시 상태로 관리한다. 기존 rememberSaveable 읽음 값을 저장 사실로 승격하지 않는다.
+- 로비 새 게임은 PR #28의 원본 보존 및 reset 결과를 따른다. NotInitialized/Rejected/저장 실패는 오류로 표시하고 이동하지 않는다. 읽기 실패 상태에서 원본을 초기화하는 복구는 제공하지 않는다.
+- 이 연결로 신규 채팅 선택 UI나 PR #33의 D3~D5 해금 규칙을 추가하지 않는다. PR #28의 잠금 정책을 유지한다. 구버전 P3 조기 메시지 데이터의 변환 실패는 별도 미해결 사항이며, 데이터 삭제나 기록 확인 추론으로 우회하지 않는다. 위의 미연결 설명은 각 PR 작성 당시 이력이며, 현재 UI 연결 범위는 이 절을 따른다.

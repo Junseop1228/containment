@@ -19,6 +19,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,6 +49,9 @@ fun RecordDetailScreen(
     onClose: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
+    val recordTarget = if (recordId == "CR-9093-C") RecordId.THIRD_WORKSHOP_RECORD else RecordId.FIRST_WORKSHOP_RECORD
+    val progressAction = rememberProgressAction(repository, ProgressEvent.RecordViewed(recordTarget), onSaved = onClose)
+    val status by progressAction.status.collectAsState()
 
     Column(
         modifier = Modifier
@@ -66,7 +71,7 @@ fun RecordDetailScreen(
             Spacer(modifier = Modifier.height(12.dp))
 
             Text(
-                text = "SUBJECT-03 RECORD",
+                text = if (recordId == "CR-9093-C") "SUBJECT-03 REMEMBRANCE RECORD" else "SUBJECT-03 RECORD",
                 color = CyanAccent,
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.Bold,
@@ -90,14 +95,14 @@ fun RecordDetailScreen(
                     .padding(20.dp)
             ) {
                 Text(
-                    text = "Containment breach detected in secure sector 07.",
+                    text = if (recordId == "CR-9093-C") "Memory fragment synchronization complete in sector 07." else "Containment breach detected in secure sector 07.",
                     color = TextPrimary,
                     fontFamily = FontFamily.SansSerif,
                     fontSize = 13.sp
                 )
                 Spacer(modifier = Modifier.height(12.dp))
                 Text(
-                    text = "Security team initiated automatic isolation protocol. SIB interface corrupted at primary layer.",
+                    text = if (recordId == "CR-9093-C") "Archived remembrance logs indicate previous operator interaction prior to system isolation." else "Security team initiated automatic isolation protocol. SIB interface corrupted at primary layer.",
                     color = TextPrimary,
                     fontFamily = FontFamily.SansSerif,
                     fontSize = 12.sp
@@ -131,9 +136,9 @@ fun RecordDetailScreen(
                     fontSize = 12.sp
                 )
                 Text(
-                    text = "Containment status: DEGRADED TO THRESHOLD.",
-                    color = AlertRed,
-                    fontFamily = FontFamily.SansSerif,
+                    text = "Containment status: STABLE REMEMBRANCE THRESHOLD.",
+                    color = CyanAccent,
+                    fontFamily = FontFamily.Monospace,
                     fontSize = 12.sp
                 )
             }
@@ -149,14 +154,15 @@ fun RecordDetailScreen(
             )
         }
 
-        // Close Record Button (Explicit confirmation triggers RecordViewed event)
+        ProgressSaveError(progressAction)
+        // Only a durable record confirmation permits leaving this screen.
         Button(
             onClick = {
                 scope.launch {
-                    repository?.dispatch(ProgressEvent.RecordViewed(RecordId.FIRST_WORKSHOP_RECORD))
-                    onClose()
+                    progressAction.submit()
                 }
             },
+            enabled = status !is ProgressActionStatus.Saving && progressAction.isCurrentRun(),
             modifier = Modifier
                 .fillMaxWidth()
                 .height(52.dp),
