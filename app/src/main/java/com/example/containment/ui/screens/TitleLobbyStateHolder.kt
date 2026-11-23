@@ -38,6 +38,10 @@ class TitleLobbyStateHolder(
     val isAuthenticated: Boolean get() = _state.value.isAuthenticated
     val isBusy: Boolean get() = _state.value.isBusy
 
+    fun updateReadySaveUid(uid: String?) {
+        _state.update { it.copy(readySaveUid = uid) }
+    }
+
     fun updateSaveCheckStatus(status: SaveCheckStatus) {
         _state.update { it.copy(saveCheckStatus = status) }
     }
@@ -93,6 +97,7 @@ class TitleLobbyStateHolder(
                 _state.update {
                     it.copy(
                         authUser = result.user,
+                        readySaveUid = null,
                         isDevelopmentSession = false,
                         signInStatus = SignInStatus.Idle,
                         pendingNavigationRoute = Routes.LOBBY,
@@ -143,6 +148,7 @@ class TitleLobbyStateHolder(
         _state.update {
             it.copy(
                 authUser = null,
+                    readySaveUid = null,
                 isDevelopmentSession = false,
                 signInStatus = SignInStatus.Idle,
                 actionStatus = LobbyActionStatus.Idle,
@@ -202,6 +208,7 @@ class TitleLobbyStateHolder(
             _state.update {
                 it.copy(
                     authUser = null,
+                    readySaveUid = null,
                     isDevelopmentSession = false,
                     signInStatus = SignInStatus.Idle,
                     actionStatus = LobbyActionStatus.Idle,
@@ -222,7 +229,8 @@ class TitleLobbyStateHolder(
     fun onNewGameClicked() {
         if (isAuthenticated && !_state.value.canUseLocalSave) return
         if (isBusy || _state.value.pendingNavigationRoute != null) return
-        val hasSave = _state.value.saveCheckStatus is SaveCheckStatus.HasSave
+        val hasSave = _state.value.saveCheckStatus is SaveCheckStatus.HasSave ||
+            _state.value.saveCheckStatus is SaveCheckStatus.Completed
         _state.update { it.copy(showOverwriteDialog = hasSave) }
     }
 
@@ -244,10 +252,12 @@ class TitleLobbyStateHolder(
      */
     suspend fun performNewGameReset(
         repository: ProgressRepository,
-        isOverwriting: Boolean
+        isOverwriting: Boolean,
+        expectedRunId: String? = null,
+        stillCurrent: () -> Boolean = { true },
     ): ProgressResetResult {
         if (isAuthenticated && !_state.value.canUseLocalSave) return ProgressResetResult.NotInitialized
-        if (isBusy || _state.value.pendingNavigationRoute != null) return ProgressResetResult.NotInitialized
+        if (!stillCurrent() || isBusy || _state.value.pendingNavigationRoute != null) return ProgressResetResult.NotInitialized
 
         val reqId = ++nextRequestId
         _state.update {
@@ -260,12 +270,19 @@ class TitleLobbyStateHolder(
         }
 
         val result = try {
-            repository.resetNewGame()
+            repository.resetNewGame(expectedRunId)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            if (reqId == _state.value.activeRequestId) onRetryAction()
+            throw e
         } catch (e: Exception) {
             ProgressResetResult.DiskFailed(e)
         }
 
         if (reqId != _state.value.activeRequestId) return result
+        if (!stillCurrent()) {
+            onRetryAction()
+            return result
+        }
 
         when (result) {
             is ProgressResetResult.Success -> {

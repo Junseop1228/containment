@@ -29,6 +29,7 @@ sealed interface SaveCheckStatus {
     data object Loading : SaveCheckStatus
     data object NoSave : SaveCheckStatus
     data class HasSave(val hasCompletedTutorial: Boolean = false) : SaveCheckStatus
+    data object Completed : SaveCheckStatus
     data class Error(val message: String) : SaveCheckStatus
 }
 
@@ -57,11 +58,12 @@ data class TitleLobbyState(
     val pendingNavigationRoute: String? = null,
     val activeRequestId: Long = 0L,
     val pendingSessionReset: Boolean = false,
+    val readySaveUid: String? = null,
 ) {
     val isAuthenticated: Boolean get() = authUser != null
 
-    /** Real accounts need an A-group save binding before accessing the shared local save. */
-    val canUseLocalSave: Boolean get() = isAuthenticated && isDevelopmentSession
+    val canUseLocalSave: Boolean get() = isAuthenticated &&
+        (isDevelopmentSession || authUser?.uid == readySaveUid)
 
     val isBusy: Boolean
         get() = (signInStatus is SignInStatus.Processing) ||

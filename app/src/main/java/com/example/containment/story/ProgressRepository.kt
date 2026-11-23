@@ -412,10 +412,21 @@ class ProgressRepository(
         return begin(command, revised(before, CurrentRun.Active(next)), PendingOperation.RUN_COMMAND)
     }
 
+    suspend fun restoreCommittedRun(): RunProgress = serial {
+        check(reconcile() && ready() && pending == null && mutableSaveStatus.value is SaveStatus.Saved)
+        val disk = storage.readCurrent()
+        if (!same(disk, checkNotNull(mutableRun.value))) throw ProgressStorageConflictException()
+        disk
+    }
+
     /** Compatibility path, not a destructive recovery operation. */
-    suspend fun resetNewGame(): ProgressResetResult = serial {
+    suspend fun resetNewGame(expectedRunId: String? = null): ProgressResetResult = serial {
         if (!reconcile() || !ready()) return@serial ProgressResetResult.NotInitialized
-        val command = compatibilityStart ?: (pending?.key as? RunCommand.Start)
+        if (expectedRunId != null && mutableRun.value?.currentFacts?.runId != expectedRunId) {
+            return@serial ProgressResetResult.Rejected(RunCommandRejection.WRONG_RUN)
+        }
+        val command = compatibilityStart?.takeIf { expectedRunId == null || it.expectedRunId == expectedRunId }
+            ?: (pending?.key as? RunCommand.Start)
             ?: RunCommand.Start(newId(), mutableRun.value!!.currentFacts.runId, newId())
         compatibilityStart = command
         when (val result = executeLocked(command)) {

@@ -30,6 +30,10 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -70,8 +74,25 @@ fun LobbyScreen(
     gameActionsEnabled: Boolean = true,
     userProfileStatus: UserProfileStatus = UserProfileStatus.Idle,
     onRetryUserProfile: () -> Unit = {},
+    guestConsentRequired: Boolean = false,
+    onImportGuest: () -> Unit = {},
 ) {
     val scrollState = rememberScrollState()
+    var showImportDialog by rememberSaveable(user?.uid, guestConsentRequired) {
+        mutableStateOf(guestConsentRequired)
+    }
+
+    if (guestConsentRequired && showImportDialog) {
+        AlertDialog(
+            onDismissRequest = { showImportDialog = false },
+            title = { Text("Import the guest save?") },
+            text = { Text("The guest progress and ending history can be linked to this account only once.") },
+            confirmButton = { TextButton(onClick = onImportGuest) { Text("Import") } },
+            dismissButton = {
+                TextButton(onClick = { showImportDialog = false }) { Text(stringResource(R.string.dialog_cancel)) }
+            },
+        )
+    }
 
     val isChecking = saveCheckStatus is SaveCheckStatus.Loading
     val isResetting = actionStatus is LobbyActionStatus.Resetting
@@ -156,7 +177,7 @@ fun LobbyScreen(
 
                     TextButton(
                         onClick = onSignOutRequested,
-                        enabled = !isBusy
+                        enabled = !isResetting && !isRestoring && !isSigningOut
                     ) {
                         Text(
                             text = stringResource(R.string.sign_out),
@@ -293,9 +314,13 @@ fun LobbyScreen(
                     }
                 }
 
-                !gameActionsEnabled -> {
+                guestConsentRequired -> {
+                    TextButton(onClick = { showImportDialog = true }) { Text("Review guest save import") }
+                }
+
+                saveCheckStatus is SaveCheckStatus.Completed -> {
                     Text(
-                        text = stringResource(R.string.account_save_pending),
+                        text = stringResource(R.string.lobby_completed_run_notice),
                         color = TextMuted,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.padding(bottom = 16.dp),
@@ -351,6 +376,15 @@ fun LobbyScreen(
                         }
                     }
                     Spacer(modifier = Modifier.height(16.dp))
+                }
+
+                !gameActionsEnabled -> {
+                    Text(
+                        text = stringResource(R.string.account_save_pending),
+                        color = TextMuted,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(bottom = 16.dp),
+                    )
                 }
 
                 actionStatus is LobbyActionStatus.ActionFailed -> {
