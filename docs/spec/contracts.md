@@ -326,6 +326,8 @@ A2가 받는 것: 2절의 성공 이벤트만. 상태 값으로 진행을 바꾸
 - 실기기에서는 기존 튜토리얼→P1→기록 확인 후 앱 강제 종료/재실행하여 사실과 대기열 복원, 표시 확인 후 재실행하여 큐 제거 유지, 새 게임 실패 시 기존 화면 진행 유지와 재시도를 확인해야 한다. 신규 명령은 담당 화면 연결 후 동일 절차를 추가 검증한다.
 
 ## 9. 핵심 대화 접근 규칙 / Task ID 미정
+
+이 절은 PR #22 도입 시점의 기록이다. D3~D5 해금과 최종 진입 제안 정책은 11절을 따른다.
 - PR #21(https://github.com/Junseop1228/containment/pull/21)에 의존한다. 기준 HEAD 1c07ed98ac73029b404c61caa8f682027df1dc87에서 feature/dialogue-access-rules로 분기했다. 원격 머지 상태는 조회하지 않았다.
 - A군 story 범위의 구현이다. B군 UI/Navigation·본문·대사·센서·배점·엔딩 규칙은 변경하지 않는다. 이번 명령은 아직 UI에서 호출하지 않는다.
 
@@ -377,7 +379,7 @@ A2가 받는 것: 2절의 성공 이벤트만. 상태 값으로 진행을 바꾸
 - 기록 확인의 정의는 rec_01 상세 화면의 명시적인 확인 버튼이다. 화면 진입·뒤로가기·퍼즐 성공·실제 음성 재생 완료를 확인으로 취급하지 않는다.
 - 동일 이벤트는 IgnoredDuplicate이고 기록 재확인으로 소비된 메시지를 다시 등록하지 않는다. 기존 큐 순서는 유지한다.
 - 신규 호출은 화면 진입 시 보관한 runId를 포함해 repository.dispatch(expectedRunId, event)를 사용한다. 이전 회차/완료 회차는 거절한다. runId 없는 기존 호환 함수는 유지하지만 오래된 콜백 식별에 한계가 있다.
-- 채팅 Choose/도입 열람/acknowledge는 각각 별도 사건이다. D1/D2 해금·D3~D5 미배정 잠금·배점/엔딩 조건·PR #21 새 게임 요청 수명 수정은 변경하지 않는다. P2 완료를 requiredProgressCompleted나 finalOperationCompleted로 자동 승격하지 않는다.
+- 채팅 Choose/도입 열람/acknowledge는 각각 별도 사건이다. P2 도입 시에는 D1/D2 해금, D3~D5 미배정 잠금, 배점/엔딩 조건, PR #21 새 게임 요청 수명 수정을 유지했다. D3~D5 후속 제안은 11절을 따른다. P2 완료를 requiredProgressCompleted나 finalOperationCompleted로 자동 승격하지 않는다.
 
 ### 메모리 반영·저장·B군 다음 화면
 - 기존 WIP 계약을 유지한다. dispatch의 Applied는 메모리 반영이며 저장 성공을 뜻하지 않는다. 실패 시에도 WIP와 그 후보 큐가 메모리에 남고 pendingSave/SaveFailed로 추적된다.
@@ -429,6 +431,39 @@ val saved = repository.isWipEventSaved(screenRunId, event)
 - P2 v5 도입 당시 P2 관련 테스트와 story 전체 및 assembleDebug가 성공했다. 당시 P3 키 거절 검증은 v5에 해당한다. 후속 v6와 저장 확인의 검증 결과는 `docs/verification.md`의 날짜별 기록을 따른다.
 - 실기기에서는 B군 연결 후 P2 성공 → 녹음 목록 → rec_01 확인 → 갤러리 안내 → 재실행을 검증한다.
 
+## 11. 핵심 대화 해금과 최종 선택 진입 (TASK-A2-05 제안 정책)
+
+AC-A2-04의 관리 기록 3종 요구를 유지한다. 이번 최종 진입 검사에서는 아래의 기존 진행 기록을 그 요구에 대응시킨다. 원래 기획의 관리 기록 ID 확정은 별도이며, P4와 QR 완료 사실은 추가하지 않는다.
+
+| 이번 제안에서 확인할 기록 | 기존 화면 ID |
+| --- | --- |
+| `FIRST_WORKSHOP_RECORD` | `CR-9092-B` |
+| `SECOND_WORKSHOP_RECORD` | `rec_01` |
+| `THIRD_WORKSHOP_RECORD` | `CR-9093-C` |
+
+### B군 대화 연결
+
+| 대화 | 새 선택의 열림 조건 |
+| --- | --- |
+| D1 | 튜토리얼 완료와 도입 본문 열람 확인 |
+| D2 | D1 선택 확정, P1 완료, 첫 기록 확인 |
+| D3 | D2 선택 확정, P2 완료, `SECOND_WORKSHOP_RECORD` 확인 |
+| D4 | D3 선택 확정, P3 완료, `THIRD_WORKSHOP_RECORD` 확인 |
+| D5 | D4 선택 확정 |
+
+- `repository.runProgress`와 초기화 상태를 관찰한다. 준비된 같은 회차의 스냅샷에 `DialogueAccessRules.status(run, dialogueId)`를 적용한다. 도입 본문을 실제 표시한 뒤 `RunCommand.ConfirmIntroMessageRead(runId)`를 전달한다. 표시 대기열의 확인은 실제 표시 후 `acknowledgeMessage(runId, id)`로 별도 전달한다.
+- `Locked(reason)`은 부족한 조건을 표시하고, `Available`에만 `repository.execute(RunCommand.Choose(runId, dialogueId, choiceId))`를 호출한다. 잠금 상태에 직접 보낸 신규 요청은 `DIALOGUE_LOCKED`와 `dialogueLock`으로 거절된다. 저장이 확정되면 `Confirmed(choice)`를 표시한다. 같은 선택은 중복으로 처리하고 다른 선택과 충돌하면 기존 답변을 유지한다.
+- P1 진입 조건은 그대로 적용한다. D5는 D4 이후 연결하며 퍼즐이나 기록을 추가로 요구하지 않는다.
+
+### B·C군 최종 선택 및 결과 연결
+
+1. 저장 복원이 준비된 현재 회차에 `FinalProgressRules.status(run)`을 적용한다. 튜토리얼, P1~P3 완료와 각 기록 확인, D1~D5 선택이 모두 있으면 진행 중 회차는 `FinalProgressAccess.Available`이다. `Locked`의 `missingMilestones`와 `missingDialogues`를 화면 안내에 매핑한다. `Completed`이면 저장된 결과를 참조한다.
+2. 화면 진입 시 보관한 `runId`로 `repository.execute(RunCommand.ConfirmCondition(runId, VerifiedRunCondition.REQUIRED_PROGRESS))`를 호출한다. 조회에는 메모리에 먼저 반영된 진행이 포함될 수 있다. 같은 회차의 `Committed`를 받은 뒤 최종 선택 화면으로 이동한다. Repository는 신규 최종 명령을 직렬 처리하며 진행 조건을 다시 검사한다. 조건을 채우지 못한 요청은 `PREREQUISITES`로 거절한다.
+3. C군은 실제 최종 조작의 성공을 현재 회차와 선택 방향에 해당하는 한 번의 사건으로 전달한다. 성공 전 방향은 화면에서 잠정 표시한다. B군은 성공을 받은 뒤 같은 `runId`와 방향으로 `RunCommand.SelectFinal`을 실행하고 저장이 확정된 뒤 `RunCommand.Complete`를 실행한다. `Complete`에는 최초 요청의 시각을 넣고 재시도에도 같은 값을 쓴다. `Complete`는 기존 엔딩 판정에 필요한 저장된 `REQUIRED_PROGRESS` 근거와 일치하는 확정 방향도 검사한다. 최종 조작 완료 사실은 이 단계의 검증된 성공 전달을 전제로 한다.
+4. 조작이 취소되면 완료를 전송하지 않고 탐색으로 돌아갈 수 있다. 저장 중 선택·이동을 막고 `SaveFailed` 시 같은 회차·방향·시각의 같은 명령을 재시도한다. 응답을 잃은 경우 저장 상태를 재확인한다. 회차가 바뀌면 이전 화면 요청을 중단한다.
+5. 앱 재실행 후 `CurrentRun.Completed`가 참조하는 `CompletedRun`에서 당시 결과와 점수를 표시한다. 완료되지 않은 회차는 저장된 진행과 확정 방향을 복원한다. 조작 성공이 저장되기 전에 프로세스가 종료됐다면 저장된 방향만으로 성공을 추정하지 않고 실제 조작 성공을 다시 받아야 한다. 이미 완료 저장된 동일 요청은 기존 중복 처리 경로를 따른다.
+
+해금과 최종 진입 상태는 조회 시 계산한다. v6 저장 형식, 배점, 9개 엔딩 판정은 유지한다. 과거 선택과 완료 결과에는 제안 정책을 소급 적용하지 않는다. 구형 P3 저장에서 세 번째 기록 미확인인데 `THIRD_UNKNOWN_MESSAGE`가 대기 중인 경우 원본을 보존하고 초기화 오류로 처리하는 v6 동작은 별도 통합 이슈로 남는다.
 ### 2026-11-22 main 통합 연결 (PR #28 기준)
 - 기록 관리·진행 조건·저장의 기준은 PR #28 `0be92d5`다. `story/` 운영 코드는 이 버전과 동일하게 유지한다. 기존 main의 P2 성공 시 기록 자동 확인, P2/P3 성공 시 후속 메시지 자동 등록 정책은 사용하지 않는다.
 - `ProgressActionStateHolder`는 화면 진입 시 보관한 회차 ID와 사건으로 dispatch하고, Applied/IgnoredDuplicate 뒤에도 `isWipEventSaved`를 확인한다. 튜토리얼·P1~P3·기록 확인 화면이 공통으로 사용한다. 저장 실패 시 이동하지 않고 같은 사건을 재시도한다. 저장 후 원래 화면이 RESUMED이고 같은 진행 중 회차일 때 한 번만 이동한다.

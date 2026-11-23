@@ -2,7 +2,10 @@ package com.example.containment.story
 
 enum class DialogueLockReason {
     TUTORIAL_INCOMPLETE, INTRO_MESSAGE_UNCONFIRMED, D1_UNCONFIRMED,
-    P1_INCOMPLETE, FIRST_RECORD_UNCONFIRMED, CONTENT_UNASSIGNED, RUN_COMPLETED,
+    P1_INCOMPLETE, FIRST_RECORD_UNCONFIRMED,
+    D2_UNCONFIRMED, P2_INCOMPLETE, SECOND_RECORD_UNCONFIRMED,
+    D3_UNCONFIRMED, P3_INCOMPLETE, THIRD_RECORD_UNCONFIRMED,
+    D4_UNCONFIRMED, RUN_COMPLETED,
 }
 
 sealed interface DialogueAccess {
@@ -33,8 +36,22 @@ object DialogueAccessRules {
                 !wip.firstRecordViewed -> locked(DialogueLockReason.FIRST_RECORD_UNCONFIRMED)
                 else -> DialogueAccess.Available
             }
-            DialogueId.D3, DialogueId.D4, DialogueId.D5 ->
-                locked(DialogueLockReason.CONTENT_UNASSIGNED)
+            DialogueId.D3 -> when {
+                DialogueId.D2 !in facts.record.choices -> locked(DialogueLockReason.D2_UNCONFIRMED)
+                !wip.p2Completed -> locked(DialogueLockReason.P2_INCOMPLETE)
+                !wip.secondRecordViewed -> locked(DialogueLockReason.SECOND_RECORD_UNCONFIRMED)
+                else -> DialogueAccess.Available
+            }
+            DialogueId.D4 -> when {
+                DialogueId.D3 !in facts.record.choices -> locked(DialogueLockReason.D3_UNCONFIRMED)
+                !wip.p3Completed -> locked(DialogueLockReason.P3_INCOMPLETE)
+                !wip.thirdRecordViewed -> locked(DialogueLockReason.THIRD_RECORD_UNCONFIRMED)
+                else -> DialogueAccess.Available
+            }
+            DialogueId.D5 -> when {
+                DialogueId.D4 !in facts.record.choices -> locked(DialogueLockReason.D4_UNCONFIRMED)
+                else -> DialogueAccess.Available
+            }
         }
     }
 }

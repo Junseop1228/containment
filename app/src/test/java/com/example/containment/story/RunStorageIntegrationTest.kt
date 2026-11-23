@@ -37,24 +37,16 @@ class RunStorageIntegrationTest {
         val next = RunCommand.Start("stable-request", "placeholder", "next-run")
         var start = next
         var expected: ByteArray? = null
-        withStore(file) { store, storage ->
-            // Restore pre-policy choices instead of bypassing current D3-D5 locks.
-            store.edit {
-                it[DataStoreProgressStorage.KEY_VERSION] = 3
-                it[DataStoreProgressStorage.KEY_PAYLOAD] = HistoricalRunFixtures.v3(HistoricalRunFixtures.active())
-            }
+        withStore(file) { _, storage ->
             val repository = ProgressRepository(storage)
             try {
-                repository.loadInitialData()
+                assertTrue(repository.loadInitialData() is InitializationState.Ready)
                 completedId = repository.runProgress.value!!.currentFacts.runId
-                repository.dispatch(completedId, ProgressEvent.TutorialCompleted)
-                repository.dispatch(completedId, ProgressEvent.PuzzleSucceeded(PuzzleId.P1_TILT))
-                repository.dispatch(completedId, ProgressEvent.RecordViewed(RecordId.FIRST_WORKSHOP_RECORD))
-                DialogueId.entries.forEach {
-                    repository.execute(RunCommand.Choose(completedId, it, ChoiceId.A))
-                }
-                repository.execute(RunCommand.ConfirmCondition(completedId, VerifiedRunCondition.REQUIRED_PROGRESS))
-                repository.execute(RunCommand.SelectFinal(completedId, FinalChoice.RESET))
+                repository.playThroughRequiredRecordsAndChoices(completedId)
+                assertTrue(repository.execute(RunCommand.ConfirmCondition(completedId, VerifiedRunCondition.REQUIRED_PROGRESS))
+                    is RunCommandResult.Committed)
+                assertTrue(repository.execute(RunCommand.SelectFinal(completedId, FinalChoice.RESET))
+                    is RunCommandResult.Committed)
                 assertTrue(repository.execute(RunCommand.Complete(completedId, FinalChoice.RESET, 42))
                     is RunCommandResult.Committed)
                 start = next.copy(expectedRunId = completedId)

@@ -378,7 +378,9 @@ class ProgressRepository(
                 is ChatChoiceResult.Rejected -> return reject(RunCommandRejection.PREREQUISITES)
             }
             is RunCommand.ConfirmCondition -> {
-                if (command.condition == VerifiedRunCondition.REQUIRED_PROGRESS && !facts.wip.progress.firstRecordViewed) {
+                if (command.condition == VerifiedRunCondition.REQUIRED_PROGRESS &&
+                    FinalProgressRules.status(before) != FinalProgressAccess.Available
+                ) {
                     return reject(RunCommandRejection.PREREQUISITES)
                 }
                 val e = facts.evidence
@@ -394,11 +396,17 @@ class ProgressRepository(
             is RunCommand.SelectFinal -> {
                 if (facts.finalChoice == command.choice) return RunCommandResult.Committed(before, true)
                 if (facts.finalChoice != null) return reject(RunCommandRejection.CONFLICT)
+                if (FinalProgressRules.status(before) != FinalProgressAccess.Available) {
+                    return reject(RunCommandRejection.PREREQUISITES)
+                }
                 next = facts.copy(finalChoice = command.choice)
             }
             is RunCommand.Complete -> {
                 if (facts.finalChoice != command.choice || command.completedAtMillis < 0) {
                     return reject(RunCommandRejection.INVALID_REQUEST)
+                }
+                if (FinalProgressRules.status(before) != FinalProgressAccess.Available) {
+                    return reject(RunCommandRejection.PREREQUISITES)
                 }
                 val terminal = facts.copy(evidence = facts.evidence.copy(finalOperationCompleted = true))
                 val result = EndingRules.evaluate(terminal.endingInput())
