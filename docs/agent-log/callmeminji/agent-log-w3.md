@@ -80,3 +80,99 @@
 
 
 [System Notification] Background shell session 'shell-25' (`$env:JAVA_HOME = 'C:\Program Files\Android\Android Studio1\jbr'; .\gradlew.bat :app:testDebugUnitTest :app:assembleDebug`) finished with exit status 0. Full output was saved to `C:\Users\giyom\.android\studio\agent\conversations\containment-a28820282cd3be7bba9334956636e2\109b8fd1-f1d2-4099-87c9-116c04885fe3\session\agent\shell-logs\shell-25.log`. Call `interact_shell` with `sessionId="shell-25"` and `action="status"` if you need to inspect its final output.
+
+## 계정별 서버 백업 1차 / A3 후속 (2026-11-23)
+
+### Purpose of agent use
+
+확정된 v6 저장을 팀 백업 필드로 변환하고, 앱 재실행 후 같은 미확인 요청을 복원하도록 구현한다.
+
+### Key prompts
+
+1. 인증 UID와 로컬 소유자를 분리하고 진행 중 사실, 완료 참조, 완료 당시 사실·점수·엔딩·시각을 팀 필드명으로 보존해줘.
+2. 완료 후 새 게임·앱 종료·재실행, 서버 반영 후 응답 유실, A/B 계정 격리를 임시 파일과 서버 대역으로 검증해줘.
+
+### What the agent changed and verified
+
+- `GameBackupPayload`의 v6 매핑과 `AccountGameBackup`의 요청 기록을 추가했다. UID·로컬 소유자·저장 출처별 미확인 요청을 먼저 복원하며, 서버 확인 후 다음 스캔에서 최신 확정 디스크와 이력 차이를 다시 계산한다.
+- `ProgressRepository.readBackupSnapshot()`은 직렬 경로에서 디스크만 읽는다. Continue는 기존 로컬 복원 경로를 사용한다. 인수인계 문서의 서버 필드명을 구현과 맞췄다.
+- `AccountGameBackupTest` 3개 통과. 별도 요청이 없던 종료 직후의 복구, 완료 요청 응답 유실 뒤 동일 요청 확인 및 새 회차 반영, A/B 격리, 미확정 메모리 배제를 임시 Preferences 파일과 서버 대역으로 검증했다.
+- 기본 옵션 `:app:testDebugUnitTest :app:assembleDebug` 1회 성공(36초). XML 기준 225개 통과, 실패·건너뜀 0개.
+- 후속은 Firestore 트랜잭션·보안 규칙 및 Emulator 검증, 앱 인증 수명의 백업 예약·취소, 네트워크 재시도와 대량 이력 처리다. 실기기와 운영 서버는 미검증이다.
+
+### Errors and manual fixes
+
+- 첫 실행에서 오프라인 복구 fixture의 대화 선택이 빠져 완료 명령이 거절됐다. 기존 과거 회차 fixture를 이용해 준비 데이터를 수정했다. 사용자 수동 수정은 없었다.
+- 도구는 Android Studio 연동 Codex. IDE 표시 모델명은 TODO(user).
+
+## 계정별 서버 백업 Firestore 전송 / A3 후속 (2026-11-23)
+
+### Purpose of agent use
+
+기존 백업 매핑과 영속 요청을 사용하는 Firestore 트랜잭션을 추가하고, Android SDK 및 Auth·Firestore Emulator로 실제 전송을 검증한다.
+
+### Key prompts
+
+1. 트랜잭션에서 인증 UID·세션·기준 버전·저장 출처·로컬 owner를 검증하고, 완료 참조와 이력을 함께 반영해줘.
+2. Emulator에서 정상 저장, 동일 요청 재전달, 두 클라이언트 경쟁, 다른 계정 거절과 부분 쓰기 방지를 검증해줘. 앱 시동·로그인 자동 업로드와 운영 배포는 제외해줘.
+
+### What the agent changed and verified
+
+- `FirestoreGameBackupRemote`는 주입받은 SDK로 세션을 최초 호출과 트랜잭션 시도마다 확인한다. 기존 이력을 정확히 비교하고 동일 요청은 기존 영수증을 반환한다. 기준·내용 충돌은 기존 데이터를 보존하며, 권한·네트워크 오류는 SDK 실패로 전파한다. 계정 로그인 및 Continue 경로는 기존대로 사용한다.
+- Emulator 전용 `firebase.backup-emulator.json`과 `firestore.backup-emulator.rules`를 추가했다. 기존 users 프로필 규칙을 복사해 유지하고 백업 경로에만 검증 규칙을 추가했다. 기본 Firebase 구성이나 운영 규칙 파일은 변경하지 않았다.
+- **Emulator 실제 실행**: Firebase CLI 15.37.0, Firestore Emulator Standard v1.22.0, 프로젝트 `demo-containment-backup`, Pixel 9 Pro Android 15 AVD. `emulators:exec --config firebase.backup-emulator.json --project demo-containment-backup --only auth,firestore`에서 `:app:connectedDebugAndroidTest`를 `FirestoreGameBackupEmulatorTest` 및 `backupEmulator=true` 인자로 실행했다. 3개 통과, 실패·건너뜀 0개. 완료 참조와 이력 원자성, 재요청 무쓰기, 이력 불일치·다른 출처 충돌, 동일 버전 경쟁, B→A 접근 거절과 배치 부분 쓰기 방지를 확인했다.
+- **JVM 및 빌드**: 기본 옵션 `:app:testDebugUnitTest :app:assembleDebug` 1회 성공(7초). XML 기준 JVM 225개 통과, 실패·건너뜀 0개.
+- 운영 Firebase, 실기기, 자동 예약·취소 및 대량 이력 처리는 이번 검증 범위 밖이다.
+
+### Errors and manual fixes
+
+- Windows Firebase CLI의 테스트 명령이 상대 Gradle 래퍼를 찾지 못해 절대 경로를 사용했다. Android 평문 정책으로 Auth Emulator 접속이 막혀 디버그에서 `10.0.2.2`만 허용했다. 클라이언트별 가상 API 키로 Auth Emulator SDK 캐시를 분리했다. 최종 재실행은 성공했다.
+- 도구는 Android Studio 연동 Codex. IDE 표시 모델명은 TODO(user).
+
+## 계정별 서버 백업 자동 예약 / A3 후속 (2026-11-23)
+
+### Purpose of agent use
+
+앱의 Ready 선택과 게임 저장 성공을 자동 백업으로 연결하고, Auth·Firestore Emulator를 주입한 실제 저장 경로로 검증한다.
+
+### Key prompts
+
+1. Ready에서 미확인 요청을 먼저 복원하고 이후 확정 디스크 저장으로 백업을 예약해줘. 전송 중 새 저장도 반영하고 실패가 로컬 플레이를 막지 않게 해줘.
+2. 계정 전환·로그아웃에서 이전 작업을 취소하고, 일시 오류만 재시도해줘. 통합 테스트는 백업 API를 직접 호출하지 말고 앱의 진행 변경으로 서버 갱신을 확인해줘.
+
+### What the agent changed and verified
+
+- `ProgressRepository`의 디스크 확정 revision을 `AccountLocalSaves`의 Ready 수명에 연결했다. 전송기가 명시적으로 주입된 경우에만 `AutomaticGameBackup`이 기존 저널과 `syncOnce()`를 실행한다. 앱 기본 생성 경로에서는 운영 업로드를 비활성으로 유지한다.
+- Ready 전환은 이전 작업을 취소한다. 일시 오류에는 1초부터 60초까지 지연을 늘리고, 권한 오류·충돌은 해당 Ready 세션의 자동 시도를 종료한다. 전송이 확인되면 최신 디스크를 다시 읽고, 실패한 저장은 확정 revision을 발행하지 않는다.
+- **Emulator 실제 실행**: `demo-containment-backup`의 Auth·Firestore를 주입해 Android 15 AVD에서 `FirestoreGameBackupEmulatorTest` 4개 통과, 실패·건너뜀 0개. 새 테스트에서 기존 `TitleLobbyViewModel`의 로그인 성공 경로와 튜토리얼 저장 이벤트로 같은 회차의 진행·revision이 서버에서 갱신되는 것을 확인했다. 테스트는 `syncOnce()`나 `submit()`을 직접 호출하지 않았다.
+- **JVM 및 빌드**: 최종 기본 옵션 `:app:testDebugUnitTest :app:assembleDebug` 성공(12초). XML 기준 JVM 228개 통과, 실패·건너뜀 0개. 기존 재실행·계정 격리를 재검증했고, 전송 중 저장, 동일 요청 재시도, 세션 취소 및 권한·충돌 중지를 추가 확인했다.
+- 실기기와 운영 Firebase는 미검증이다. 대량 이력 분할은 후속으로 남겼다.
+
+### Errors and manual fixes
+
+- 첫 JVM 실행에서 개발 세션이 생성한 게스트 파일로 인해 B에 귀속 대기가 발생했다. 개발 세션 검증을 계정 전환 뒤로 옮겼다. 순수 JVM 권한 오류는 Android `SparseArray`에 의존하는 SDK 예외 대신 `SecurityException` 대역으로 모델링했다. 실제 SDK 권한 거부는 Emulator에서 별도 검증했다.
+- 도구는 Android Studio 연동 Codex. IDE 표시 모델명은 TODO(user).
+
+## 계정별 서버 백업 완료 이력 분할 / A3 후속 (2026-11-23)
+
+### Purpose of agent use
+
+대량 완료 이력을 여러 Firestore 트랜잭션으로 나누고, 앱 종료나 서버 응답 유실 뒤에 동일 요청부터 이어간다.
+
+### Key prompts
+
+1. 기존 요청 저널과 `syncOnce()`를 재사용하고, 완료된 현재 회차의 참조와 누락 이력은 같은 트랜잭션에서 반영해줘.
+2. 작은 한도로 첫 분할 성공, 다음 분할 반영 직후 응답 유실, 새 게임과 앱 재실행을 검증해줘. 기본 APK 운영 백업은 비활성으로 유지해줘.
+
+### What the agent changed and verified
+
+- 새 요청은 누락 이력을 최대 5건씩 선택한다. 현재 완료 참조가 미확인이라면 우선 포함하고 이후 분할에서도 기존 참조를 검증한다. 이력당 최대 3회 및 완료 참조 1회의 규칙 접근을 합쳐 최대 16회다. v6 저장의 크기와 회차 필드 제약도 인수인계 문서에 기록했다.
+- 저널이 남아 있으면 신규 분할 한도보다 먼저 기존 ID·기준 버전·내용을 복원한다. 확인 뒤 최신 디스크에서 다음 분할을 계산한다. 기본 APK의 백업 활성화 경로와 Firebase 설정·규칙은 그대로 두었다.
+- **관련 JVM**: `AccountGameBackupTest`와 `AutomaticGameBackupTest` 7개 통과(27초). 응답 유실 뒤 동일 요청의 재전달이 서버 버전을 늘리지 않았고, 남은 이력과 새 회차의 최신 진행까지 반영했다. 재실행 시 한도를 2건에서 1건으로 바꿔도 기존 미확인 2건 요청 내용이 그대로였다.
+- **Auth·Firestore Emulator**: `demo-containment-backup`, Android 15 AVD에서 `FirestoreGameBackupEmulatorTest` 5개 통과, 실패·건너뜀 0개. 한 건씩 총 세 트랜잭션을 실행하고 매 커밋 직후 완료 참조 및 이력의 실제 서버 내용을 확인했다.
+- **전체 JVM 및 빌드**: 기본 옵션 `:app:testDebugUnitTest :app:assembleDebug` 1회 성공(12초). XML 기준 JVM 229개 통과, 실패·건너뜀 0개. 실기기와 운영 Firebase는 미검증이다.
+
+### Errors and manual fixes
+
+- 이번 분할 검증에서 실패나 사용자 수동 수정은 없었다.
+- 도구는 Android Studio 연동 Codex. IDE 표시 모델명은 TODO(user).

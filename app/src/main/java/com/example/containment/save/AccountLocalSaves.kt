@@ -50,9 +50,8 @@ class AccountLocalSaves(
 ) {
     private val mutex = Mutex()
     private val registryJob = SupervisorJob()
-    private val registry = PreferenceDataStoreFactory.create(
-        scope = CoroutineScope(registryJob + Dispatchers.IO)
-    ) {
+    private val scope = CoroutineScope(registryJob + Dispatchers.IO)
+    private val registry = PreferenceDataStoreFactory.create(scope = scope) {
         File(directory, "account_bindings.preferences_pb")
     }
     private val guestUid = stringPreferencesKey("guest_uid")
@@ -60,6 +59,17 @@ class AccountLocalSaves(
     private val mutableState = MutableStateFlow<AccountSaveState>(AccountSaveState.Inactive)
     val state = mutableState.asStateFlow()
     private var opened: OpenSave? = null
+    private var backupJob: kotlinx.coroutines.Job? = null
+
+    internal constructor(
+        directory: File,
+        authenticatedUid: () -> String?,
+        remote: GameBackupRemote,
+        maxHistoryPerRequest: Int = MAX_BACKUP_HISTORY_PER_REQUEST,
+    ) : this(directory) {
+        val backup = AccountGameBackup(directory, scope, this, authenticatedUid, remote, maxHistoryPerRequest)
+        backupJob = backup.startAutomatic(scope, state)
+    }
 
     private class OpenSave(file: File, storageFactory: (File, CoroutineScope) -> DataStoreProgressStorage) {
         private val job = SupervisorJob()
@@ -77,6 +87,7 @@ class AccountLocalSaves(
 
     suspend fun close() = mutex.withLock {
         mutableState.value = AccountSaveState.Inactive
+        backupJob?.cancelAndJoin()
         opened?.close()
         opened = null
         registryJob.cancelAndJoin()

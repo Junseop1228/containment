@@ -1,0 +1,124 @@
+package com.example.containment.save
+
+import com.example.containment.story.RunProgress
+import com.example.containment.story.RunProgressMapping
+import com.example.containment.story.StoredRunFacts
+import java.io.BufferedOutputStream
+import java.io.DataOutputStream
+import java.io.OutputStream
+import java.security.DigestOutputStream
+import java.security.MessageDigest
+
+internal const val BACKUP_SCHEMA_VERSION = 1L
+
+internal data class BackupSource(val userId: String, val localOwnerId: String, val sourceId: String)
+
+/** Wire fields for backup schema 1. Server-managed fields are added by the transport. */
+internal class GameBackupPayload(source: BackupSource, snapshot: RunProgress) {
+    private val stored = RunProgressMapping.store(snapshot)
+    private val identity = mapOf(
+        "user_id" to source.userId,
+        "local_owner_id" to source.localOwnerId,
+        "backup_schema_version" to BACKUP_SCHEMA_VERSION,
+    )
+
+    init {
+        require(stored.localOwnerId == source.localOwnerId)
+    }
+
+    val current: Map<String, Any?> = identity + mapOf(
+        "source_id" to source.sourceId,
+        "local_schema_version" to stored.schemaVersion.toLong(),
+        "local_revision" to stored.revision,
+        "current_run_id" to snapshot.currentFacts.runId,
+        "current_state" to if (stored.activeRun != null) "active" else "completed",
+        "last_start" to stored.lastStart?.let {
+            mapOf("request_id" to it.requestId, "expected_run_id" to it.expectedRunId, "new_run_id" to it.newRunId)
+        },
+    ) + (stored.activeRun?.let { mapOf("active_facts" to it.backupFields()) }
+        ?: mapOf("completed_run_id" to checkNotNull(stored.completedRunReference)))
+
+    val history: Map<String, Map<String, Any?>> = stored.completedRuns.associate { run ->
+        run.facts.runId to (identity + mapOf(
+            "run_id" to run.facts.runId,
+            "facts" to run.facts.backupFields(),
+            "trust_score" to run.trust.toLong(),
+            "control_score" to run.control.toLong(),
+            "ending_id" to run.ending,
+            "completed_at_ms" to run.completedAtMillis,
+        ))
+    }
+}
+
+private fun StoredRunFacts.backupFields(): Map<String, Any?> = linkedMapOf(
+    "run_id" to runId,
+    "tutorial_completed" to tutorialCompleted,
+    "p1_completed" to p1Completed,
+    "first_record_viewed" to firstRecordViewed,
+    "p2_completed" to p2Completed,
+    "second_record_viewed" to secondRecordViewed,
+    "p3_completed" to p3Completed,
+    "third_record_viewed" to thirdRecordViewed,
+    "intro_message_read" to introMessageRead,
+    "pending_messages" to pendingMessages.toList(),
+    "choices" to choices.sortedBy { it.dialogue }.map {
+        mapOf("dialogue_id" to it.dialogue, "choice_id" to it.choice)
+    },
+    "special_choices" to specialChoices.sorted(),
+    "discovered_at_start" to discoveredAtStart.sorted(),
+    "evidence" to mapOf(
+        "weather_clue" to evidence.weatherClue,
+        "other_record_linked" to evidence.otherRecordLinked,
+        "location_task_completed" to evidence.locationTaskCompleted,
+        "required_progress_completed" to evidence.requiredProgressCompleted,
+        "final_operation_completed" to evidence.finalOperationCompleted,
+    ),
+    "final_choice" to finalChoice,
+    "score_rules_version" to scoreRulesVersion.toLong(),
+    "ending_rules_version" to endingRulesVersion.toLong(),
+)
+
+/** Canonical schema-1 digest: typed values, UTF-8 strings, sorted map keys, ordered lists. */
+internal fun backupDigest(value: Any?): String {
+    val digest = MessageDigest.getInstance("SHA-256")
+    val sink = object : OutputStream() {
+        override fun write(value: Int) = Unit
+        override fun write(bytes: ByteArray, offset: Int, length: Int) = Unit
+    }
+    DataOutputStream(BufferedOutputStream(DigestOutputStream(sink, digest))).use { it.writeBackupValue(value) }
+    return digest.digest().joinToString("") { "%02x".format(it) }
+}
+
+private fun DataOutputStream.writeBackupValue(value: Any?) {
+    when (value) {
+        null -> writeByte(0)
+        is String -> {
+            writeByte(1)
+            val bytes = value.toByteArray(Charsets.UTF_8)
+            writeInt(bytes.size)
+            write(bytes)
+        }
+        is Long -> {
+            writeByte(2)
+            writeLong(value)
+        }
+        is Boolean -> {
+            writeByte(3)
+            writeBoolean(value)
+        }
+        is List<*> -> {
+            writeByte(4)
+            writeInt(value.size)
+            value.forEach(::writeBackupValue)
+        }
+        is Map<*, *> -> {
+            writeByte(5)
+            writeInt(value.size)
+            value.keys.map { it as String }.sorted().forEach { key ->
+                writeBackupValue(key)
+                writeBackupValue(value[key])
+            }
+        }
+        else -> error("Unsupported backup field type")
+    }
+}

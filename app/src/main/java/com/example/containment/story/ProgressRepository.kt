@@ -65,6 +65,9 @@ class ProgressRepository(
     private val mutablePending = MutableStateFlow<PendingSaveState?>(null)
     val pendingSave = mutablePending.asStateFlow()
 
+    private val mutableCommittedRevision = MutableStateFlow<Long?>(null)
+    internal val committedRevision = mutableCommittedRevision.asStateFlow()
+
     private data class WipRequest(val runId: String, val event: ProgressEvent)
     private data class AckRequest(val runId: String, val messageId: MessageId)
     private data class Pending(
@@ -92,6 +95,7 @@ class ProgressRepository(
         try {
             val data = storage.loadOrMigrate(initialRunId, initialOwnerId)
             publish(data)
+            mutableCommittedRevision.value = data.revision
             mutableInitialization.value = InitializationState.Ready(data.currentFacts.wip)
             mutableSaveStatus.value = SaveStatus.Saved
             needsReconciliation = false
@@ -147,6 +151,7 @@ class ProgressRepository(
                 else -> throw ProgressStorageConflictException()
             }
             needsReconciliation = false
+            mutableCommittedRevision.value = disk.revision
             mutableInitialization.value = InitializationState.Ready(mutableRun.value!!.currentFacts.wip)
             return true
         } catch (error: CancellationException) {
@@ -204,6 +209,7 @@ class ProgressRepository(
             publish(saved.candidate)
             clearPending()
             mutableSaveStatus.value = SaveStatus.Saved
+            mutableCommittedRevision.value = saved.candidate.revision
             return RunCommandResult.Committed(saved.candidate)
         } catch (error: CancellationException) {
             needsReconciliation = true
@@ -411,6 +417,9 @@ class ProgressRepository(
         }
         return begin(command, revised(before, CurrentRun.Active(next)), PendingOperation.RUN_COMMAND)
     }
+
+    /** Reads the last durable snapshot even when a newer in-memory candidate is pending. */
+    internal suspend fun readBackupSnapshot(): RunProgress = serial { storage.readCurrent() }
 
     suspend fun restoreCommittedRun(): RunProgress = serial {
         check(reconcile() && ready() && pending == null && mutableSaveStatus.value is SaveStatus.Saved)
