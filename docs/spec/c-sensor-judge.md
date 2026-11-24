@@ -73,3 +73,13 @@
   - 목표 위치: 프론티어관 1층 현장 실측 좌표 (위도 37.631549, 경도 127.076039, 11/24 측정)
   - 목표 반경: 60.0m — 임시값, TASK-C4-03 실기기 정확도 확인 후 조정
   - 최대 허용 정확도 반경: 50.0m — 임시값, TASK-C4-03 실기기 정확도 확인 후 조정
+
+## DEC-10 날씨 과제 판정 (담당 C)
+- 목표 기온 계산 (DailyTargetCalculator): `Asia/Seoul` 시간대 기준 날짜(`date.toEpochDay()`)와 지역 ID(`regionId.hashCode()`)를 XOR 조합한 시드(seed)에 SplitMix64 해시 알고리즘을 적용한 후 `Math.floorMod`로 `[minC, maxC]` 범위 내 정수로 변환 (결정론적 고정 계산)
+- 날짜 기준: 인젝션된 `java.time.Clock`의 Instant를 `Asia/Seoul` 시간대로 변환한 `LocalDate` 사용 (기기 기본 시간대 미사용)
+- 반올림 규칙: 현재 기온(Double) 평가 시 `kotlin.math.roundToInt` 사용 (Math.round 의미론: 12.5 → 13, -2.5 → -2, -2.51 → -3)
+- 성공 이벤트: 기온 반올림 정수가 당일 목표 기온과 일치할 때 최초 1회 `OptionalTaskEvent.WeatherClueUnlocked` 이벤트 발송 (reset 시 재발송 가능). 기온 불일치 및 NaN/무한대 입력은 이벤트 미발생
+- 기본 설정값 (조정 가능한 제안값):
+  - 지역 ID: `"SEOUL"`
+  - 시간대: `"Asia/Seoul"`
+  - 목표 기온 범위: `-2°C` ~ `8°C` (11월~12월용 조정 가능한 제안값)

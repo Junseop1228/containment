@@ -28,6 +28,9 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.containment.story.DataStoreProgressStorage
+import com.example.containment.ui.auth.FirebaseGoogleAuthSession
+import com.example.containment.ui.auth.FirebaseUserProfileStore
+import com.example.containment.ui.auth.GoogleTokenResult
 import com.example.containment.story.InitializationState
 import com.example.containment.story.MessageId
 import com.example.containment.story.SaveStatus
@@ -59,6 +62,7 @@ import com.example.containment.ui.screens.puzzles.P1PuzzleScreen
 import com.example.containment.ui.screens.puzzles.P2PuzzleScreen
 import com.example.containment.ui.screens.puzzles.P3PuzzleScreen
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "progress_data")
@@ -124,6 +128,7 @@ private fun ActualNavHost(
     repository: ProgressRepository,
     initializationState: InitializationState
 ) {
+    val context = LocalContext.current
     val runProgress by repository.runProgress.collectAsState()
     val saveStatus by repository.saveStatus.collectAsState()
     val pendingSave by repository.pendingSave.collectAsState()
@@ -143,6 +148,14 @@ private fun ActualNavHost(
     val viewModel: TitleLobbyViewModel = viewModel()
     val stateHolder: TitleLobbyStateHolder = viewModel.stateHolder
     val uiState by viewModel.state.collectAsState()
+    val userProfileStatus by viewModel.userProfileStatus.collectAsState()
+    val userProfileStore = remember { FirebaseUserProfileStore() }
+    val googleAuth = remember(context.applicationContext) {
+        FirebaseGoogleAuthSession.create(context.applicationContext)
+    }
+    LaunchedEffect(googleAuth) {
+        viewModel.restoreGoogleSession(googleAuth, userProfileStore)
+    }
 
     var firstMessage by rememberSaveable(
         runId,
@@ -241,7 +254,22 @@ private fun ActualNavHost(
             TitleSignInScreen(
                 status = uiState.signInStatus,
                 onSignInRequested = {
-                    viewModel.requestSignIn()
+                    viewModel.requestGoogleSignIn(googleAuth, userProfileStore) { complete ->
+                        scope.launch {
+                            try {
+                                complete(googleAuth.requestToken(context))
+                            } catch (error: CancellationException) {
+                                complete(GoogleTokenResult.Canceled)
+                                throw error
+                            } catch (_: Exception) {
+                                complete(
+                                    GoogleTokenResult.Error(
+                                        context.getString(com.example.containment.R.string.google_auth_failed),
+                                    ),
+                                )
+                            }
+                        }
+                    }
                 },
                 onDevSimulateSignIn = {
                     viewModel.simulateDevSignIn()
@@ -254,11 +282,14 @@ private fun ActualNavHost(
                 user = uiState.authUser,
                 saveCheckStatus = saveCheckStatus,
                 actionStatus = uiState.actionStatus,
+                gameActionsEnabled = uiState.canUseLocalSave,
+                userProfileStatus = userProfileStatus,
+                onRetryUserProfile = viewModel::retryUserProfile,
                 showOverwriteDialog = uiState.showOverwriteDialog,
                 showResetRecoveryDialog = uiState.showResetRecoveryDialog,
                 onNewGameClicked = {
                     viewModel.onNewGameClicked()
-                    if (!uiState.showOverwriteDialog && saveCheckStatus !is SaveCheckStatus.HasSave) {
+                    if (uiState.canUseLocalSave && !uiState.showOverwriteDialog && saveCheckStatus !is SaveCheckStatus.HasSave) {
                         viewModel.performNewGameReset(
                             repository = repository,
                             isOverwriting = false
@@ -266,14 +297,14 @@ private fun ActualNavHost(
                     }
                 },
                 onContinueClicked = {
-                    if (saveCheckStatus is SaveCheckStatus.HasSave) {
+                    if (uiState.canUseLocalSave && saveCheckStatus is SaveCheckStatus.HasSave) {
                         viewModel.performContinueRestore(
                             restoreTrigger = null // Unbound in production; transitions to ActionFailed("Restore provider unlinked.")
                         )
                     }
                 },
                 onSignOutRequested = {
-                    viewModel.requestSignOut()
+                    viewModel.requestGoogleSignOut(googleAuth)
                 },
                 onRetrySaveCheck = {
                     scope.launch { repository.loadInitialData() }
