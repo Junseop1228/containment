@@ -264,7 +264,7 @@ fun TitleSignInScreen(
 
             // Integration Notice
             Text(
-                text = stringResource(R.string.sign_in_unlinked_notice),
+                text = stringResource(R.string.google_auth_notice),
                 color = TextMuted,
                 fontFamily = FontFamily.SansSerif,
                 fontSize = 11.sp,
@@ -277,6 +277,7 @@ fun TitleSignInScreen(
                 Spacer(modifier = Modifier.height(12.dp))
                 OutlinedButton(
                     onClick = onDevSimulateSignIn,
+                    enabled = !isProcessing,
                     shape = RoundedCornerShape(8.dp),
                     modifier = Modifier.height(36.dp),
                     border = BorderStroke(1.dp, BorderDark)

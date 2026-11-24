@@ -48,6 +48,7 @@ sealed interface LobbyActionStatus {
  */
 data class TitleLobbyState(
     val authUser: AuthUser? = null,
+    val isDevelopmentSession: Boolean = false,
     val signInStatus: SignInStatus = SignInStatus.Idle,
     val saveCheckStatus: SaveCheckStatus = SaveCheckStatus.Loading,
     val actionStatus: LobbyActionStatus = LobbyActionStatus.Idle,
@@ -59,6 +60,9 @@ data class TitleLobbyState(
 ) {
     val isAuthenticated: Boolean get() = authUser != null
 
+    /** Real accounts need an A-group save binding before accessing the shared local save. */
+    val canUseLocalSave: Boolean get() = isAuthenticated && isDevelopmentSession
+
     val isBusy: Boolean
         get() = (signInStatus is SignInStatus.Processing) ||
             (actionStatus is LobbyActionStatus.Resetting) ||
@@ -66,7 +70,7 @@ data class TitleLobbyState(
             (actionStatus is LobbyActionStatus.SigningOut)
 
     val canContinue: Boolean
-        get() = isAuthenticated &&
+        get() = canUseLocalSave &&
             (saveCheckStatus is SaveCheckStatus.HasSave) &&
             !isBusy
 

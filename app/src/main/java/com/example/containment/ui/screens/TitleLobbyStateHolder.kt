@@ -93,6 +93,7 @@ class TitleLobbyStateHolder(
                 _state.update {
                     it.copy(
                         authUser = result.user,
+                        isDevelopmentSession = false,
                         signInStatus = SignInStatus.Idle,
                         pendingNavigationRoute = Routes.LOBBY,
                         activeRequestId = 0L
@@ -126,6 +127,7 @@ class TitleLobbyStateHolder(
         _state.update {
             it.copy(
                 authUser = user,
+                isDevelopmentSession = true,
                 signInStatus = SignInStatus.Idle,
                 pendingNavigationRoute = Routes.LOBBY,
                 activeRequestId = 0L
@@ -141,6 +143,7 @@ class TitleLobbyStateHolder(
         _state.update {
             it.copy(
                 authUser = null,
+                isDevelopmentSession = false,
                 signInStatus = SignInStatus.Idle,
                 actionStatus = LobbyActionStatus.Idle,
                 pendingNavigationRoute = Routes.TITLE_SIGN_IN,
@@ -199,6 +202,7 @@ class TitleLobbyStateHolder(
             _state.update {
                 it.copy(
                     authUser = null,
+                    isDevelopmentSession = false,
                     signInStatus = SignInStatus.Idle,
                     actionStatus = LobbyActionStatus.Idle,
                     pendingNavigationRoute = Routes.TITLE_SIGN_IN,
@@ -216,6 +220,7 @@ class TitleLobbyStateHolder(
     }
 
     fun onNewGameClicked() {
+        if (isAuthenticated && !_state.value.canUseLocalSave) return
         if (isBusy || _state.value.pendingNavigationRoute != null) return
         val hasSave = _state.value.saveCheckStatus is SaveCheckStatus.HasSave
         _state.update { it.copy(showOverwriteDialog = hasSave) }
@@ -226,6 +231,7 @@ class TitleLobbyStateHolder(
     }
 
     fun onShowResetRecoveryDialog() {
+        if (isAuthenticated && !_state.value.canUseLocalSave) return
         _state.update { it.copy(showResetRecoveryDialog = true) }
     }
 
@@ -240,6 +246,7 @@ class TitleLobbyStateHolder(
         repository: ProgressRepository,
         isOverwriting: Boolean
     ): ProgressResetResult {
+        if (isAuthenticated && !_state.value.canUseLocalSave) return ProgressResetResult.NotInitialized
         if (isBusy || _state.value.pendingNavigationRoute != null) return ProgressResetResult.NotInitialized
 
         val reqId = ++nextRequestId
@@ -307,6 +314,7 @@ class TitleLobbyStateHolder(
     fun performContinueRestore(
         restoreTrigger: ((onSuccess: (targetRoute: String) -> Unit, onError: (String) -> Unit) -> Unit)? = null
     ) {
+        if (isAuthenticated && !_state.value.canUseLocalSave) return
         if (isBusy || _state.value.pendingNavigationRoute != null) return
         val reqId = ++nextRequestId
         _state.update {

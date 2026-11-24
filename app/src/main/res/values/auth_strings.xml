@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="google_auth_not_configured">Google sign-in is not configured yet. Complete Firebase setup and try again.</string>
+    <string name="google_auth_failed">Google sign-in failed. Check your connection and account, then try again.</string>
+    <string name="google_auth_notice">Sign in with your Google account. Account save linking is coming soon.</string>
+    <string name="account_save_pending">Signed in. Account save linking is coming soon. Your existing game save is preserved.</string>
+    <string name="user_profile_saving">Saving your user profile…</string>
+    <string name="user_profile_saved">User profile saved to Firebase.</string>
+    <string name="user_profile_unconfirmed">User profile save could not be confirmed. You are still signed in. Check your connection and retry.</string>
+</resources>

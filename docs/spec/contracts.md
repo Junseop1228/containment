@@ -67,7 +67,7 @@
   - 로그인 성공 전에는 `title_sign_in`, 로그인 성공 후에는 `lobby`가 표출된다.
 - **저장 로드 및 복원 기능의 책임 구분 (Local Startup Load vs Continue Restore)**:
   - **앱 시작 시 로컬 저장 로드**: `AppNavigation` 시작 시 `repository.loadInitialData()`가 자동으로 로컬 DataStore 저장을 로드하여 `SaveCheckStatus` (`HasSave` / `NoSave` / `Error`)를 결정함.
-  - **로비 Continue 이어하기 버튼**: 클라우드/계정 동기화 복원 요청용으로 설계됨. 외부 복원 제공자가 전달한 검증된 목적지(`targetRoute`) 수신 시에만 이동하며, 미연동 시 `LobbyActionStatus.ActionFailed` 에러 상태를 표출하고 로비에 머무름 (UI 단에서 임의로 `HOME`/`INTRO`를 추측하지 않음).
+  - **로비 Continue 이어하기 버튼**: 계정에 귀속된 로컬 저장 복원 요청에 사용한다(2026-11-22 결정). 복원 제공자가 전달한 검증된 목적지(`targetRoute`) 수신 시에만 이동하며 UI는 `HOME`/`INTRO`를 추측하지 않는다. 실제 계정은 계정별 저장 연결 전까지 버튼을 비활성화한다. 개발 세션에서 제공자 미연결 호출 시 `LobbyActionStatus.ActionFailed`로 로비에 머무른다.
 - **구현 사실 (UI/Navigation Layer)**:
   - `TitleSignInScreen` 및 `LobbyScreen` Composable, `TitleLobbyState`, `TitleLobbyViewModel`, `SignInStatus`, `SaveCheckStatus`, `LobbyActionStatus` 불변 상태 모델 구현 완료.
   - New Game 덮어쓰기 확인 대화상자, 로컬 저장 손상 시 복구 리셋 대화상자(Reset Save & Recover), 리셋 성공 토큰 기반 UI 상태 초기화 연동 구현 완료.
@@ -76,8 +76,26 @@
   - 현재 B군 UI 단에서는 첫 메시지 읽음·수신 시각을 `rememberSaveable` 메모리 상태로 보유함.
   - 앱 완전히 종료 후 재실행 시 첫 메시지 읽음 상태가 유지되도록 A군의 `story/ProgressData` 및 `ProgressState`에 `firstMessageIsRead: Boolean` 및 `firstMessageArrivedAtMillis: Long?` 영속 저장을 요청함.
 - **연동 대기 사항 (External Integration Pending)**:
-  - **실제 Google Sign-In / Firebase Auth**: `requestSignIn` 콜백에 실제 Google SDK 연동 필요.
-  - **계정별 저장 / 클라우드 동기화**: `performContinueRestore` 콜백에 계정 귀속 클라우드 복원 제공자 연동 필요.
+  - **실제 Google Sign-In / Firebase Auth**: TASK-B1-06에서 Credential Manager → Firebase Auth → `SignInResult` 연결. 사용자 요청으로 앱에 Google Services 플러그인을 직접 적용하므로 빌드 전에 설정 파일이 필요하다. OAuth 설정이 부족한 실행 빌드는 안내 후 실패하며 인증을 우회하지 않는다. Firebase 세션을 앱 진입 시 한 번 복원하고, 로그아웃은 provider 상태 정리 후 Firebase 세션을 종료한다.
+  - **계정별 저장 / 서버 백업**: 사용자 결정(2026-11-22): 기존 비로그인 저장은 사용자 확인 후 최초 계정에 한 번 귀속한다. 서버의 기존 데이터가 있으면 자동 덮어쓰지 않는다. 서버는 우선 백업 전용이며 기기 간 이어하기는 제외한다. 실제 로컬 복원 제공자는 A군 연동 전까지 미연결이다.
+
+#### TASK-B1-06 인증과 저장 접근 경계
+- A군 계정별 저장 및 B군 로비 후속 연결 체크리스트: [로그인 이후 계정별 저장 연결 인수인계](account-save-handoff.md). 서버 백업은 로컬 계정 연결 뒤 별도 단계로 진행한다.
+- 인증 성공은 저장 귀속 완료를 의미하지 않는다. B군의 `AuthUser.uid`는 Firebase UID이고, A군의 `LocalRunOwner.id`는 기존 로컬 저장 ID다. 서로 덮어쓰거나 같은 값으로 간주하지 않는다.
+- 계정별 저장 연결 전에는 실제 계정으로 로비 사용자 표시·로그아웃만 제공한다. New Game, Continue, 복구 리셋은 비활성화하며 상태 처리에서도 차단한다. `BuildConfig.DEBUG` 전용 개발 세션만 기존 공용 로컬 개발 흐름을 사용한다. 개발 로그아웃은 Firebase 세션을 변경하지 않는다.
+- picker는 화면 coroutine에서 실행한다. 화면 재생성으로 취소되면 Canceled로 복귀한다. 토큰 교환은 ViewModel coroutine에서 실행하며 Activity를 보관하지 않는다. 인증 복원은 ViewModel 수명 동안 한 번만 시도한다.
+- A군 후속 변경 요청: 기존 `localOwnerId`와 전체 v6 스냅샷을 보존하는 일회 귀속, UID별 저장/Repository 전환, 실패·취소 시 원본 유지, 늦게 도착한 작업의 계정/회차 검사, 검증된 로컬 Continue 목적지 제공.
+- 백업은 소유 계정 확인 후 로컬의 확정 저장만 업로드한다. 로컬 `revision`은 여러 기기의 최신성 비교 번호로 사용하지 않는다. 서버 충돌 정책·영속 재시도·보안 규칙은 백업 작업에서 정의한다. 자동 서버 복원은 하지 않는다.
+
+#### TASK-B1-07 사용자 문서
+- 경로: `users/{Firebase UID}`. `user_id: String`은 문서 ID와 인증 UID에 일치하고 `display_name: String`은 선택 값이다. `permanent_facts: Map`은 후속 기능의 선택 필드로 예약하며 이번 클라이언트는 생성·수정하지 않는다. 이메일·토큰·게임 진행은 업로드하지 않는다.
+- 실제 Google 인증 성공 및 Firebase 기존 세션 복원 시 프로필을 merge 저장한다. 표시 이름이 없으면 필드를 생략해 기존 이름을 보존한다. 개발 로그인은 업로드하지 않는다.
+- 로그인 성공은 DB 저장 완료와 별개다. 로비는 Idle / Saving / Saved / Unconfirmed 상태를 표시한다. 서버 쓰기 Task 완료를 확인한 경우에만 Saved가 된다. 15초 내 확인하지 못하거나 오류가 나면 로그인은 유지하고 재시도한다. SDK에 대기 중인 쓰기는 타임아웃 이후에도 해당 사용자 문서에 도착할 수 있다.
+- 로그아웃·계정 변경 시 이전 프로필 상태 관찰을 취소하고 세대 번호로 늦은 결과를 무시한다. 진행 중 재시도는 중복 전송하지 않는다. 인증 요청과 프로필 저장은 ViewModel에 귀속되어 화면 재생성으로 새 요청이 생기지 않는다.
+- 이번 변경은 `game_saves` / `ending_history` 컬렉션을 만들지 않고 기존 `RunProgress`와 DataStore를 변경하지 않는다. 계정 프로필이 생겨도 공용 로컬 저장의 계정 귀속은 확정되지 않는다.
+- `firestore.rules`는 본인 문서 단건 조회와 `user_id`·`display_name` 생성/수정만 허용한다. 목록 조회·삭제·타인 문서·영구 조건 변경·하위 컬렉션은 거절한다. 신뢰된 서버가 미리 저장한 `permanent_facts`는 프로필 merge 시 유지된다.
+- 사용자 준비: 같은 Firebase 프로젝트에서 Cloud Firestore 데이터베이스를 생성한다. 콘솔 Rules에 저장소의 `firestore.rules`를 적용한 뒤 실제 Google 로그인한다. `users` 컬렉션은 첫 성공 쓰기에서 자동 생성되므로 수동으로 사용자 행을 추가하지 않는다. 기존 규칙이 있다면 영향을 검토하고 통합한다.
+- 로컬 규칙 검증: `firebase emulators:exec --only auth,firestore --project demo-containment-users "node scripts/test-user-profile-rules.mjs"`. 테스트는 localhost의 demo 프로젝트만 허용하며 실제 프로젝트에 배포하거나 데이터를 쓰지 않는다. 실제 서버 게시·실기기 검증은 별도다.
 
 ## 2. 게임 이벤트 (A2-01, 담당 A) — WIP 연결 제안
 **B·C군 리뷰 전인 제안 상태. 콘텐츠 ID와 열람 기준은 임시 연결안이며 확정 규약이 아니다.**

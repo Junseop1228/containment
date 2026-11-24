@@ -46,6 +46,7 @@ class TitleLobbyUiStateTest {
         // Case 2: Authenticated with HasSave and Idle -> can continue
         val hasSaveState = TitleLobbyState(
             authUser = user,
+            isDevelopmentSession = true,
             saveCheckStatus = SaveCheckStatus.HasSave(hasCompletedTutorial = true)
         )
         assertTrue(hasSaveState.canContinue)
@@ -53,6 +54,7 @@ class TitleLobbyUiStateTest {
         // Case 3: Authenticated with HasSave but Resetting -> cannot continue
         val busyState = TitleLobbyState(
             authUser = user,
+            isDevelopmentSession = true,
             saveCheckStatus = SaveCheckStatus.HasSave(hasCompletedTutorial = true),
             actionStatus = LobbyActionStatus.Resetting(isOverwriting = true)
         )
