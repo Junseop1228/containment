@@ -44,13 +44,9 @@ class WeatherTaskJudgeTest {
      */
     @Test
     fun regressionTest_pinnedTargetValues_TASK_C5_01() {
-        val targetNov21 = DailyTargetCalculator.targetFor(LocalDate.of(2026, 11, 21), "SEOUL")
-        val targetDec08 = DailyTargetCalculator.targetFor(LocalDate.of(2026, 12, 8), "SEOUL")
-        val targetJan01 = DailyTargetCalculator.targetFor(LocalDate.of(2027, 1, 1), "SEOUL")
-
-        assertEquals(1, targetNov21)
-        assertEquals(3, targetDec08)
-        assertEquals(6, targetJan01)
+        assertEquals(1, DailyTargetCalculator.targetFor(LocalDate.of(2026, 11, 21), "SEOUL"))
+        assertEquals(3, DailyTargetCalculator.targetFor(LocalDate.of(2026, 12, 8), "SEOUL"))
+        assertEquals(6, DailyTargetCalculator.targetFor(LocalDate.of(2027, 1, 1), "SEOUL"))
     }
 
     /**
