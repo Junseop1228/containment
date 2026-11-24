@@ -124,6 +124,7 @@ Main flow: Intro (Second-hand phone narrative) → Reset Error (`07-114-C`) → 
 - com.google.android.gms:play-services-location 21.3.0 — Provides FusedLocationProviderClient and SettingsClient for high-accuracy one-shot location requests and settings resolution.
 - androidx.datastore:datastore-preferences 1.1.2 — Local persistence for game progress facts and pending message queue with Kotlin Coroutines/Flow integration, atomic updates, and corruption error handling.
 - com.airbnb.android:lottie-compose 6.7.1 — Vector Lottie animations for tutorial restoration, stabilization, noise, warning, and P1 wave/ripple signal rendering.
+- org.json:json 20240303 — Test-only dependency for JVM unit testing of JSON parsing logic, as Android's embedded org.json is a stub during local JVM unit tests.
 - Jetpack Compose, Material 3
 - ML Kit Google Code Scanner (QR) — proposed
 

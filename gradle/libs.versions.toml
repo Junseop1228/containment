@@ -16,8 +16,10 @@ navigationCompose = "2.8.8"
 composeBom = "2025.02.00"
 lottieVersion = "6.7.1"
 playServicesLocation = "21.3.0"
+orgJson = "20240303"
 
 [libraries]
+orgjson = { group = "org.json", name = "json", version.ref = "orgJson" }
 kotlinx-coroutines-core = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-core", version.ref = "coroutines" }
 kotlinx-coroutines-play-services = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-play-services", version.ref = "coroutines" }
 play-services-location = { group = "com.google.android.gms", name = "play-services-location", version.ref = "playServicesLocation" }
