@@ -42,6 +42,24 @@ object JudgeConfig {
     /** Required shake count for tutorial completion (8 shakes). Adjustable for tutorial tuning per DEC-02. Spec: docs/spec/c-sensor-judge.md DEC-02 */
     const val SHAKE_TARGET_COUNT: Int = 8
 
+    /** Target latitude for location task (Frontier Hall 1F, measured on site 2026-11-24). Spec: docs/spec/c-sensor-judge.md DEC-09 */
+    const val LOCATION_TARGET_LATITUDE: Double = 37.631549
+
+    /** Target longitude for location task (Frontier Hall 1F, measured on site 2026-11-24). Spec: docs/spec/c-sensor-judge.md DEC-09 */
+    const val LOCATION_TARGET_LONGITUDE: Double = 127.076039
+
+    /** Target radius in meters (60.0m placeholder). TODO(user): tune with on-device accuracy readings from TASK-C4-03. Spec: docs/spec/c-sensor-judge.md DEC-09 */
+    const val LOCATION_RADIUS_METERS: Double = 60.0
+
+    /** Maximum acceptable accuracy radius in meters (50.0f placeholder). TODO(user): tune with on-device accuracy readings from TASK-C4-03. Spec: docs/spec/c-sensor-judge.md DEC-09 */
+    const val LOCATION_MAX_ACCURACY_METERS: Float = 50.0f
+
+    /** Timeout duration for one-shot location fetch in ms (15s = 15000ms). Spec: docs/spec/c-sensor-judge.md DEC-09 */
+    const val LOCATION_FETCH_TIMEOUT_MS: Long = 15000L
+
+    /** Maximum allowed age for a cached location fix in ms (10s = 10000ms). Spec: docs/spec/c-sensor-judge.md DEC-09 */
+    const val LOCATION_MAX_AGE_MS: Long = 10000L
+
     /** Max lux for low light exposure (Photo 01 / VER / L / M). Spec: P3 darkroom */
     const val P3_LOW_MAX_LUX: Float = 40.0f
     /** Min lux for middle light exposure (Photo 02 / IT / U / E). Spec: P3 darkroom */

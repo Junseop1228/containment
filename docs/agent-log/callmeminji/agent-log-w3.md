@@ -176,3 +176,24 @@
 
 - 이번 분할 검증에서 실패나 사용자 수동 수정은 없었다.
 - 도구는 Android Studio 연동 Codex. IDE 표시 모델명은 TODO(user).
+## PR #29 — 저장 계약 복원과 비필수 과제 인계
+
+- Model(s) used: Android Studio의 Codex. IDE 표시 모델명은 TODO(user).
+
+### Purpose
+
+PR #29에서 빠진 v6 저장 계약을 복원하고, 비필수 과제 판정과 계정 저장의 담당·연결 범위를 맞춘다.
+
+### Key prompts
+
+1. 기존 통합 작업을 보존하고 PR #29 최신 헤드의 별도 worktree에서 문서만 수정한다.
+2. main의 7~10절을 복원하고 비필수 과제를 11절로 옮긴다. 요청 시점 회차·계정 귀속, 중복 방지, 공개 QR 계약을 명시한다.
+
+### Changes and verification
+
+- `contracts.md`의 저장 계약과 신규 11절, 팀 규칙·태스크·센서 명세의 담당 및 참조를 정리했다.
+- 이벤트 식별자와 저장 수신부, 영구 원장, 공개 QR 조회는 후속 연결 요구사항이다. main 원문과 절 참조를 대조하고 `git diff --check`로 공백을 검사했다. Gradle 테스트·빌드 및 실기기 검증은 실행하지 않았다.
+
+### Errors and manual fixes
+
+- 원격 원문 조회 출력이 잘려 범위를 나눠 다시 읽었고, 범위 접합부의 줄바꿈을 보정했다. 사용자 수동 수정은 없었다.

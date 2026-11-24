@@ -11,6 +11,7 @@ class IntegrationFlowTest {
     @Test
     fun testTutorialShakeJudgeStatusFlow() {
         val judge = TutorialShakeJudge()
+        judge.start()
         val sample = SensorSample(
             timestampMs = 100L,
             tiltDeg = 0f,
