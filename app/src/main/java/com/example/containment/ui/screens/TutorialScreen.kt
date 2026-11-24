@@ -18,6 +18,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -63,6 +64,7 @@ fun TutorialScreen(
     val isResumed = lifecycleState == Lifecycle.State.RESUMED
 
     val judge = remember { TutorialShakeJudge() }
+    var started by remember { mutableStateOf(judge.isStarted) }
     var judgeState by remember { mutableStateOf(JudgeState()) }
     var completed by rememberSaveable { mutableStateOf(false) }
     val progressAction = rememberProgressAction(repository, ProgressEvent.TutorialCompleted, onSaved = onTutorialComplete)
@@ -115,11 +117,12 @@ fun TutorialScreen(
 
     val effectiveImpact = (judgeState.warning == JudgeState.Warning.OVERSHAKE)
 
-    // Guide text mapped to current visualization state
-    val guideText = when (effectiveState) {
-        0 -> "Gently shake the phone to restore damaged data."
-        1 -> "Restoring fragmented core... Keep shaking."
-        2 -> "Stop and stabilize the device to lock signal."
+    // Guide text mapped to current visualization & start state
+    val guideText = when {
+        !started && judgeState.status != JudgeState.Status.UNSUPPORTED -> "Press 'Start Diagnostic' and gently shake the phone to restore damaged data."
+        effectiveState == 0 -> "Gently shake the phone to restore damaged data."
+        effectiveState == 1 -> "Restoring fragmented core... Keep shaking."
+        effectiveState == 2 -> "Stop and stabilize the device to lock signal."
         else -> "Core restored successfully. Data recovery complete."
     }
 
@@ -222,6 +225,22 @@ fun TutorialScreen(
                         fontSize = 11.sp,
                         fontFamily = FontFamily.Monospace
                     )
+                }
+            }
+
+            // Start Diagnostic Button (shown only when judge is not started, not completed, and sensor is supported)
+            if (!started && !completed && judgeState.status != JudgeState.Status.UNSUPPORTED) {
+                Spacer(modifier = Modifier.height(12.dp))
+                Button(
+                    onClick = {
+                        judge.start()
+                        started = true
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = CyanAccent, contentColor = DarkBackground),
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Start Diagnostic", fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 }
             }
 
