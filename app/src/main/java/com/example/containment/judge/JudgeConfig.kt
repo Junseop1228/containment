@@ -42,16 +42,16 @@ object JudgeConfig {
     /** Required shake count for tutorial completion (8 shakes). Adjustable for tutorial tuning per DEC-02. Spec: docs/spec/c-sensor-judge.md DEC-02 */
     const val SHAKE_TARGET_COUNT: Int = 8
 
-    /** Target latitude for location task (SeoulTech campus placeholder ~37.6316). TODO(user): measure on site. Spec: docs/spec/c-sensor-judge.md DEC-09 */
-    const val LOCATION_TARGET_LATITUDE: Double = 37.6316
+    /** Target latitude for location task (Frontier Hall 1F, measured on site 2026-11-24). Spec: docs/spec/c-sensor-judge.md DEC-09 */
+    const val LOCATION_TARGET_LATITUDE: Double = 37.631549
 
-    /** Target longitude for location task (SeoulTech campus placeholder ~127.0773). TODO(user): measure on site. Spec: docs/spec/c-sensor-judge.md DEC-09 */
-    const val LOCATION_TARGET_LONGITUDE: Double = 127.0773
+    /** Target longitude for location task (Frontier Hall 1F, measured on site 2026-11-24). Spec: docs/spec/c-sensor-judge.md DEC-09 */
+    const val LOCATION_TARGET_LONGITUDE: Double = 127.076039
 
-    /** Target radius in meters (60.0m placeholder). TODO(user): measure on site. Spec: docs/spec/c-sensor-judge.md DEC-09 */
+    /** Target radius in meters (60.0m placeholder). TODO(user): tune with on-device accuracy readings from TASK-C4-03. Spec: docs/spec/c-sensor-judge.md DEC-09 */
     const val LOCATION_RADIUS_METERS: Double = 60.0
 
-    /** Maximum acceptable accuracy radius in meters (50.0f placeholder). TODO(user): measure on site. Spec: docs/spec/c-sensor-judge.md DEC-09 */
+    /** Maximum acceptable accuracy radius in meters (50.0f placeholder). TODO(user): tune with on-device accuracy readings from TASK-C4-03. Spec: docs/spec/c-sensor-judge.md DEC-09 */
     const val LOCATION_MAX_ACCURACY_METERS: Float = 50.0f
 
     /** Timeout duration for one-shot location fetch in ms (15s = 15000ms). Spec: docs/spec/c-sensor-judge.md DEC-09 */

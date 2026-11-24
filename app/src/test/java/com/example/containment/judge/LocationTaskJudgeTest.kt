@@ -1,9 +1,11 @@
 package com.example.containment.judge
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.PI
 
 /**
  * Unit tests for [LocationTaskJudge].
@@ -157,5 +159,27 @@ class LocationTaskJudgeTest {
         val resInside3 = judge.evaluate(LocationReading(37.6316, 127.0773, 10.0f))
         assertTrue(resInside3.outcome is LocationTaskOutcome.Inside)
         assertEquals(OptionalTaskEvent.LocationClueCompleted, resInside3.event)
+    }
+
+    /**
+     * Covers: TASK-C4-01, AC-C4-01
+     * Requirement: near-antipodal points clamp haversine term to prevent NaN distance and return Outside with null event.
+     */
+    @Test
+    fun nearAntipodalPoints_preventsNaNDistance_TASK_C4_01_AC_C4_01() {
+        val lat1 = 87.5
+        val lon1 = 180.0
+        val lat2 = -87.5
+        val lon2 = 0.0
+
+        val dist = LocationTaskJudge.calculateHaversineDistanceMeters(lat1, lon1, lat2, lon2)
+        assertFalse(dist.isNaN())
+        assertEquals(PI * 6371008.8, dist, 1.0)
+
+        val judge = LocationTaskJudge(LocationTaskConfig(targetLatitude = lat2, targetLongitude = lon2))
+        val res = judge.evaluate(LocationReading(latitude = lat1, longitude = lon1, accuracyMeters = 10.0f))
+
+        assertTrue(res.outcome is LocationTaskOutcome.Outside)
+        assertNull(res.event)
     }
 }

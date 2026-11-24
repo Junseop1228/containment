@@ -141,9 +141,10 @@ class LocationTaskJudge(
             val deltaPhi = Math.toRadians(lat2Deg - lat1Deg)
             val deltaLambda = Math.toRadians(lon2Deg - lon1Deg)
 
-            val a = sin(deltaPhi / 2.0) * sin(deltaPhi / 2.0) +
+            // Clamp haversine term to [0, 1] to prevent NaN for near-antipodal points due to rounding
+            val a = (sin(deltaPhi / 2.0) * sin(deltaPhi / 2.0) +
                     cos(phi1) * cos(phi2) *
-                    sin(deltaLambda / 2.0) * sin(deltaLambda / 2.0)
+                    sin(deltaLambda / 2.0) * sin(deltaLambda / 2.0)).coerceIn(0.0, 1.0)
             val c = 2.0 * atan2(sqrt(a), sqrt(1.0 - a))
             return EARTH_RADIUS_METERS * c
         }
