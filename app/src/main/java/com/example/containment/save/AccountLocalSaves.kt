@@ -1,0 +1,177 @@
+package com.example.containment.save
+
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.byteArrayPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import com.example.containment.story.DataStoreProgressStorage
+import com.example.containment.story.InitializationState
+import com.example.containment.story.LocalRunOwner
+import com.example.containment.story.ProgressRepository
+import com.example.containment.story.ProgressStorageConflictException
+import com.example.containment.story.RunProgressCodec
+import java.io.File
+import java.security.MessageDigest
+import java.util.UUID
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+data class SaveSession(val uid: String, val development: Boolean)
+
+sealed interface AccountSaveState {
+    data object Preparing : AccountSaveState
+    data object Inactive : AccountSaveState
+    data class ConsentRequired(val session: SaveSession, val requestId: String) : AccountSaveState
+    data class Ready(
+        val session: SaveSession,
+        val owner: LocalRunOwner,
+        val repository: ProgressRepository,
+    ) : AccountSaveState
+    data object Conflict : AccountSaveState
+    data object Error : AccountSaveState
+}
+
+/** Single process owner for the registry and the currently selected repository. */
+class AccountLocalSaves(
+    private val directory: File,
+    private val storageFactory: (File, CoroutineScope) -> DataStoreProgressStorage = { file, scope ->
+        DataStoreProgressStorage(
+            PreferenceDataStoreFactory.create(scope = scope) { file }
+        )
+    }
+) {
+    private val mutex = Mutex()
+    private val registryJob = SupervisorJob()
+    private val registry = PreferenceDataStoreFactory.create(
+        scope = CoroutineScope(registryJob + Dispatchers.IO)
+    ) {
+        File(directory, "account_bindings.preferences_pb")
+    }
+    private val guestUid = stringPreferencesKey("guest_uid")
+    private val transfer = byteArrayPreferencesKey("transfer")
+    private val mutableState = MutableStateFlow<AccountSaveState>(AccountSaveState.Inactive)
+    val state = mutableState.asStateFlow()
+    private var opened: OpenSave? = null
+
+    private class OpenSave(file: File, storageFactory: (File, CoroutineScope) -> DataStoreProgressStorage) {
+        private val job = SupervisorJob()
+        private val scope = CoroutineScope(job + Dispatchers.IO)
+        val storage = storageFactory(file, scope)
+        val repository = ProgressRepository(storage)
+
+        suspend fun close() {
+            repository.close()
+            job.cancelAndJoin()
+        }
+    }
+
+    private fun open(name: String) = OpenSave(File(directory, "$name.preferences_pb"), storageFactory)
+
+    suspend fun close() = mutex.withLock {
+        mutableState.value = AccountSaveState.Inactive
+        opened?.close()
+        opened = null
+        registryJob.cancelAndJoin()
+    }
+
+    suspend fun select(
+        session: SaveSession?,
+        consentRequest: AccountSaveState.ConsentRequired? = null,
+    ) = mutex.withLock {
+        if (consentRequest != null &&
+            (consentRequest.session != session || mutableState.value !== consentRequest)
+        ) {
+            return@withLock
+        }
+        if ((mutableState.value as? AccountSaveState.Ready)?.session == session && session != null) {
+            return@withLock
+        }
+        mutableState.value = AccountSaveState.Preparing
+        try {
+            opened?.close()
+            opened = null
+            mutableState.value = if (session == null) AccountSaveState.Inactive else prepare(session, consentRequest != null)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: ProgressStorageConflictException) {
+            mutableState.value = AccountSaveState.Conflict
+        } catch (_: Exception) {
+            mutableState.value = AccountSaveState.Error
+        }
+    }
+
+    private suspend fun prepare(session: SaveSession, consent: Boolean): AccountSaveState {
+        val bindings = registry.data.first()
+        val claimedBy = bindings[guestUid]
+        if (session.development) {
+            val name = if (claimedBy == null) "progress_data" else "development_progress"
+            return load(session, open(name).also { opened = it })
+        }
+        val slot = MessageDigest.getInstance("SHA-256").digest(session.uid.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        val ownerKey = stringPreferencesKey("owner_$slot")
+        val account = open("account_$slot").also { opened = it }
+        val existing = account.storage.inspect(newId(), newId())
+        val expectedOwner = bindings[ownerKey]
+        if (expectedOwner != null && existing?.owner?.id != expectedOwner) {
+            throw ProgressStorageConflictException()
+        }
+        val pending = bindings[transfer]
+        if (claimedBy == session.uid && pending != null) {
+            val imported = RunProgressCodec.decode(pending)
+            account.storage.installIfEmpty(imported)
+            finishTransfer(ownerKey, imported.owner.id)
+        } else if (claimedBy == null && expectedOwner == null) {
+            val guest = open("progress_data")
+            val snapshot = try {
+                guest.storage.inspect(newId(), newId())
+            } finally {
+                guest.close()
+            }
+            if (snapshot != null) {
+                if (existing != null) return AccountSaveState.Conflict
+                if (!consent) return AccountSaveState.ConsentRequired(session, newId())
+                val payload = RunProgressCodec.encode(snapshot)
+                // Reserve the guest for this UID before touching the destination.
+                registry.edit {
+                    if (it[guestUid] != null) throw ProgressStorageConflictException()
+                    it[guestUid] = session.uid
+                    it[transfer] = payload
+                }
+                account.storage.installIfEmpty(snapshot)
+                finishTransfer(ownerKey, snapshot.owner.id)
+            }
+        }
+        // A committed binding must always have a matching file. An unbound file can
+        // also be left by interruption between initial creation and binding.
+        val ready = load(session, account)
+        registry.edit { it[ownerKey] = ready.owner.id }
+        return ready
+    }
+
+    private suspend fun finishTransfer(key: androidx.datastore.preferences.core.Preferences.Key<String>, owner: String) {
+        registry.edit {
+            it[key] = owner
+            it.remove(transfer)
+        }
+    }
+
+    private suspend fun load(session: SaveSession, save: OpenSave): AccountSaveState.Ready {
+        when (val result = save.repository.loadInitialData()) {
+            is InitializationState.Error -> throw result.cause
+            is InitializationState.Ready -> Unit
+            else -> error("Save was not initialized")
+        }
+        return AccountSaveState.Ready(session, checkNotNull(save.repository.runProgress.value).owner, save.repository)
+    }
+
+    private fun newId() = UUID.randomUUID().toString()
+}

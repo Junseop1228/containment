@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.first
 
 /** One adapter for the existing Preferences file. No second DataStore is created. */
 interface ProgressStorage {
@@ -108,6 +109,28 @@ class DataStoreProgressStorage(
             }
             result!!
         }
+
+    /** Reads the guest snapshot without upgrading or creating the source file. */
+    suspend fun inspect(runId: String, ownerId: String): RunProgress? {
+        val prefs = dataStore.data.first()
+        if (prefs.asMap().isEmpty()) return null
+        return binary(prefs) ?: RunProgressMapping.fromV1(legacy(prefs), runId, ownerId)
+    }
+
+    suspend fun installIfEmpty(run: RunProgress) {
+        val payload = RunProgressCodec.encode(run)
+        dataStore.edit { prefs ->
+            if (prefs.asMap().isNotEmpty()) {
+                val existing = binary(prefs) ?: throw ProgressStorageConflictException()
+                if (!RunProgressCodec.encode(existing).contentEquals(payload)) {
+                    throw ProgressStorageConflictException()
+                }
+                return@edit
+            }
+            prefs[KEY_VERSION] = RunProgressData.SCHEMA_VERSION
+            prefs[KEY_PAYLOAD] = payload
+        }
+    }
 
     override suspend fun readCurrent(): RunProgress = withContext(Dispatchers.IO) {
         var result: RunProgress? = null

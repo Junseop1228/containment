@@ -5,6 +5,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -12,9 +14,6 @@ import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
-import androidx.datastore.core.DataStore
-import androidx.datastore.preferences.core.Preferences
-import androidx.datastore.preferences.preferencesDataStore
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
@@ -27,7 +26,9 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-import com.example.containment.story.DataStoreProgressStorage
+import com.example.containment.save.AccountLocalSaves
+import com.example.containment.save.AccountSaveState
+import com.example.containment.story.CurrentRun
 import com.example.containment.ui.auth.FirebaseGoogleAuthSession
 import com.example.containment.ui.auth.FirebaseUserProfileStore
 import com.example.containment.ui.auth.GoogleTokenResult
@@ -50,7 +51,6 @@ import com.example.containment.ui.screens.MessagesScreen
 import com.example.containment.ui.screens.RecordDetailScreen
 import com.example.containment.ui.screens.ResetErrorScreen
 import com.example.containment.ui.screens.SaveCheckStatus
-import com.example.containment.ui.screens.TitleLobbyStateHolder
 import com.example.containment.ui.screens.TitleLobbyViewModel
 import com.example.containment.ui.screens.TitleSignInScreen
 import com.example.containment.ui.screens.TutorialScreen
@@ -64,19 +64,15 @@ import com.example.containment.ui.screens.puzzles.P3PuzzleScreen
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-
-val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "progress_data")
+import java.io.File
 
 object AppContainer {
-    private var repositoryInstance: ProgressRepository? = null
+    private var localSaves: AccountLocalSaves? = null
 
-    fun getRepository(context: Context): ProgressRepository {
-        return repositoryInstance ?: synchronized(this) {
-            repositoryInstance ?: ProgressRepository(
-                DataStoreProgressStorage(context.applicationContext.dataStore)
-            ).also { repositoryInstance = it }
-        }
-    }
+    @Synchronized
+    fun localSaves(context: Context): AccountLocalSaves =
+        localSaves ?: AccountLocalSaves(File(context.applicationContext.filesDir, "datastore"))
+            .also { localSaves = it }
 }
 
 object Routes {
@@ -104,39 +100,56 @@ object Routes {
 }
 
 @Composable
-fun AppNavigation(
-    navController: NavHostController = rememberNavController()
-) {
+fun AppNavigation(navController: NavHostController? = null) {
     val context = LocalContext.current
-    val repository = remember { AppContainer.getRepository(context) }
-    val initializationState by repository.initializationState.collectAsState()
-
-    LaunchedEffect(Unit) {
-        repository.loadInitialData()
+    val viewModel: TitleLobbyViewModel = viewModel()
+    val saves = remember { AppContainer.localSaves(context) }
+    val saveState by saves.state.collectAsState()
+    val uiState by viewModel.state.collectAsState()
+    val userProfileStore = remember { FirebaseUserProfileStore() }
+    val googleAuth = remember(context.applicationContext) {
+        FirebaseGoogleAuthSession.create(context.applicationContext)
+    }
+    LaunchedEffect(googleAuth) {
+        viewModel.connectLocalSaves(saves, googleAuth)
+        viewModel.restoreGoogleSession(googleAuth, userProfileStore)
     }
 
-    ActualNavHost(
-        navController = navController,
-        repository = repository,
-        initializationState = initializationState
-    )
+    val ready = (saveState as? AccountSaveState.Ready)?.takeIf(viewModel::isCurrent)
+    key(ready) {
+        ActualNavHost(
+            navController = navController ?: rememberNavController(),
+            ready = ready,
+            saveState = saveState,
+            viewModel = viewModel,
+            googleAuth = googleAuth,
+            userProfileStore = userProfileStore,
+            authenticated = uiState.isAuthenticated,
+        )
+    }
 }
 
 @Composable
 private fun ActualNavHost(
     navController: NavHostController,
-    repository: ProgressRepository,
-    initializationState: InitializationState
+    ready: AccountSaveState.Ready?,
+    saveState: AccountSaveState,
+    viewModel: TitleLobbyViewModel,
+    googleAuth: FirebaseGoogleAuthSession,
+    userProfileStore: FirebaseUserProfileStore,
+    authenticated: Boolean,
 ) {
     val context = LocalContext.current
-    val runProgress by repository.runProgress.collectAsState()
-    val saveStatus by repository.saveStatus.collectAsState()
-    val pendingSave by repository.pendingSave.collectAsState()
+    val repository = ready?.repository
+    val runProgress = repository?.runProgress?.collectAsState()?.value
+    val saveStatus = repository?.saveStatus?.collectAsState()?.value
+    val pendingSave = repository?.pendingSave?.collectAsState()?.value
+    val initializationState = repository?.initializationState?.collectAsState()?.value
     val runId = runProgress?.currentFacts?.runId
     val introMessageRead = runProgress?.currentFacts?.introMessageRead == true
     var snapshot by remember(runId) { mutableStateOf(ProgressSnapshot()) }
     LaunchedEffect(runProgress, saveStatus, pendingSave) {
-        savedProgressSnapshot(repository)?.let { snapshot = it }
+        repository?.let { savedProgressSnapshot(it) }?.let { snapshot = it }
     }
     val scope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -145,17 +158,10 @@ private fun ActualNavHost(
     val defaultState = remember { mutableStateOf(Lifecycle.State.INITIALIZED) }
     val entryLifecycleState by (currentBackStackEntry?.lifecycle?.currentStateAsState() ?: defaultState)
 
-    val viewModel: TitleLobbyViewModel = viewModel()
-    val stateHolder: TitleLobbyStateHolder = viewModel.stateHolder
+    val stateHolder = viewModel.stateHolder
     val uiState by viewModel.state.collectAsState()
     val userProfileStatus by viewModel.userProfileStatus.collectAsState()
-    val userProfileStore = remember { FirebaseUserProfileStore() }
-    val googleAuth = remember(context.applicationContext) {
-        FirebaseGoogleAuthSession.create(context.applicationContext)
-    }
-    LaunchedEffect(googleAuth) {
-        viewModel.restoreGoogleSession(googleAuth, userProfileStore)
-    }
+    val currentSaveState by rememberUpdatedState(saveState)
 
     var firstMessage by rememberSaveable(
         runId,
@@ -185,34 +191,28 @@ private fun ActualNavHost(
         )
     }
 
-    val hasSavedProgress = snapshot.progress.tutorialCompleted ||
-        snapshot.progress.p1Completed ||
-        snapshot.progress.p2Completed ||
-        snapshot.progress.p3Completed ||
-        snapshot.progress.firstRecordViewed
-
-    val saveCheckStatus: SaveCheckStatus = when (initializationState) {
-        is InitializationState.Loading -> SaveCheckStatus.Loading
-        is InitializationState.Error -> SaveCheckStatus.Error(
-            initializationState.cause.localizedMessage ?: "Failed to read save"
-        )
-        is InitializationState.Ready, is InitializationState.RecoveredFromCorruption -> {
-            if (hasSavedProgress) {
-                SaveCheckStatus.HasSave(hasCompletedTutorial = snapshot.progress.tutorialCompleted)
-            } else {
-                SaveCheckStatus.NoSave
-            }
-        }
-    }
+    val saveCheckStatus by rememberUpdatedState(when {
+        saveState == AccountSaveState.Conflict -> SaveCheckStatus.Error("This account already has a local save. Both saves were preserved.")
+        saveState == AccountSaveState.Error -> SaveCheckStatus.Error("Could not prepare the local save.")
+        initializationState is InitializationState.Error -> SaveCheckStatus.Error("Could not validate the local save.")
+        ready == null && saveState !is AccountSaveState.ConsentRequired -> SaveCheckStatus.Loading
+        runProgress?.current is CurrentRun.Completed -> SaveCheckStatus.Completed
+        runProgress != null && (runProgress.lastStart != null || runProgress.revision > 0 ||
+            runProgress.completedRuns.isNotEmpty() || runProgress.currentFacts.wip.progress.tutorialCompleted) ->
+            SaveCheckStatus.HasSave(hasCompletedTutorial = runProgress.currentFacts.wip.progress.tutorialCompleted)
+        else -> SaveCheckStatus.NoSave
+    })
 
     LaunchedEffect(saveCheckStatus) {
         stateHolder.updateSaveCheckStatus(saveCheckStatus)
     }
 
     fun safeNavigate(action: () -> Unit): Boolean {
-        if (navController.currentBackStackEntry?.lifecycle?.currentState == Lifecycle.State.RESUMED) {
-            val run = repository.runProgress.value
-            if (run != null && repository.pendingSave.value == null && repository.saveStatus.value is SaveStatus.Saved &&
+        if (lifecycleOwner.lifecycle.currentState == Lifecycle.State.RESUMED &&
+            navController.currentBackStackEntry?.lifecycle?.currentState == Lifecycle.State.RESUMED
+        ) {
+            val run = repository?.runProgress?.value
+            if (repository != null && run != null && repository.pendingSave.value == null && repository.saveStatus.value is SaveStatus.Saved &&
                 repository.runProgress.value === run
             ) snapshot = run.currentFacts.wip
             action()
@@ -225,6 +225,7 @@ private fun ActualNavHost(
     LaunchedEffect(lifecycleState, entryLifecycleState, uiState.pendingNavigationRoute) {
         if (lifecycleState == Lifecycle.State.RESUMED && entryLifecycleState == Lifecycle.State.RESUMED) {
             viewModel.consumePendingNavigation { targetRoute ->
+                if (navController.currentDestination?.route == targetRoute) return@consumePendingNavigation true
                 safeNavigate {
                     val popTarget = when (targetRoute) {
                         Routes.INTRO -> Routes.LOBBY
@@ -241,10 +242,21 @@ private fun ActualNavHost(
     }
 
     fun returnHome() {
+        if (ready == null || !viewModel.isCurrent(ready)) return
         safeNavigate { navController.popBackStack(Routes.HOME, inclusive = false) }
     }
 
-    val startDestination = if (uiState.isAuthenticated) Routes.LOBBY else Routes.TITLE_SIGN_IN
+    val startDestination = remember { if (authenticated) Routes.LOBBY else Routes.TITLE_SIGN_IN }
+    LaunchedEffect(currentBackStackEntry, lifecycleState, entryLifecycleState, uiState.isAuthenticated) {
+        val route = currentBackStackEntry?.destination?.route ?: return@LaunchedEffect
+        if (ready == null && route !in setOf(Routes.LOBBY, Routes.TITLE_SIGN_IN)) {
+            safeNavigate {
+                navController.navigate(if (uiState.isAuthenticated) Routes.LOBBY else Routes.TITLE_SIGN_IN) {
+                    popUpTo(navController.graph.id) { inclusive = false }
+                }
+            }
+        }
+    }
 
     NavHost(
         navController = navController,
@@ -282,54 +294,25 @@ private fun ActualNavHost(
                 user = uiState.authUser,
                 saveCheckStatus = saveCheckStatus,
                 actionStatus = uiState.actionStatus,
-                gameActionsEnabled = uiState.canUseLocalSave,
+                gameActionsEnabled = ready != null && uiState.canUseLocalSave && viewModel.isCurrent(ready),
+                guestConsentRequired = currentSaveState is AccountSaveState.ConsentRequired,
+                onImportGuest = { viewModel.prepareLocalSave(currentSaveState, consent = true) },
                 userProfileStatus = userProfileStatus,
                 onRetryUserProfile = viewModel::retryUserProfile,
                 showOverwriteDialog = uiState.showOverwriteDialog,
-                showResetRecoveryDialog = uiState.showResetRecoveryDialog,
                 onNewGameClicked = {
-                    viewModel.onNewGameClicked()
-                    if (uiState.canUseLocalSave && !uiState.showOverwriteDialog && saveCheckStatus !is SaveCheckStatus.HasSave) {
-                        viewModel.performNewGameReset(
-                            repository = repository,
-                            isOverwriting = false
-                        )
+                    if (ready != null && viewModel.isCurrent(ready)) {
+                        stateHolder.onNewGameClicked()
+                        if (saveCheckStatus is SaveCheckStatus.NoSave) viewModel.startLocalGame(ready, false)
                     }
                 },
-                onContinueClicked = {
-                    if (uiState.canUseLocalSave && saveCheckStatus is SaveCheckStatus.HasSave) {
-                        viewModel.performContinueRestore(
-                            restoreTrigger = null // Unbound in production; transitions to ActionFailed("Restore provider unlinked.")
-                        )
-                    }
-                },
+                onContinueClicked = { if (ready != null) viewModel.continueLocalGame(ready) },
                 onSignOutRequested = {
                     viewModel.requestGoogleSignOut(googleAuth)
                 },
-                onRetrySaveCheck = {
-                    scope.launch { repository.loadInitialData() }
-                },
-                onShowResetRecoveryDialog = {
-                    viewModel.onShowResetRecoveryDialog()
-                },
-                onDismissOverwriteDialog = {
-                    viewModel.onDismissOverwriteDialog()
-                },
-                onConfirmNewGame = {
-                    viewModel.performNewGameReset(
-                        repository = repository,
-                        isOverwriting = true
-                    )
-                },
-                onDismissResetRecoveryDialog = {
-                    viewModel.onDismissResetRecoveryDialog()
-                },
-                onConfirmResetRecovery = {
-                    viewModel.performNewGameReset(
-                        repository = repository,
-                        isOverwriting = true
-                    )
-                },
+                onRetrySaveCheck = { viewModel.prepareLocalSave(currentSaveState) },
+                onDismissOverwriteDialog = viewModel::onDismissOverwriteDialog,
+                onConfirmNewGame = { if (ready != null) viewModel.startLocalGame(ready, true) },
                 onRetryAction = {
                     viewModel.onRetryAction()
                 }
@@ -337,6 +320,7 @@ private fun ActualNavHost(
         }
 
         composable(Routes.INTRO) {
+            if (repository == null || ready == null || !viewModel.isCurrent(ready)) return@composable
             IntroScreen(
                 onStartReset = {
                     safeNavigate {
@@ -349,6 +333,7 @@ private fun ActualNavHost(
         }
 
         composable(Routes.RESET_ERROR) {
+            if (repository == null || ready == null || !viewModel.isCurrent(ready)) return@composable
             ResetErrorScreen(
                 onRunDiagnostics = {
                     safeNavigate {
@@ -361,6 +346,7 @@ private fun ActualNavHost(
         }
 
         composable(Routes.TUTORIAL) {
+            if (repository == null || ready == null || !viewModel.isCurrent(ready)) return@composable
             TutorialScreen(
                 repository = repository,
                 onTutorialComplete = {
@@ -383,6 +369,7 @@ private fun ActualNavHost(
                 }
             )
         ) { backStackEntry ->
+            if (repository == null || ready == null || !viewModel.isCurrent(ready)) return@composable
             val conversationId = backStackEntry.arguments?.getString("conversationId")
             
             val screenRunId = rememberSaveable { runId.orEmpty() }
@@ -415,6 +402,7 @@ private fun ActualNavHost(
         }
 
         composable(Routes.HOME) { homeEntry ->
+            if (repository == null || ready == null || !viewModel.isCurrent(ready)) return@composable
             LaunchedEffect(homeEntry) {
                 homeEntry.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
                     if (firstMessage.arrivedAtMillis == null) {
@@ -484,6 +472,7 @@ private fun ActualNavHost(
         }
 
         composable(Routes.PUZZLE_P1) {
+            if (repository == null || ready == null || !viewModel.isCurrent(ready)) return@composable
             val canAccess = snapshot.progress.p1Completed || (snapshot.progress.tutorialCompleted && firstMessage.isRead && WipAccessRules.canAccessPuzzle(snapshot.progress, PuzzleId.P1_TILT))
             if (canAccess) {
                 P1PuzzleScreen(
@@ -509,6 +498,7 @@ private fun ActualNavHost(
         }
 
         composable(Routes.PUZZLE_P2) {
+            if (repository == null || ready == null || !viewModel.isCurrent(ready)) return@composable
             val canAccess = snapshot.progress.p1Completed && snapshot.progress.firstRecordViewed && WipAccessRules.canAccessPuzzle(snapshot.progress, PuzzleId.P2_MORSE)
             if (canAccess) {
                 P2PuzzleScreen(
@@ -536,6 +526,7 @@ private fun ActualNavHost(
         }
 
         composable(Routes.PUZZLE_P3) {
+            if (repository == null || ready == null || !viewModel.isCurrent(ready)) return@composable
             val canAccess = snapshot.progress.p2Completed && snapshot.progress.secondRecordViewed && WipAccessRules.canAccessPuzzle(snapshot.progress, PuzzleId.P3_DARKROOM)
             if (canAccess) {
                 P3PuzzleScreen(
@@ -561,6 +552,7 @@ private fun ActualNavHost(
         }
 
         composable(Routes.RECORDER) {
+            if (repository == null || ready == null || !viewModel.isCurrent(ready)) return@composable
             val isP2Completed = snapshot.progress.p2Completed
             RecorderListScreen(
                 isP2Completed = isP2Completed,
@@ -583,6 +575,7 @@ private fun ActualNavHost(
             route = Routes.RECORDER_DETAIL,
             arguments = listOf(navArgument("recordingId") { type = NavType.StringType })
         ) { backStackEntry ->
+            if (repository == null || ready == null || !viewModel.isCurrent(ready)) return@composable
             val recordingId = backStackEntry.arguments?.getString("recordingId") ?: "rec_01"
             val isP2Completed = snapshot.progress.p2Completed
             if (isP2Completed) {
@@ -600,6 +593,7 @@ private fun ActualNavHost(
         }
 
         composable(Routes.GALLERY) {
+            if (repository == null || ready == null || !viewModel.isCurrent(ready)) return@composable
             val isP3Completed = snapshot.progress.p3Completed
             GalleryListScreen(
                 isP3Completed = isP3Completed,
@@ -622,6 +616,7 @@ private fun ActualNavHost(
             route = Routes.GALLERY_DETAIL,
             arguments = listOf(navArgument("photoId") { type = NavType.StringType })
         ) { backStackEntry ->
+            if (repository == null || ready == null || !viewModel.isCurrent(ready)) return@composable
             val photoId = backStackEntry.arguments?.getString("photoId") ?: "photo_01"
             val isP3Completed = snapshot.progress.p3Completed
             if (isP3Completed) {
@@ -642,6 +637,7 @@ private fun ActualNavHost(
             route = Routes.RECORD_DETAIL,
             arguments = listOf(navArgument("recordId") { type = NavType.StringType })
         ) { backStackEntry ->
+            if (repository == null || ready == null || !viewModel.isCurrent(ready)) return@composable
             val recordId = backStackEntry.arguments?.getString("recordId") ?: "CR-9092-B"
             val canAccess = when (recordId) {
                 "CR-9093-C" -> WipAccessRules.canAccessRecord(snapshot.progress, RecordId.THIRD_WORKSHOP_RECORD)

@@ -82,6 +82,7 @@
 #### TASK-B1-06 인증과 저장 접근 경계
 - A군 계정별 저장 및 B군 로비 후속 연결 체크리스트: [로그인 이후 계정별 저장 연결 인수인계](account-save-handoff.md). 서버 백업은 로컬 계정 연결 뒤 별도 단계로 진행한다.
 - 인증 성공은 저장 귀속 완료를 의미하지 않는다. B군의 `AuthUser.uid`는 Firebase UID이고, A군의 `LocalRunOwner.id`는 기존 로컬 저장 ID다. 서로 덮어쓰거나 같은 값으로 간주하지 않는다.
+- 게스트 귀속 확인 시 B군은 화면이 받은 `AccountSaveState.ConsentRequired` 요청을 그대로 전달한다. A군은 요청마다 고유 ID를 발급하고, 저장 mutex 안에서 현재 요청 객체와 세션이 모두 일치할 때만 귀속한다. 동일 UID로 재로그인해도 이전 요청은 무시한다.
 - 계정별 저장 연결 전에는 실제 계정으로 로비 사용자 표시·로그아웃만 제공한다. New Game, Continue, 복구 리셋은 비활성화하며 상태 처리에서도 차단한다. `BuildConfig.DEBUG` 전용 개발 세션만 기존 공용 로컬 개발 흐름을 사용한다. 개발 로그아웃은 Firebase 세션을 변경하지 않는다.
 - picker는 화면 coroutine에서 실행한다. 화면 재생성으로 취소되면 Canceled로 복귀한다. 토큰 교환은 ViewModel coroutine에서 실행하며 Activity를 보관하지 않는다. 인증 복원은 ViewModel 수명 동안 한 번만 시도한다.
 - A군 후속 변경 요청: 기존 `localOwnerId`와 전체 v6 스냅샷을 보존하는 일회 귀속, UID별 저장/Repository 전환, 실패·취소 시 원본 유지, 늦게 도착한 작업의 계정/회차 검사, 검증된 로컬 Continue 목적지 제공.
