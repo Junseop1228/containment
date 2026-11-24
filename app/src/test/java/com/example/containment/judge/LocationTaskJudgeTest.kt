@@ -1,6 +1,8 @@
 package com.example.containment.judge
 
+import kotlin.math.PI
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -157,5 +159,21 @@ class LocationTaskJudgeTest {
         val resInside3 = judge.evaluate(LocationReading(37.6316, 127.0773, 10.0f))
         assertTrue(resInside3.outcome is LocationTaskOutcome.Inside)
         assertEquals(OptionalTaskEvent.LocationClueCompleted, resInside3.event)
+    }
+
+    /**
+     * Covers: TASK-C4-01, AC-C4-01
+     * Requirement: antipodal points, where rounding pushes the haversine term above 1, yield a finite distance of half the Earth's circumference and are judged Outside.
+     */
+    @Test
+    fun antipodalPoints_distanceIsFiniteAndOutside_TASK_C4_01_AC_C4_01() {
+        val dist = LocationTaskJudge.calculateHaversineDistanceMeters(87.5, 180.0, -87.5, 0.0)
+        assertFalse(dist.isNaN())
+        assertEquals(PI * 6371008.8, dist, 1.0)
+
+        val judge = LocationTaskJudge(LocationTaskConfig(targetLatitude = -87.5, targetLongitude = 0.0))
+        val res = judge.evaluate(LocationReading(87.5, 180.0, 10.0f))
+        assertTrue(res.outcome is LocationTaskOutcome.Outside)
+        assertNull(res.event)
     }
 }
