@@ -6,11 +6,12 @@ package com.example.containment.judge
  * Spec reference: docs/spec/c-sensor-judge.md DEC-02, DEC-06 and docs/spec/contracts.md sections 2, 3, & 4.
  *
  * ### State Machine Specification:
- * - **IDLE (Uninitialized)**:
+ * - **IDLE (Uninitialized / Unstarted)**:
  *   - Status maps to [JudgeState.Status.IDLE].
- *   - Initial state before any valid sample arrives. `currentStage = 1`, `totalStages = JudgeConfig.SHAKE_TARGET_COUNT`, `progress = 0.0f`, `warning = NONE`.
- *   - Transition -> `IN_PROGRESS` on first valid sample ([SensorSample.Validity.OK]).
- *   - Transition -> `UNSUPPORTED` on sample with [SensorSample.Validity.UNSUPPORTED].
+ *   - Initial state before [start] is called. `currentStage = 1`, `totalStages = JudgeConfig.SHAKE_TARGET_COUNT`, `progress = 0.0f`, `warning = NONE`.
+ *   - Samples arriving before [start] are ignored, keeping status [JudgeState.Status.IDLE].
+ *   - Exception: [SensorSample.Validity.UNSUPPORTED] transitions state to [JudgeState.Status.UNSUPPORTED] even before [start] is called (DEC-06).
+ *   - Transition -> `IN_PROGRESS` on first valid sample ([SensorSample.Validity.OK] or [SensorSample.Validity.RESTARTED]) after [start] is called.
  *
  * - **IN_PROGRESS**:
  *   - Status maps to [JudgeState.Status.IN_PROGRESS].
@@ -41,16 +42,22 @@ package com.example.containment.judge
  *   - Returned when sensor sample validity is [SensorSample.Validity.UNSUPPORTED]. Resets active windows and timers.
  *
  * - **RESET**:
- *   - [reset] returns judge to `IDLE`, clears shake count, refractory window, stillness hold timer, warning, and timestamp floor.
+ *   - [reset] returns judge to unstarted `IDLE` state, clears shake count, refractory window, stillness hold timer, warning, and timestamp floor.
  *
- * ### Assumptions & Open Questions:
+ * ### Assumptions:
  * - **Peak Detection Assumption**: A 400 ms refractory window opens on the first sample with `linearAccel >= 10.0 m/s²`. The maximum `linearAccel` observed within `[windowStart, windowStart + 400 ms)` is evaluated when a sample at or after `windowStart + 400 ms` arrives. Peak <= 25.0 m/s² increments count by 1; peak > 25.0 m/s² sets [JudgeState.Warning.OVERSHAKE] without changing the count.
- * - **Open Question**: The spec has not decided whether to count shakes only after a start action. This is currently NOT implemented (all valid shakes after screen entry are counted).
  */
 class TutorialShakeJudge {
 
     private val targetCount: Int = JudgeConfig.SHAKE_TARGET_COUNT
     private val stillnessHoldJudge = HoldJudge(JudgeConfig.SHAKE_STILLNESS_DURATION_MS)
+
+    private var _isStarted: Boolean = false
+
+    /**
+     * Whether [start] has been called for this judge instance.
+     */
+    val isStarted: Boolean get() = _isStarted
 
     private var shakeCount: Int = 0
     private var isSolved: Boolean = false
@@ -71,6 +78,17 @@ class TutorialShakeJudge {
     )
 
     /**
+     * Starts evaluating sensor samples for tutorial shake.
+     * Idempotent: subsequent calls while started have no effect and do not reset count or timers.
+     */
+    fun start() {
+        if (_isStarted) return
+        _isStarted = true
+        resetWindow()
+        stillnessHoldJudge.reset()
+    }
+
+    /**
      * Evaluates a sensor sample and returns the updated [JudgeResult].
      *
      * @param sample Monotonic sensor sample.
@@ -78,12 +96,6 @@ class TutorialShakeJudge {
      */
     fun onSample(sample: SensorSample): JudgeResult {
         if (isSolved) {
-            return JudgeResult(state = lastEmittedState, event = null)
-        }
-
-        // Stale timestamp check: ignore samples older than the timestamp floor
-        val lastTs = lastProcessedTimestampMs
-        if (lastTs != null && sample.timestampMs < lastTs) {
             return JudgeResult(state = lastEmittedState, event = null)
         }
 
@@ -101,6 +113,18 @@ class TutorialShakeJudge {
             )
             lastEmittedState = state
             return JudgeResult(state = state, event = null)
+        }
+
+        if (!_isStarted) {
+            // Ignore samples before start() is called, keeping status IDLE
+            lastProcessedTimestampMs = maxOf(lastProcessedTimestampMs ?: Long.MIN_VALUE, sample.timestampMs)
+            return JudgeResult(state = lastEmittedState, event = null)
+        }
+
+        // Stale timestamp check: ignore samples older than the timestamp floor
+        val lastTs = lastProcessedTimestampMs
+        if (lastTs != null && sample.timestampMs < lastTs) {
+            return JudgeResult(state = lastEmittedState, event = null)
         }
 
         if (sample.validity == SensorSample.Validity.RESTARTED) {
@@ -220,6 +244,7 @@ class TutorialShakeJudge {
      * Resets the judge for a fresh tutorial shake run.
      */
     fun reset() {
+        _isStarted = false
         shakeCount = 0
         isSolved = false
         solvedEventEmitted = false
