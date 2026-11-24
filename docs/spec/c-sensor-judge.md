@@ -63,6 +63,8 @@
 - 카메라 또는 Play 서비스 미지원 시 안내 문구만 표시
 
 ## DEC-09 위치 과제 판정 (담당 C)
+- 위치 측정 순서 (LocationFetcher): Play 서비스 확인 (PlayServicesUnavailable) → 위치 권한 확인 (Fine 미허용 시 PermissionDenied / Coarse 전용 시 ApproximateOnly) → 위치 설정 확인 (미충족 시 LocationDisabled) → FusedLocation 요청 (15초 타임아웃 / 실패 시 Timeout 또는 Unavailable) → 가짜 위치 검사 (MockLocationRejected) → 성공 (Success)
+- 타임아웃 및 가짜 위치: 위치 요청 타임아웃은 15초(LOCATION_FETCH_TIMEOUT_MS = 15000L)이며, 위치 캐시 최대 갱신 시간은 10초(LOCATION_MAX_AGE_MS = 10000L). 모의 위치(Mock Location) 앱을 통한 위변조 입력은 차단(MockLocationRejected)
 - 판정 순서: 입력 유효성 검사(NaN/무한대, 위도 [-90, 90] 이외, 경도 [-180, 180] 이외, 음수/NaN/무한대 정확도) → 정확도 초과 검사(오차 > 최대 허용 정확도 반경) → 반경 이내 검사(거리 <= 목표 반경) → 범위 밖
 - 경계 조건: 정확도 == 최대 허용 정확도는 수용하며, 거리 == 목표 반경은 범위 내(Inside)로 판정 (이상/이하 경계 포함)
 - 거리 계산: 지구 반지름 6,371,008.8m 기준 하버사인(Haversine) 공식 사용
