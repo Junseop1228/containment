@@ -6,6 +6,9 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.example.containment.story.CurrentRun
 import com.example.containment.story.DataStoreProgressStorage
+import com.example.containment.story.DialogueAccess
+import com.example.containment.story.DialogueAccessRules
+import com.example.containment.story.DialogueId
 import com.example.containment.story.FinalChoice
 import com.example.containment.story.InitializationState
 import com.example.containment.story.LocalRunOwner
@@ -146,6 +149,22 @@ class AccountLocalSaves(
         } catch (_: Exception) {
             mutableState.value = AccountSaveState.Error
         }
+    }
+
+    /** Returns null when the conversation screen's session or run is no longer current. */
+    fun dialogueStatus(ready: AccountSaveState.Ready, runId: String, dialogue: DialogueId): DialogueAccess? {
+        if (!isCurrent(ready)) return null
+        val progress = ready.repository.runProgress.value ?: return null
+        if (progress.currentFacts.runId != runId) return null
+        return DialogueAccessRules.status(progress, dialogue)
+    }
+
+    /** Submit with the screen's original Ready and run ID; retry with the same command. */
+    suspend fun submitDialogueChoice(
+        ready: AccountSaveState.Ready,
+        command: RunCommand.Choose,
+    ): RunCommandResult = mutex.withLock {
+        executeForCurrentRun(ready, command)
     }
 
     /** Binds an optional task to the exact Ready session and active run that started it. */
