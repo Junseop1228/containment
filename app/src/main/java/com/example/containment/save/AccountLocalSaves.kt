@@ -4,12 +4,18 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.byteArrayPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.example.containment.story.CurrentRun
 import com.example.containment.story.DataStoreProgressStorage
+import com.example.containment.story.FinalChoice
 import com.example.containment.story.InitializationState
 import com.example.containment.story.LocalRunOwner
 import com.example.containment.story.ProgressRepository
 import com.example.containment.story.ProgressStorageConflictException
+import com.example.containment.story.RunCommand
+import com.example.containment.story.RunCommandRejection
+import com.example.containment.story.RunCommandResult
 import com.example.containment.story.RunProgressCodec
+import com.example.containment.story.VerifiedRunCondition
 import java.io.File
 import java.security.MessageDigest
 import java.util.UUID
@@ -25,6 +31,28 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 data class SaveSession(val uid: String, val development: Boolean)
+
+enum class OptionalRunTask(internal val condition: VerifiedRunCondition) {
+    LOCATION(VerifiedRunCondition.LOCATION_TASK),
+    WEATHER(VerifiedRunCondition.WEATHER_CLUE),
+    EXTERNAL_RECORD(VerifiedRunCondition.OTHER_RECORD_LINKED),
+}
+
+/** Captured before asking C to verify the selected task. Keep it with that request. */
+class OptionalRunTaskRequest internal constructor(
+    internal val ready: AccountSaveState.Ready,
+    internal val runId: String,
+    internal val task: OptionalRunTask,
+)
+
+/** Retain this request with the physical operation and any retry. */
+class FinalOperationRequest internal constructor(
+    internal val ready: AccountSaveState.Ready,
+    val runId: String,
+    val choice: FinalChoice,
+) {
+    internal var completion: RunCommand.Complete? = null
+}
 
 sealed interface AccountSaveState {
     data object Preparing : AccountSaveState
@@ -42,6 +70,7 @@ sealed interface AccountSaveState {
 /** Single process owner for the registry and the currently selected repository. */
 class AccountLocalSaves(
     private val directory: File,
+    private val authenticatedUid: (() -> String?)? = null,
     private val storageFactory: (File, CoroutineScope) -> DataStoreProgressStorage = { file, scope ->
         DataStoreProgressStorage(
             PreferenceDataStoreFactory.create(scope = scope) { file }
@@ -66,7 +95,7 @@ class AccountLocalSaves(
         authenticatedUid: () -> String?,
         remote: GameBackupRemote,
         maxHistoryPerRequest: Int = MAX_BACKUP_HISTORY_PER_REQUEST,
-    ) : this(directory) {
+    ) : this(directory, authenticatedUid) {
         val backup = AccountGameBackup(directory, scope, this, authenticatedUid, remote, maxHistoryPerRequest)
         backupJob = backup.startAutomatic(scope, state)
     }
@@ -118,6 +147,58 @@ class AccountLocalSaves(
             mutableState.value = AccountSaveState.Error
         }
     }
+
+    /** Binds an optional task to the exact Ready session and active run that started it. */
+    suspend fun beginOptionalTask(
+        ready: AccountSaveState.Ready,
+        task: OptionalRunTask,
+    ): OptionalRunTaskRequest? = mutex.withLock {
+        if (!isCurrent(ready)) return@withLock null
+        val current = ready.repository.runProgress.value?.current as? CurrentRun.Active ?: return@withLock null
+        OptionalRunTaskRequest(ready, current.facts.runId, task)
+    }
+
+    /** Submit only a verified success. Retry a failed save with the same request. */
+    suspend fun confirmOptionalTask(request: OptionalRunTaskRequest): RunCommandResult = mutex.withLock {
+        executeForCurrentRun(request.ready, RunCommand.ConfirmCondition(request.runId, request.task.condition))
+    }
+
+    /** Starts only after both the required progress and the selected direction are committed. */
+    suspend fun beginFinalOperation(
+        ready: AccountSaveState.Ready,
+        runId: String,
+        choice: FinalChoice,
+    ): FinalOperationRequest? = mutex.withLock {
+        if (!isCurrent(ready) || ready.repository.committedFinalChoice(runId) != choice || !isCurrent(ready)) {
+            return@withLock null
+        }
+        FinalOperationRequest(ready, runId, choice)
+    }
+
+    /** Call on verified operation success; the first timestamp is reused across retries. */
+    suspend fun confirmFinalOperation(
+        request: FinalOperationRequest,
+        completedAtMillis: Long,
+    ): RunCommandResult = mutex.withLock {
+        if (!isCurrent(request.ready)) return@withLock RunCommandResult.Rejected(RunCommandRejection.NOT_INITIALIZED)
+        val command = request.completion ?: run {
+            if (completedAtMillis < 0) return@withLock RunCommandResult.Rejected(RunCommandRejection.INVALID_REQUEST)
+            RunCommand.Complete(request.runId, request.choice, completedAtMillis).also { request.completion = it }
+        }
+        executeForCurrentRun(request.ready, command)
+    }
+
+    private suspend fun executeForCurrentRun(
+        ready: AccountSaveState.Ready,
+        command: RunCommand,
+    ): RunCommandResult {
+        if (!isCurrent(ready)) return RunCommandResult.Rejected(RunCommandRejection.NOT_INITIALIZED)
+        return ready.repository.executeForCurrentRun(command) { isCurrent(ready) }
+    }
+
+    private fun isCurrent(ready: AccountSaveState.Ready): Boolean =
+        mutableState.value === ready && (ready.session.development || authenticatedUid == null ||
+            authenticatedUid.invoke() == ready.session.uid)
 
     private suspend fun prepare(session: SaveSession, consent: Boolean): AccountSaveState {
         val bindings = registry.data.first()

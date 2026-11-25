@@ -61,6 +61,8 @@ import com.example.containment.ui.screens.apps.RecorderListScreen
 import com.example.containment.ui.screens.puzzles.P1PuzzleScreen
 import com.example.containment.ui.screens.puzzles.P2PuzzleScreen
 import com.example.containment.ui.screens.puzzles.P3PuzzleScreen
+import com.google.firebase.FirebaseApp
+import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -71,8 +73,13 @@ object AppContainer {
 
     @Synchronized
     fun localSaves(context: Context): AccountLocalSaves =
-        localSaves ?: AccountLocalSaves(File(context.applicationContext.filesDir, "datastore"))
-            .also { localSaves = it }
+        localSaves ?: context.applicationContext.let { appContext ->
+            val auth = FirebaseApp.initializeApp(appContext)?.let { FirebaseAuth.getInstance(it) }
+            AccountLocalSaves(
+                File(appContext.filesDir, "datastore"),
+                authenticatedUid = { auth?.currentUser?.takeUnless { it.isAnonymous }?.uid },
+            )
+        }.also { localSaves = it }
 }
 
 object Routes {

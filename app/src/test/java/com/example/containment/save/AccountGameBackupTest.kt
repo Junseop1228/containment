@@ -17,6 +17,7 @@ import com.example.containment.story.RunCommandResult
 import com.example.containment.story.RunEvidence
 import com.example.containment.story.RunProgress
 import com.example.containment.story.VerifiedRunCondition
+import com.example.containment.story.playThroughRequiredRecordsAndChoices
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
@@ -45,21 +46,20 @@ class AccountGameBackupTest {
     @Test
     fun restoresUnconfirmedCompletionBeforeBackingUpNewGame() = runBlocking {
         val directory = files.newFolder()
-        val initial = HistoricalRunFixtures.active()
-        val originalId = initial.currentFacts.runId
-        seedAccount(directory, initial)
-
         val remote = FakeRemote()
         val first = Fixture(directory, remote)
         val lostRequest: GameBackupRequest
         try {
             val repository = first.select("A")
+            val initial = repository.restoreCommittedRun()
+            val originalId = initial.currentFacts.runId
             assertEquals(BackupSyncResult.CONFIRMED, first.backup.syncOnce())
             assertEquals("A", remote.current("A")["user_id"])
             assertEquals(initial.owner.id, remote.current("A")["local_owner_id"])
             assertEquals("active", remote.current("A")["current_state"])
             assertTrue(remote.current("A").containsKey("active_facts"))
 
+            repository.playThroughRequiredRecordsAndChoices(originalId)
             repository.commit(RunCommand.ConfirmCondition(originalId, VerifiedRunCondition.REQUIRED_PROGRESS))
             repository.commit(RunCommand.SelectFinal(originalId, FinalChoice.RESET))
             repository.commit(RunCommand.Complete(originalId, FinalChoice.RESET, 1234L))
@@ -128,7 +128,6 @@ class AccountGameBackupTest {
     @Test
     fun recoversCompletionFromDiskWhenNoRequestWasQueuedBeforeRestart() = runBlocking {
         val directory = files.newFolder()
-        seedAccount(directory, HistoricalRunFixtures.active())
         val remote = FakeRemote()
         val first = Fixture(directory, remote)
         val completedId: String
@@ -136,6 +135,7 @@ class AccountGameBackupTest {
             val repository = first.select("A")
             completedId = repository.runProgress.value!!.currentFacts.runId
 
+            repository.playThroughRequiredRecordsAndChoices(completedId)
             repository.commit(RunCommand.ConfirmCondition(completedId, VerifiedRunCondition.REQUIRED_PROGRESS))
             repository.commit(RunCommand.SelectFinal(completedId, FinalChoice.RESET))
             repository.commit(RunCommand.Complete(completedId, FinalChoice.RESET, 500L))

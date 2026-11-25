@@ -318,6 +318,28 @@ class ProgressRepository(
 
     suspend fun execute(command: RunCommand): RunCommandResult = serial { executeLocked(command) }
 
+    internal suspend fun committedFinalChoice(runId: String): FinalChoice? = serial {
+        if (!reconcile() || pending != null || mutableSaveStatus.value !is SaveStatus.Saved) return@serial null
+        val progress = mutableRun.value ?: return@serial null
+        val facts = progress.currentFacts
+        if (facts.runId != runId || !facts.evidence.requiredProgressCompleted ||
+            FinalProgressRules.status(progress) != FinalProgressAccess.Available
+        ) return@serial null
+        facts.finalChoice
+    }
+
+    /** Recheck scope after queued work and before a stale result can touch a pending save. */
+    internal suspend fun executeForCurrentRun(
+        command: RunCommand,
+        isCurrent: () -> Boolean,
+    ): RunCommandResult = serial {
+        if (!isCurrent()) return@serial RunCommandResult.Rejected(RunCommandRejection.NOT_INITIALIZED)
+        if (mutableRun.value?.currentFacts?.runId != command.expectedRunId) {
+            return@serial RunCommandResult.Rejected(RunCommandRejection.WRONG_RUN)
+        }
+        executeLocked(command)
+    }
+
     private suspend fun executeLocked(command: RunCommand): RunCommandResult {
         fun reject(reason: RunCommandRejection) = RunCommandResult.Rejected(reason)
         if (!reconcile() || !ready()) return reject(RunCommandRejection.NOT_INITIALIZED)
@@ -384,7 +406,9 @@ class ProgressRepository(
                 is ChatChoiceResult.Rejected -> return reject(RunCommandRejection.PREREQUISITES)
             }
             is RunCommand.ConfirmCondition -> {
-                if (command.condition == VerifiedRunCondition.REQUIRED_PROGRESS && !facts.wip.progress.firstRecordViewed) {
+                if (command.condition == VerifiedRunCondition.REQUIRED_PROGRESS &&
+                    FinalProgressRules.status(before) != FinalProgressAccess.Available
+                ) {
                     return reject(RunCommandRejection.PREREQUISITES)
                 }
                 val e = facts.evidence
@@ -400,11 +424,17 @@ class ProgressRepository(
             is RunCommand.SelectFinal -> {
                 if (facts.finalChoice == command.choice) return RunCommandResult.Committed(before, true)
                 if (facts.finalChoice != null) return reject(RunCommandRejection.CONFLICT)
+                if (FinalProgressRules.status(before) != FinalProgressAccess.Available) {
+                    return reject(RunCommandRejection.PREREQUISITES)
+                }
                 next = facts.copy(finalChoice = command.choice)
             }
             is RunCommand.Complete -> {
                 if (facts.finalChoice != command.choice || command.completedAtMillis < 0) {
                     return reject(RunCommandRejection.INVALID_REQUEST)
+                }
+                if (FinalProgressRules.status(before) != FinalProgressAccess.Available) {
+                    return reject(RunCommandRejection.PREREQUISITES)
                 }
                 val terminal = facts.copy(evidence = facts.evidence.copy(finalOperationCompleted = true))
                 val result = EndingRules.evaluate(terminal.endingInput())

@@ -345,6 +345,8 @@ A2가 받는 것: 2절의 성공 이벤트만. 상태 값으로 진행을 바꾸
 - 실기기에서는 기존 튜토리얼→P1→기록 확인 후 앱 강제 종료/재실행하여 사실과 대기열 복원, 표시 확인 후 재실행하여 큐 제거 유지, 새 게임 실패 시 기존 화면 진행 유지와 재시도를 확인해야 한다. 신규 명령은 담당 화면 연결 후 동일 절차를 추가 검증한다.
 
 ## 9. 핵심 대화 접근 규칙 / Task ID 미정
+
+이 절은 도입 당시 정책을 기록한다. 현재 D3~D5 해금 및 최종 진입은 12절을 따른다.
 - PR #21(https://github.com/Junseop1228/containment/pull/21)에 의존한다. 기준 HEAD 1c07ed98ac73029b404c61caa8f682027df1dc87에서 feature/dialogue-access-rules로 분기했다. 원격 머지 상태는 조회하지 않았다.
 - A군 story 범위의 구현이다. B군 UI/Navigation·본문·대사·센서·배점·엔딩 규칙은 변경하지 않는다. 이번 명령은 아직 UI에서 호출하지 않는다.
 
@@ -457,7 +459,7 @@ val saved = repository.isWipEventSaved(screenRunId, event)
 - UNKNOWN 메시지 목록 진입은 대기열을 소비하지 않는다. 대화 상세에서 실제 LazyColumn 가시 영역에 해당 본문이 배치되고 프레임을 지난 뒤, RESUMED 상태에서만 표시 확인을 요청한다. 도입 본문은 ConfirmIntroMessageRead, 기록 이후 본문은 실제 표시된 큐의 첫 ID로 acknowledgeMessage를 호출한다. 두 요청은 독립적이며 실패 시 같은 요청을 명시적으로 재시도한다.
 - 도입 읽음·홈의 첫 퍼즐 해금은 RunFacts.introMessageRead를 기준으로 하고, 배너 수신 시각·닫힘은 회차별 UI 표시 상태로 관리한다. 기존 rememberSaveable 읽음 값을 저장 사실로 승격하지 않는다.
 - 로비 새 게임은 PR #28의 원본 보존 및 reset 결과를 따른다. NotInitialized/Rejected/저장 실패는 오류로 표시하고 이동하지 않는다. 읽기 실패 상태에서 원본을 초기화하는 복구는 제공하지 않는다.
-- 이 연결로 신규 채팅 선택 UI나 PR #33의 D3~D5 해금 규칙을 추가하지 않는다. PR #28의 잠금 정책을 유지한다. 구버전 P3 조기 메시지 데이터의 변환 실패는 별도 미해결 사항이며, 데이터 삭제나 기록 확인 추론으로 우회하지 않는다. 위의 미연결 설명은 각 PR 작성 당시 이력이며, 현재 UI 연결 범위는 이 절을 따른다.
+- 이 연결로 신규 채팅 선택 UI나 PR #33의 D3~D5 해금 규칙을 추가하지 않는다. 이 설명은 PR #28 통합 시점에 해당한다. 현재 해금은 12절을 따른다. 구버전 P3 조기 메시지 데이터의 변환 실패는 별도 미해결 사항이며, 데이터 삭제나 기록 확인 추론으로 우회하지 않는다. 위의 미연결 설명은 각 PR 작성 당시 이력이며, 현재 UI 연결 범위는 이 절을 따른다.
 
 ## 11. 비필수 과제 결과 이벤트 (C → A) / 후속 연결 계약
 
@@ -475,3 +477,32 @@ val saved = repository.isWipEventSaved(screenRunId, event)
 
 ### 공개 QR 조회
 - 타인 계정 확인에는 공개용 필드만 반환하는 별도 조회 계약을 둔다. 비공개 `users/{uid}` 원본, 게임 저장, 엔딩 이력 원본, 영구 사실·검증 근거에는 타인 읽기 권한을 부여하지 않는다. 공개 엔딩 수집 정보의 포함 여부와 공개 필드·권한은 후속 리뷰에서 확정한다.
+
+이번 연결 작업에서 저장하는 범위는 13절의 현재 회차 증거다. 위 계정 영구 원장과 공개 조회는 후속 범위다.
+
+## 12. 핵심 대화 해금과 최종 선택 진입 (TASK-A2-05)
+
+A군 Repository는 PR #33의 `2a87cce` 규칙을 사용한다. 아래 조건은 새로운 선택 제출에 적용한다. 이미 확정된 과거 선택과 완료 결과는 보존한다.
+
+| 대화 | 해금 조건 |
+| --- | --- |
+| D1 | 튜토리얼 완료, 도입 본문 열람 확인 |
+| D2 | D1 선택 확정, P1 완료, 첫 기록 `CR-9092-B` 확인 |
+| D3 | D2 선택 확정, P2 완료, 두 번째 기록 `rec_01` 확인 |
+| D4 | D3 선택 확정, P3 완료, 세 번째 기록 `CR-9093-C` 확인 |
+| D5 | D4 선택 확정 |
+
+- B군은 준비된 같은 회차에서 `DialogueAccessRules.status`가 Available일 때만 `Choose(runId, dialogueId, choiceId)`를 보낸다. 저장 확정 뒤 다음 입력을 열며, 메시지 표시 확인은 별도 명령으로 유지한다.
+- `FinalProgressRules.status`는 튜토리얼, P1~P3와 각 기록 확인, D1~D5 선택을 모두 요구한다. Repository에서 `ConfirmCondition(REQUIRED_PROGRESS)`, 새 `SelectFinal`, `Complete` 승인 시 사용한다. P4나 QR 조건은 추가하지 않는다.
+- B군은 `ConfirmCondition(REQUIRED_PROGRESS)`의 저장이 성공하면 최종 선택 화면을 열 수 있다. 조작 시작 전에 같은 회차의 `SelectFinal`을 저장하고 `AccountLocalSaves.beginFinalOperation(ready, runId, choice)`로 요청을 받는다. 이 함수는 저장 확정 상태, 최종 진입 조건, 선택한 방향을 확인한다. 요청이 반환된 경우에만 C군 조작을 시작한다.
+- 실제 조작 성공을 받을 때 그 조작의 요청을 `confirmFinalOperation(request, completedAtMillis)`에 전달한다. 요청은 시작 당시의 계정 세션·회차·방향에 묶인다. 최초 성공 시각으로 생성된 `Complete` 명령을 중복 콜백과 저장 실패 재시도에 사용한다. 조작 근거는 `Complete`의 완료 이력과 함께 원자적으로 저장되므로 별도의 중간 저장이 없다. 프로세스 종료 당시 `Complete`가 디스크에 없으면 저장된 선택만으로 조작 성공을 추정하지 않는다.
+- 같은 세션·회차의 `RunCommandResult.Committed.progress.completedRuns.getValue(request.runId)`에서 `CompletedRun.ending`, `score`, `completedAtMillis`를 읽어 결과 화면에 전달한다. 재실행 뒤에는 `restoreCommittedRun()`의 `CurrentRun.Completed.runId`로 이력을 조회한다.
+- `Complete`는 확인된 필수 진행과 확정 방향을 바탕으로 기존 배점·엔딩 판정을 실행하고 `CurrentRun.Completed` 참조와 `CompletedRun`을 같은 저장에서 확정한다. 재개방 시 같은 계정의 완료 이력을 읽는다. 기존 v6 형식과 새 회차 시작 후 이력 보존 정책을 유지한다.
+
+## 13. 위치·날씨·타인 기록 검증 성공의 회차 저장
+
+- 과제를 시작할 때 호출부는 현재 화면의 `AccountSaveState.Ready`와 과제 종류로 `AccountLocalSaves.beginOptionalTask(ready, task)`를 호출하고 반환된 요청을 해당 판정에 보관한다. 준비된 활성 회차가 없거나 세션이 바뀌었으면 요청이 반환되지 않는다.
+- C군의 `LocationTaskEvaluation.event == OptionalTaskEvent.LocationClueCompleted`에는 `OptionalRunTask.LOCATION` 요청을, `WeatherTaskEvaluation.event == OptionalTaskEvent.WeatherClueUnlocked`에는 `OptionalRunTask.WEATHER` 요청을 사용한다. 성공 이벤트를 받은 뒤에만 보관한 요청으로 `AccountLocalSaves.confirmOptionalTask(request)`를 호출한다. 원시 위치·날씨 값은 저장 호출에 전달하지 않는다.
+- 타인 기록 연결을 시작하기 전에 `OptionalRunTask.EXTERNAL_RECORD` 요청을 보관한다. 검증 담당 기능이 실제 연결을 확인해 `OptionalTaskEvent.ExternalRecordLinked(otherUid)`를 전달한 경우에만 `confirmOptionalTask(request)`를 호출한다. 상대 UID는 이 회차 저장에 전달하거나 기록하지 않는다.
+- 같은 Ready 인스턴스와 현재 회차가 유효할 때 기존 `RunCommand.ConfirmCondition`이 v6의 `locationTaskCompleted`, `weatherClue`, `otherRecordLinked` 중 해당 사실을 확정한다. `LEAVE_EXTERNAL_EVIDENCE`에는 연결 근거와 신뢰·통제 각각 7점 이상이 필요하다. `SaveFailed`는 같은 요청으로 재시도하고 `Committed`는 확정으로 처리한다. 완료·중복·오래된 회차 응답은 기존 명령 규약을 따른다. 중복 성공은 새 메시지나 revision을 만들지 않는다.
+- 모두 선택 과제다. 기본 완주의 조건과 메시지 큐는 그대로 유지한다. 이 연결은 현재 회차의 v6 증거를 저장하며 계정 영구 단서 저장을 추가하지 않는다.
