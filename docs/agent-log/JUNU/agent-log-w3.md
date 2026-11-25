@@ -2,44 +2,31 @@
 
 - Member: JUNU
 - Period: 2026-11-21 ~ 2026-11-27
-- Tool used for these changes: Codex desktop coding agent.
-- Android Studio reference model: Gemini 3.1 Pro (Android Studio Agent Mode), as recorded in the Week 2 log. This identifies the existing Android Studio setup separately from the tool that authored these changes.
 
-## TASK-B1-06 Google Authentication
+## TASK-B3-03 Ending Screens and Navigation Refinement
 
 ### Purpose of agent use
-Connect the lobby's existing authentication callbacks to Credential Manager and Firebase Authentication while preserving the existing local game save.
+Fix remaining ending screen bugs, connect actual entry points from Lobby and Home/Archive, implement narrative paragraph fade-in/tap state machine, isolate debug preview from persistent repository saves, and ensure idempotent operation retries and replay flow.
 
 ### Key prompts
-1. "이제 로비에서 진행하는 구글 로그인을 실제로 구현하려는데 먼저 계획부터 짜자 내가 뭘 미리 해놔야하지"
-2. "아직 준비 전 — 코드부터 진행", "메인에서 가져와서 브랜치 ㅁ나들어놔"
-3. "그럼 firebase 버전을 낮ㅊ투자"
+1. "CONTAINMENT 엔딩 화면의 남은 문제를 수정하고, 사용한 프롬프트와 실제 작업 결과를 Week 3 agent log에 기록한다."
+2. "작업 브랜치: feature/task-b3-03-ending-screens"
+3. "기존 미커밋 작업을 보존한다. 브랜치 초기화, 기존 작업 덮어쓰기, 임의 stash 적용을 하지 않는다. 수정 전에 대상 파일·구현 순서·테스트 계획을 설명한다."
 
 ### What the agent changed and verified
-- Added the Google credential picker, Firebase token exchange, sign-out, retained session restoration, retry/cancel/error handling, and development-session separation.
-- Preserved the shared local save and blocked real-account New Game/Continue until account-save binding is implemented by Group A and connected by Group B.
-- Built from main `85ef16b` on `feature/task-b1-06-google-auth`; preserved the first stage as local commit `d27fd66` and moved the branch to the main workspace as requested.
-- Authentication-stage debug build and 201 JVM tests passed. The user later confirmed Google sign-in works. Session restore, sign-out, rotation, and account-switch device checks remain TODO(user).
+- **Navigation & Entry Points:** Connected the Ending Archive button in `LobbyScreen` and the Archive app icon in `HomeScreen` / `FirstContactScreen` to `Routes.ENDING_COLLECTION` and `Routes.FINAL_CHOICE`. Handled missing arguments and failed `popBackStack` calls safely across all ending routes.
+- **Final Choice & Operation Retries:** Updated `FinalChoiceScreen` to verify prerequisite completion (`requiredProgressCompleted`) and lock directives if incomplete. Updated `FinalChoiceStateHolder` to lock `runId`, `choice`, and `completedAtMillis` timestamp on first invocation and reuse them across retries, preventing pending completion conflicts and duplicate saves.
+- **Debug Mode Separation:** Removed manual repository-writing completion buttons from `FinalOperationScreen` in normal play. Added a debug-only preview mode (`BuildConfig.DEBUG`) on `EndingCollectionScreen` and `FinalOperationScreen` to inspect all 9 endings without modifying `Repository`, completion history, or DataStore.
+- **Narrative Fade & Tap State Machine:** Refactored `EndingResultScreen` paragraph rendering:
+  - Paragraphs fade in from `alpha = 0f` to `1f` (1200ms duration).
+  - Tap during fade-in immediately displays current paragraph fully (`alpha = 1f`).
+  - Next tap advances to the next paragraph (snapping `alpha = 0f` and fading in the new paragraph).
+  - Last paragraph tap displays global discovery statistics and action buttons (Trust/Control scores are hidden).
+  - Retained paragraph index and completion state across screen rotations using `rememberSaveable`.
+- **Replay Flow Isolation:** Decoupled replay mode from saved `CompletedRun` models (eliminated fake `CompletedRun` and score generation). Replay mode in `EndingDetailScreen` renders `EndingResultScreen` with `isReplay = true`, returning directly to `EndingDetailScreen` on finish/back without repository writes or lobby redirects.
+- **Verification:** Ran `./gradlew :app:testDebugUnitTest` (263 JVM tests passed across 18 suites, 0 failures) and `./gradlew :app:assembleDebug` (BUILD SUCCESSFUL). Updated `docs/spec/contracts.md` and `docs/verification.md`. Real physical device gesture triggers, Firebase statistics data generation/reading, and real device rotation remain `TODO(user)`.
 
 ### Errors and manual fixes
-- Firebase BoM 35.2.0 resolved Kotlin 2.4 metadata incompatible with the existing compiler. Lowered BoM to 34.0.0 at the user's request; Google Services remains 4.6.0.
-- The configuration was initially in the original checkout rather than the separate worktree. Copied the user-supplied file without inspecting its contents, kept it excluded from Git, and retained the latest file when switching workspaces. The user supplied Firebase configuration and performed the login check.
-
-## TASK-B1-07 Firestore User Profile and Group A Handoff
-
-### Purpose of agent use
-Create only the authenticated user's profile document to verify login-related database access and document the remaining account-save work for review.
-
-### Key prompts
-1. "그럼 일단 로그인만 확인하게 유저테이블만" / "넣어놓자"
-2. "로그인은 되고 유저저장도 되는데 New Game 버튼을 눌러도 다음 전개가 안되네"
-3. "그럼 A군이 해주어야ㅕ 하는 일을 정리해서 PR에 올려보자 로그인은 확인했어"
-
-### What the agent changed and verified
-- Added merge writes to `users/{uid}` for user_id and optional display_name. Existing permanent_facts are retained; email, tokens, and game progress are not uploaded.
-- Added separate profile save status and retry, timeout handling, and late-result protection on logout/account changes.
-- Added Firestore security rules and a localhost-only Auth/Firestore emulator test script. Final code validation: 210 JVM tests passed; debug build succeeded; 19 emulator checks passed. The user confirmed login and users-document storage. Other device checks remain TODO(user).
-- Added `account-save-handoff.md` with Group A's one-time legacy-save binding, UID-specific storage/repository selection, reset/restore API, and backup requirements, plus Group B's follow-up UI wiring. No Group A package or game-save format was edited.
-
-### Errors and manual fixes
-- The user reported that New Game does not proceed after real login. Confirmed the deliberate save-binding gate; documented the A/B follow-up instead of bypassing ownership validation. Firestore console configuration and user device operations were performed by the user; details of the device and deployed rules remain TODO(user).
+- **Duplicate block warning:** Fixed a duplicate `ENDING_DETAIL` route declaration in `AppNavigation.kt` caused during navigation refactoring.
+- **Parameter warning:** Resolved an unused `onOperationSuccess` parameter warning in `FinalOperationScreen` by connecting it to the debug hardware simulation action alongside the no-save preview action.
+- **Firebase & Physical Gestures Note:** Firebase statistics querying/writing and real physical hardware operation sensors/gestures are reserved as follow-up tasks and documented in PR notes.

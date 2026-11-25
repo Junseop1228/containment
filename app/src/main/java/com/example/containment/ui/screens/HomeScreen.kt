@@ -50,7 +50,8 @@ fun HomeScreen(
     onOpenMessages: () -> Unit,
     onOpenRecorder: () -> Unit,
     onOpenGallery: () -> Unit,
-    onOpenP1Puzzle: () -> Unit
+    onOpenP1Puzzle: () -> Unit,
+    onOpenFinalChoice: (() -> Unit)? = null
 ) {
     Column(
         modifier = Modifier
@@ -130,8 +131,8 @@ fun HomeScreen(
                 OneUiAppIcon(
                     label = "Archive",
                     iconType = IconType.ARCHIVE,
-                    isCompleted = false,
-                    onClick = {}
+                    isCompleted = p3Completed,
+                    onClick = { onOpenFinalChoice?.invoke() }
                 )
                 OneUiAppIcon(
                     label = "Containment",
