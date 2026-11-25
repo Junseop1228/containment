@@ -5,6 +5,8 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.firestore.Source
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -17,9 +19,13 @@ internal class FirestoreGameBackupRemote(
     override suspend fun submit(request: GameBackupRequest, isCurrent: () -> Boolean): BackupReply {
         val context = currentCoroutineContext()
         val source = request.source
-        fun checkSession() {
+        fun sessionIsCurrent(): Boolean {
             val user = auth.currentUser
-            if (!context.isActive || !isCurrent() || user?.uid != source.userId || user.isAnonymous) {
+            return context.isActive && isCurrent() && user?.uid == source.userId && !user.isAnonymous
+        }
+
+        fun checkSession() {
+            if (!sessionIsCurrent()) {
                 throw FirebaseFirestoreException("Backup session is no longer active", FirebaseFirestoreException.Code.PERMISSION_DENIED)
             }
         }
@@ -37,8 +43,10 @@ internal class FirestoreGameBackupRemote(
         val nextVersion = Math.addExact(request.baseServerVersion ?: 0L, 1L)
         val receipt = BackupReply.Confirmed(request.requestId, request.digest, nextVersion)
 
+        val preparedWrites = AtomicBoolean(false)
         return suspendCancellableCoroutine { continuation ->
             firestore.runTransaction<BackupReply> { transaction ->
+                preparedWrites.set(false)
                 checkSession()
                 val previous = transaction.get(currentRef).data
                 val previousVersion = previous?.get("server_version") as? Long
@@ -76,13 +84,37 @@ internal class FirestoreGameBackupRemote(
                         "request_digest" to request.digest,
                         "updated_at" to FieldValue.serverTimestamp(),
                     ))
+                    preparedWrites.set(true)
                 }
                 receipt
             }.addOnCompleteListener { task ->
-                val result = if (task.isSuccessful) Result.success(task.result) else Result.failure(
-                    task.exception ?: IllegalStateException("Firestore backup transaction was cancelled")
-                )
-                continuation.resumeWith(result)
+                if (!continuation.isActive) return@addOnCompleteListener
+                if (task.isSuccessful) {
+                    continuation.resumeWith(Result.success(task.result))
+                    return@addOnCompleteListener
+                }
+
+                val failure = task.exception ?: IllegalStateException("Firestore backup transaction was cancelled")
+                if (failure !is FirebaseFirestoreException ||
+                    failure.code != FirebaseFirestoreException.Code.PERMISSION_DENIED ||
+                    !preparedWrites.get() || !sessionIsCurrent()
+                ) {
+                    continuation.resumeWith(Result.failure(failure))
+                    return@addOnCompleteListener
+                }
+
+                // The version rule can reject a stale commit before the transaction SDK retries.
+                currentRef.get(Source.SERVER).addOnCompleteListener { read ->
+                    if (!continuation.isActive) return@addOnCompleteListener
+                    val latest = if (read.isSuccessful) read.result.data else null
+                    val superseded = sessionIsCurrent() &&
+                        latest?.isKnownCurrent(source, current.keys) == true &&
+                        (latest["server_version"] as Long) >= nextVersion &&
+                        latest["last_backup_request_id"] != request.requestId
+                    continuation.resumeWith(
+                        if (superseded) Result.success(BackupReply.Conflict) else Result.failure(failure)
+                    )
+                }
             }
         }
     }

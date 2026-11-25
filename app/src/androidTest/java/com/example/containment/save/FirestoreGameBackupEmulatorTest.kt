@@ -10,7 +10,15 @@ import com.example.containment.story.EndingResult
 import com.example.containment.story.EndingRules
 import com.example.containment.story.FinalChoice
 import com.example.containment.story.LocalRunOwner
+import com.example.containment.navigation.AppContainer
 import com.example.containment.story.ProgressEvent
+import com.example.containment.story.ProgressEventResult
+import com.example.containment.story.PuzzleId
+import com.example.containment.story.RecordId
+import com.example.containment.story.RunCommand
+import com.example.containment.story.RunCommandResult
+import com.example.containment.story.VerifiedRunCondition
+import com.example.containment.ui.auth.profileFields
 import com.example.containment.ui.auth.GoogleAuthSession
 import com.example.containment.ui.screens.AuthUser
 import com.example.containment.ui.screens.SignInResult
@@ -87,38 +95,133 @@ class FirestoreGameBackupEmulatorTest {
             val a = newClient()
             val context = InstrumentationRegistry.getInstrumentation().targetContext
             val directory = File(context.cacheDir, "backup-runtime-${UUID.randomUUID()}")
-            val saves = AccountLocalSaves(directory, { a.auth.currentUser?.uid }, a.remote)
-            val viewModelJob = SupervisorJob()
-            val viewModel = TitleLobbyViewModel(CoroutineScope(viewModelJob + Dispatchers.Default))
-            val session = object : GoogleAuthSession {
-                override fun currentUser(): AuthUser? = a.auth.currentUser?.let { AuthUser(it.uid) }
-                override suspend fun signIn(idToken: String): AuthUser = error("Already signed in to Auth Emulator")
-                override suspend fun signOut(): Boolean {
-                    a.auth.signOut()
-                    return true
+            try {
+                withReadyAccount(a, directory) { ready ->
+                    val repository = ready.repository
+                    val original = repository.restoreCommittedRun()
+                    val runId = original.currentFacts.runId
+
+                    assertEquals(ProgressEventResult.Applied, repository.dispatch(runId, ProgressEvent.TutorialCompleted))
+                    val initialBackup = awaitGameplay(a, runId, p1Completed = false)
+                    val puzzleSolved = ProgressEvent.PuzzleSucceeded(PuzzleId.P1_TILT)
+                    assertEquals(ProgressEventResult.Applied, repository.dispatch(runId, puzzleSolved))
+                    assertTrue(repository.isWipEventSaved(runId, puzzleSolved))
+                    val changed = repository.restoreCommittedRun()
+                    val updated = awaitGameplay(a, runId, p1Completed = true)
+                    assertEquals(true, updated.getBoolean("active_facts.tutorial_completed"))
+                    assertEquals(changed.revision, updated.getLong("local_revision"))
+                    assertEquals(a.uid, updated.getString("user_id"))
+                    assertEquals(ready.owner.id, updated.getString("local_owner_id"))
+                    assertEquals(checkNotNull(initialBackup.getLong("server_version")) + 1, updated.getLong("server_version"))
                 }
+            } finally {
+                directory.deleteRecursively()
+            }
+        }
+    }
+
+    private suspend fun withReadyAccount(
+        client: Client,
+        directory: File,
+        play: suspend AccountLocalSaves.(AccountSaveState.Ready) -> Unit,
+    ) {
+        val saves = AppContainer.createLocalSaves(directory, client.app)
+        val viewModelJob = SupervisorJob()
+        val viewModel = TitleLobbyViewModel(CoroutineScope(viewModelJob + Dispatchers.Default))
+        val session = object : GoogleAuthSession {
+            override fun currentUser(): AuthUser? = client.auth.currentUser?.let { AuthUser(it.uid) }
+            override suspend fun signIn(idToken: String): AuthUser = error("Already signed in to Auth Emulator")
+            override suspend fun signOut(): Boolean {
+                client.auth.signOut()
+                return true
+            }
+        }
+        try {
+            viewModel.connectLocalSaves(saves, session)
+            viewModel.requestSignIn { complete -> complete(SignInResult.Success(checkNotNull(session.currentUser()))) }
+            val ready = saves.state.first { it is AccountSaveState.Ready } as AccountSaveState.Ready
+            assertEquals(SaveSession(client.uid, development = false), ready.session)
+            saves.play(ready)
+        } finally {
+            viewModelJob.cancelAndJoin()
+            saves.close()
+        }
+    }
+
+    @Test
+    fun playStatsBackupPhase() = runBlocking {
+        val args = InstrumentationRegistry.getArguments()
+        val phase = args.getString("playStatsPhase")
+        assumeTrue(phase == "complete" || phase == "restart")
+        val scenario = UUID.fromString(checkNotNull(args.getString("playStatsScenario"))).toString()
+        val email = "backup-stats-$scenario@example.test"
+        val directory = File(InstrumentationRegistry.getInstrumentation().targetContext.cacheDir, "backup-stats-$scenario")
+        withTimeout(90_000) {
+            val client = if (phase == "complete") newClient(newEmail = email) else newClient(existingEmail = email)
+            if (phase == "complete") {
+                client.db.collection("users").document(client.uid)
+                    .set(AuthUser(client.uid, displayName = "Test Player A").profileFields()).awaitResult()
             }
             try {
-                viewModel.connectLocalSaves(saves, session)
-                viewModel.requestSignIn { complete -> complete(SignInResult.Success(checkNotNull(session.currentUser()))) }
-                val ready = saves.state.first { it is AccountSaveState.Ready } as AccountSaveState.Ready
-                assertEquals(SaveSession(a.uid, development = false), ready.session)
-                val repository = ready.repository
-                val original = repository.restoreCommittedRun()
-                val runId = original.currentFacts.runId
+                withReadyAccount(client, directory) { ready ->
+                    val repository = ready.repository
+                    val before = repository.restoreCommittedRun()
+                    suspend fun commit(command: RunCommand) {
+                        assertTrue(repository.execute(command) is RunCommandResult.Committed)
+                    }
+                    if (phase == "complete") {
+                        assertTrue(before.completedRuns.isEmpty())
+                        commit(RunCommand.Start("stats-first", before.currentFacts.runId, "stats-completed"))
+                        val runId = repository.restoreCommittedRun().currentFacts.runId
+                        assertEquals(ProgressEventResult.Applied, repository.dispatch(runId, ProgressEvent.TutorialCompleted))
+                        commit(RunCommand.ConfirmIntroMessageRead(runId))
+                        commit(RunCommand.Choose(runId, DialogueId.D1, ChoiceId.A))
+                        val phases = listOf(
+                            Triple(PuzzleId.P1_TILT, RecordId.FIRST_WORKSHOP_RECORD, DialogueId.D2),
+                            Triple(PuzzleId.P2_MORSE, RecordId.SECOND_WORKSHOP_RECORD, DialogueId.D3),
+                            Triple(PuzzleId.P3_DARKROOM, RecordId.THIRD_WORKSHOP_RECORD, DialogueId.D4),
+                        )
+                        for ((puzzle, record, dialogue) in phases) {
+                            val solved = ProgressEvent.PuzzleSucceeded(puzzle)
+                            val viewed = ProgressEvent.RecordViewed(record)
+                            for (event in listOf(solved, viewed)) {
+                                assertEquals(ProgressEventResult.Applied, repository.dispatch(runId, event))
+                                assertTrue(repository.isWipEventSaved(runId, event))
+                            }
+                            commit(RunCommand.Choose(runId, dialogue, ChoiceId.A))
+                        }
+                        commit(RunCommand.Choose(runId, DialogueId.D5, ChoiceId.A))
+                        commit(RunCommand.ConfirmCondition(runId, VerifiedRunCondition.REQUIRED_PROGRESS))
+                        commit(RunCommand.SelectFinal(runId, FinalChoice.RESET))
+                        val operation = checkNotNull(beginFinalOperation(ready, runId, FinalChoice.RESET))
+                        assertTrue(confirmFinalOperation(operation, 1234L) is RunCommandResult.Committed)
+                    } else {
+                        assertEquals(CurrentRun.Completed("stats-completed"), before.current)
+                        commit(RunCommand.Start("stats-restart", "stats-completed", "stats-new"))
+                    }
 
-                val initialBackup = awaitGameplay(a, runId, tutorialCompleted = false)
-                repository.dispatch(runId, ProgressEvent.TutorialCompleted)
-                val changed = repository.restoreCommittedRun()
-                val updated = awaitGameplay(a, runId, tutorialCompleted = true)
-                assertEquals(changed.revision, updated.getLong("local_revision"))
-                assertEquals(a.uid, updated.getString("user_id"))
-                assertEquals(ready.owner.id, updated.getString("local_owner_id"))
-                assertEquals(checkNotNull(initialBackup.getLong("server_version")) + 1, updated.getLong("server_version"))
+                    val expected = repository.restoreCommittedRun()
+                    val current = awaitCurrent(client) {
+                        it.getString("current_run_id") == expected.currentFacts.runId &&
+                            it.getLong("local_revision") == expected.revision &&
+                            it.getString("current_state") == if (phase == "complete") "completed" else "active"
+                    }
+                    if (phase == "complete") {
+                        assertEquals("stats-completed", current.getString("completed_run_id"))
+                    } else {
+                        assertEquals(false, current.getBoolean("active_facts.p1_completed"))
+                        assertEquals(false, current.getBoolean("active_facts.p2_completed"))
+                        assertEquals(false, current.getBoolean("active_facts.p3_completed"))
+                    }
+                    val archive = client.history().get(Source.SERVER).awaitResult().documents.single()
+                    assertEquals("stats-completed", archive.id)
+                    assertEquals(archive.id, archive.getString("run_id"))
+                    assertEquals(7L, archive.getLong("trust_score"))
+                    assertEquals(10L, archive.getLong("control_score"))
+                    assertEquals("LAST_WORDS", archive.getString("ending_id"))
+                }
             } finally {
-                viewModelJob.cancelAndJoin()
-                saves.close()
-                directory.deleteRecursively()
+                if (phase == "restart") directory.deleteRecursively()
             }
         }
     }
@@ -126,12 +229,19 @@ class FirestoreGameBackupEmulatorTest {
     private suspend fun awaitGameplay(
         client: Client,
         runId: String,
-        tutorialCompleted: Boolean,
-    ): com.google.firebase.firestore.DocumentSnapshot = withTimeout(15_000) {
+        p1Completed: Boolean,
+    ) = awaitCurrent(client) {
+        it.getString("current_run_id") == runId &&
+            it.getBoolean("active_facts.tutorial_completed") == true &&
+            it.getBoolean("active_facts.p1_completed") == p1Completed
+    }
+
+    private suspend fun awaitCurrent(
+        client: Client,
+        matches: (com.google.firebase.firestore.DocumentSnapshot) -> Boolean,
+    ): com.google.firebase.firestore.DocumentSnapshot = withTimeout(25_000) {
         var snapshot = client.current().get(Source.SERVER).awaitResult()
-        while (snapshot.getString("current_run_id") != runId ||
-            snapshot.getBoolean("active_facts.tutorial_completed") != tutorialCompleted
-        ) {
+        while (!matches(snapshot)) {
             delay(100)
             snapshot = client.current().get(Source.SERVER).awaitResult()
         }
@@ -226,13 +336,15 @@ class FirestoreGameBackupEmulatorTest {
 
     @Test
     fun twoClientsAtSameVersionOnlyWriteTheWinningHistory() = runBlocking {
-        withTimeout(45_000) {
+        withTimeout(90_000) {
             val first = newClient()
             val second = newClient(first.email)
-            assertEquals(first.uid, second.uid)
+            assertTrue("Both clients must authenticate as the same test account", first.uid == second.uid)
             val source = first.source()
             val baseline = completion(source, "baseline", null)
             assertTrue(first.remote.submit(baseline) { true } is BackupReply.Confirmed)
+            assertEquals(1L, first.current().get(Source.SERVER).awaitResult().getLong("server_version"))
+            assertEquals(1L, second.current().get(Source.SERVER).awaitResult().getLong("server_version"))
             val requests = listOf(completion(source, "contender-a", 1), completion(source, "contender-b", 1))
             val gate = CompletableDeferred<Unit>()
             val replies = coroutineScope {
@@ -246,12 +358,18 @@ class FirestoreGameBackupEmulatorTest {
             assertEquals(BackupReply.Conflict, replies[1 - winner])
             val current = first.current().get(Source.SERVER).awaitResult()
             assertEquals(2L, current.getLong("server_version"))
-            val winningRun = requests[winner].current["current_run_id"]
+            val winningRequest = requests[winner]
+            val winningRun = checkNotNull(winningRequest.current["current_run_id"] as? String)
             assertEquals(winningRun, current.getString("completed_run_id"))
-            assertEquals(
-                setOf("baseline", winningRun),
-                first.history().get(Source.SERVER).awaitResult().documents.map { it.id }.toSet()
-            )
+            assertEquals(winningRequest.requestId, current.getString("last_backup_request_id"))
+            val archives = first.history().get(Source.SERVER).awaitResult().documents.associate { it.id to it.data }
+            assertTrue(archives == baseline.history + winningRequest.history)
+
+            val lateClient = if (winner == 0) second else first
+            assertEquals(BackupReply.Conflict, lateClient.remote.submit(requests[1 - winner]) { true })
+            assertTrue(current.data == first.current().get(Source.SERVER).awaitResult().data)
+            assertTrue(archives ==
+                first.history().get(Source.SERVER).awaitResult().documents.associate { it.id to it.data })
         }
     }
 
@@ -286,27 +404,32 @@ class FirestoreGameBackupEmulatorTest {
         }
     }
 
-    private fun newClient(existingEmail: String? = null): Client {
+    private fun newClient(existingEmail: String? = null, newEmail: String? = null): Client {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val app = FirebaseApp.initializeApp(context, FirebaseOptions.Builder()
             .setProjectId("demo-containment-backup")
             .setApplicationId("1:1234567890:android:0123456789abcdef")
             .setApiKey("fake-api-key-${UUID.randomUUID()}")
             .build(), "backup-test-${UUID.randomUUID()}")
-        val auth = FirebaseAuth.getInstance(app).apply { useEmulator("10.0.2.2", 9099) }
+        val host = if (InstrumentationRegistry.getArguments().getString("backupEmulatorAdbReverse") == "true") {
+            "127.0.0.1"
+        } else {
+            "10.0.2.2"
+        }
+        val auth = FirebaseAuth.getInstance(app).apply { useEmulator(host, 9099) }
         val db = FirebaseFirestore.getInstance(app).apply {
-            useEmulator("10.0.2.2", 8080)
+            useEmulator(host, 8080)
             firestoreSettings = FirebaseFirestoreSettings.Builder(firestoreSettings)
                 .setLocalCacheSettings(MemoryCacheSettings.newBuilder().build())
                 .build()
         }
-        val email = existingEmail ?: "backup-${UUID.randomUUID()}@example.test"
+        val email = existingEmail ?: newEmail ?: "backup-${UUID.randomUUID()}@example.test"
         val password = "emulator-test-password"
         val client = Client(app, auth, db, email)
         clients += client
         val authTask = if (existingEmail == null) auth.createUserWithEmailAndPassword(email, password)
         else auth.signInWithEmailAndPassword(email, password)
-        authTask.awaitResult()
+        authTask.awaitResult(timeoutSeconds = 30)
         assertFalse(checkNotNull(auth.currentUser).isAnonymous)
         return client
     }
@@ -357,8 +480,8 @@ class FirestoreGameBackupEmulatorTest {
         fun history(userId: String = uid) = db.collection("users").document(userId).collection("ending_history")
     }
 
-    private fun <T> Task<T>.awaitResult(): T = try {
-        Tasks.await(this, 12, TimeUnit.SECONDS)
+    private fun <T> Task<T>.awaitResult(timeoutSeconds: Long = 12): T = try {
+        Tasks.await(this, timeoutSeconds, TimeUnit.SECONDS)
     } catch (error: ExecutionException) {
         throw error.cause ?: error
     }

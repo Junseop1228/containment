@@ -197,3 +197,13 @@ PR #29에서 빠진 v6 저장 계약을 복원하고, 비필수 과제 판정과
 ### Errors and manual fixes
 
 - 원격 원문 조회 출력이 잘려 범위를 나눠 다시 읽었고, 범위 접합부의 줄바꿈을 보정했다. 사용자 수동 수정은 없었다.
+
+## Firestore 자동 백업·플레이 통계 공유본 (2026-11-25)
+
+- **목적·요청**: `containment-account-backup-stats`를 `ef5c17d` 기준으로 생성해 자동 백업과 통계 조회만 분리하고 기존 성공 저장 API를 유지한다.
+- **선별 파일**: `AppNavigation.kt`의 AppContainer 전송기 주입, `FirestoreGameBackupRemote.kt`의 경합 처리, `FirestoreGameBackupEmulatorTest.kt`와 debug 루프백 설정, 세 통계 모듈(`play-stats*.mjs`) 및 세 검증 스크립트(`test-play-stats*.mjs`). 원본과 기존 handoff worktree는 수정하지 않았다.
+- **이 worktree의 실행**: 관련 JVM 14개, 운영 CLI 대역 4개, Firestore 경합 단독 1개 통과. `test-play-stats-backup-flow.mjs`의 Android·CLI 두 단계가 통과했다. 새 회차로 current가 바뀐 뒤에도 같은 완료 이력과 신뢰 7·통제 10, `LAST_WORDS` 1회를 확인했다.
+- **빌드 제한**: 기본 `:app:assembleDebug`는 `app/google-services.json`이 없어 `:app:processDebugGoogleServices`에서 중단됐다. 해당 리소스 생성만 제외한 JVM 및 Emulator용 앱·테스트 APK 빌드는 통과했다. 운영 접근, 설정 파일 열람·복사, 앱 데이터 초기화는 하지 않았다.
+- **기본 빌드 재검증**: 이후 이 worktree에서 `Test-Path app/google-services.json`이 `True`였고, 작업 제외 옵션 없이 `:app:assembleDebug`가 성공했다. 테스트는 반복하지 않았다.
+- **이전 검증과 구분**: 원본에서 확인한 Emulator 전체 클래스 및 기본 빌드는 이번 분리본 실적으로 집계하지 않았다.
+- Android Studio 연동 Codex를 사용했다. IDE 표시 모델명은 TODO(user).

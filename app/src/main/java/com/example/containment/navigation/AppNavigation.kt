@@ -61,8 +61,10 @@ import com.example.containment.ui.screens.apps.RecorderListScreen
 import com.example.containment.ui.screens.puzzles.P1PuzzleScreen
 import com.example.containment.ui.screens.puzzles.P2PuzzleScreen
 import com.example.containment.ui.screens.puzzles.P3PuzzleScreen
+import com.example.containment.save.FirestoreGameBackupRemote
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -74,12 +76,18 @@ object AppContainer {
     @Synchronized
     fun localSaves(context: Context): AccountLocalSaves =
         localSaves ?: context.applicationContext.let { appContext ->
-            val auth = FirebaseApp.initializeApp(appContext)?.let { FirebaseAuth.getInstance(it) }
-            AccountLocalSaves(
-                File(appContext.filesDir, "datastore"),
-                authenticatedUid = { auth?.currentUser?.takeUnless { it.isAnonymous }?.uid },
-            )
+            createLocalSaves(File(appContext.filesDir, "datastore"), FirebaseApp.initializeApp(appContext))
         }.also { localSaves = it }
+
+    internal fun createLocalSaves(directory: File, app: FirebaseApp?): AccountLocalSaves {
+        if (app == null) return AccountLocalSaves(directory, authenticatedUid = { null })
+        val auth = FirebaseAuth.getInstance(app)
+        return AccountLocalSaves(
+            directory,
+            authenticatedUid = { auth.currentUser?.takeUnless { it.isAnonymous }?.uid },
+            remote = FirestoreGameBackupRemote(FirebaseFirestore.getInstance(app), auth),
+        )
+    }
 }
 
 object Routes {
