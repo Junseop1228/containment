@@ -1,6 +1,11 @@
 package com.example.containment.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -21,6 +26,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -30,18 +36,16 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
-import com.example.containment.story.MessageId
-import kotlinx.coroutines.flow.distinctUntilChanged
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.compose.currentStateAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
@@ -51,6 +55,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
+import com.example.containment.story.ChoiceId
+import com.example.containment.story.DialogueAccess
+import com.example.containment.story.DialogueAccessRules
+import com.example.containment.story.DialogueId
+import com.example.containment.story.MessageId
+import com.example.containment.story.RunProgress
+import com.example.containment.ui.components.ChoicePanel
+import com.example.containment.ui.components.SentMessageRow
 import com.example.containment.ui.theme.AlertRed
 import com.example.containment.ui.theme.BorderDark
 import com.example.containment.ui.theme.ContainmentTheme
@@ -62,6 +77,8 @@ import com.example.containment.ui.theme.TextPrimary
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 
 data class ConversationItem(
     val id: String,
@@ -88,6 +105,9 @@ fun MessagesScreen(
     messageSaveBusy: Boolean = false,
     onRetryMessageSave: () -> Unit = {},
     onMessageDisplayed: (MessageId?) -> Unit = {},
+    runProgress: RunProgress? = null,
+    chatChoiceStateHolder: ChatChoiceStateHolder? = null,
+    dialogueSpecs: Map<DialogueId, DialogueUiSpec> = DefaultDialogueUiSpecs.specs
 ) {
     var selectedConversationId by rememberSaveable { mutableStateOf<String?>(initialConversationId) }
 
@@ -98,7 +118,6 @@ fun MessagesScreen(
             onNavigateToHome()
         }
     }
-
 
     val arrivalTimeStr = remember(arrivalTimeMillis) {
         val sdf = SimpleDateFormat("hh:mm a", Locale.US)
@@ -141,16 +160,13 @@ fun MessagesScreen(
             .padding(horizontal = 20.dp, vertical = 12.dp)
     ) {
         if (selectedConversationId == null) {
-            // First/Root Screen (Messages Conversation List)
             Column(modifier = Modifier.fillMaxWidth()) {
-                // Top App Bar Rules for First Screen: Leftmost item = Home Button (28dp icon, min 48x48dp touch area), Right = Title
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // Leftmost In-Game Home Icon Button (28dp icon, min 48x48dp touch area)
                     Box(
                         modifier = Modifier
                             .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
@@ -188,7 +204,6 @@ fun MessagesScreen(
                 }
             }
         } else {
-            // Sub/Detail Screen (Chat Detail View)
             val activeConv = conversations.firstOrNull { it.id == selectedConversationId }
             ChatDetailView(
                 conversationId = selectedConversationId ?: "UNKNOWN",
@@ -208,6 +223,9 @@ fun MessagesScreen(
                 messageSaveError = messageSaveError,
                 messageSaveBusy = messageSaveBusy,
                 onRetryMessageSave = onRetryMessageSave,
+                runProgress = runProgress,
+                chatChoiceStateHolder = chatChoiceStateHolder,
+                dialogueSpecs = dialogueSpecs
             )
         }
     }
@@ -225,7 +243,6 @@ private fun ConversationRow(
             .padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Avatar Circle
         Box(
             modifier = Modifier
                 .size(44.dp)
@@ -246,7 +263,6 @@ private fun ConversationRow(
 
         Spacer(modifier = Modifier.width(14.dp))
 
-        // Center Content
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = item.senderName,
@@ -267,7 +283,6 @@ private fun ConversationRow(
 
         Spacer(modifier = Modifier.width(8.dp))
 
-        // Right Time & Unread Badge
         Column(horizontalAlignment = Alignment.End) {
             Text(
                 text = item.time,
@@ -312,10 +327,17 @@ private fun ChatDetailView(
     messageSaveError: String?,
     messageSaveBusy: Boolean,
     onRetryMessageSave: () -> Unit,
+    runProgress: RunProgress?,
+    chatChoiceStateHolder: ChatChoiceStateHolder?,
+    dialogueSpecs: Map<DialogueId, DialogueUiSpec>
 ) {
     val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val lifecycleState by lifecycle.currentStateAsState()
+
+    val pendingChoiceState by (chatChoiceStateHolder?.pendingChoice?.collectAsState() ?: remember { mutableStateOf(null) })
+
     LaunchedEffect(conversationId, introMessageRead, pendingMessageId, lifecycleState, messageSaveBusy, messageSaveError) {
         if (conversationId == "UNKNOWN" && lifecycleState == Lifecycle.State.RESUMED &&
             !messageSaveBusy && messageSaveError == null
@@ -333,11 +355,45 @@ private fun ChatDetailView(
                 }
         }
     }
+
+    // Determine active choice panel dialogue
+    val activeDialogueSpec = remember(runProgress, dialogueSpecs, pendingChoiceState) {
+        if (conversationId != "UNKNOWN" || runProgress == null) null
+        else {
+            val availableDialogue = DialogueId.entries.firstOrNull { dialogueId ->
+                DialogueAccessRules.status(runProgress, dialogueId) is DialogueAccess.Available
+            }
+            if (availableDialogue != null) {
+                dialogueSpecs[availableDialogue] ?: DefaultDialogueUiSpecs.specs[availableDialogue]
+            } else null
+        }
+    }
+
+    val isPanelVisible = activeDialogueSpec != null && pendingChoiceState == null
+
+    val isNearBottom = remember {
+        derivedStateOf {
+            val layoutInfo = listState.layoutInfo
+            val totalItems = layoutInfo.totalItemsCount
+            if (totalItems == 0) true
+            else {
+                val lastVisibleIndex = layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+                lastVisibleIndex >= totalItems - 2
+            }
+        }
+    }
+
+    LaunchedEffect(isPanelVisible, pendingChoiceState, hasPostP1Message, hasPostP2Message, hasPostP3Message) {
+        val totalItems = listState.layoutInfo.totalItemsCount
+        if (totalItems > 0 && (isNearBottom.value || pendingChoiceState != null)) {
+            listState.animateScrollToItem(totalItems - 1)
+        }
+    }
+
     Column(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.SpaceBetween
     ) {
-        // Top App Bar Rules for Sub Screen: Leftmost = Back Arrow, Center = Title, Rightmost = Home Button (28dp icon, min 48x48dp touch)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -369,7 +425,6 @@ private fun ChatDetailView(
                 )
             }
 
-            // Rightmost In-Game Home Button (28dp icon, min 48x48dp touch area)
             Box(
                 modifier = Modifier
                     .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
@@ -383,7 +438,6 @@ private fun ChatDetailView(
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        // Chat Log List
         LazyColumn(
             state = listState,
             modifier = Modifier
@@ -392,7 +446,6 @@ private fun ChatDetailView(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
-                // Centered Date Header
                 Box(
                     modifier = Modifier.fillMaxWidth(),
                     contentAlignment = Alignment.Center
@@ -424,6 +477,16 @@ private fun ChatDetailView(
                     )
                 }
 
+                // D1 Dialogue
+                renderDialogueSection(
+                    dialogueId = DialogueId.D1,
+                    runProgress = runProgress,
+                    pendingChoiceState = pendingChoiceState,
+                    dialogueSpecs = dialogueSpecs,
+                    arrivalTimeStr = arrivalTimeStr,
+                    onRetryChoice = { scope.launch { chatChoiceStateHolder?.retry() } }
+                )
+
                 if (hasPostP1Message) {
                     item(key = MessageId.FIRST_UNKNOWN_MESSAGE.name) {
                         ReceivedMessageRow(
@@ -432,6 +495,16 @@ private fun ChatDetailView(
                         )
                     }
                 }
+
+                // D2 Dialogue
+                renderDialogueSection(
+                    dialogueId = DialogueId.D2,
+                    runProgress = runProgress,
+                    pendingChoiceState = pendingChoiceState,
+                    dialogueSpecs = dialogueSpecs,
+                    arrivalTimeStr = arrivalTimeStr,
+                    onRetryChoice = { scope.launch { chatChoiceStateHolder?.retry() } }
+                )
 
                 if (hasPostP2Message) {
                     item(key = MessageId.SECOND_UNKNOWN_MESSAGE.name) {
@@ -442,6 +515,16 @@ private fun ChatDetailView(
                     }
                 }
 
+                // D3 Dialogue
+                renderDialogueSection(
+                    dialogueId = DialogueId.D3,
+                    runProgress = runProgress,
+                    pendingChoiceState = pendingChoiceState,
+                    dialogueSpecs = dialogueSpecs,
+                    arrivalTimeStr = arrivalTimeStr,
+                    onRetryChoice = { scope.launch { chatChoiceStateHolder?.retry() } }
+                )
+
                 if (hasPostP3Message) {
                     item(key = MessageId.THIRD_UNKNOWN_MESSAGE.name) {
                         ReceivedMessageRow(
@@ -450,6 +533,27 @@ private fun ChatDetailView(
                         )
                     }
                 }
+
+                // D4 Dialogue
+                renderDialogueSection(
+                    dialogueId = DialogueId.D4,
+                    runProgress = runProgress,
+                    pendingChoiceState = pendingChoiceState,
+                    dialogueSpecs = dialogueSpecs,
+                    arrivalTimeStr = arrivalTimeStr,
+                    onRetryChoice = { scope.launch { chatChoiceStateHolder?.retry() } }
+                )
+
+                // D5 Dialogue
+                renderDialogueSection(
+                    dialogueId = DialogueId.D5,
+                    runProgress = runProgress,
+                    pendingChoiceState = pendingChoiceState,
+                    dialogueSpecs = dialogueSpecs,
+                    arrivalTimeStr = arrivalTimeStr,
+                    onRetryChoice = { scope.launch { chatChoiceStateHolder?.retry() } }
+                )
+
             } else {
                 item {
                     ReceivedMessageRow(
@@ -465,19 +569,96 @@ private fun ChatDetailView(
             Button(onClick = onRetryMessageSave) { Text("Retry Save") }
         }
 
-        // Reply Footer Hint
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 8.dp),
-            contentAlignment = Alignment.Center
+        // Choice Panel Sliding Up from Bottom
+        AnimatedVisibility(
+            visible = isPanelVisible,
+            enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
+            exit = slideOutVertically(targetOffsetY = { it }) + fadeOut()
         ) {
-            Text(
-                text = "This sender does not accept replies.",
-                color = TextMuted,
-                fontFamily = FontFamily.SansSerif,
-                fontSize = 12.sp
+            activeDialogueSpec?.let { spec ->
+                ChoicePanel(
+                    choices = spec.choices,
+                    onChoiceSelected = { choiceId ->
+                        scope.launch {
+                            chatChoiceStateHolder?.selectChoice(spec.dialogueId, choiceId)
+                        }
+                    },
+                    enabled = pendingChoiceState?.status !is ProgressActionStatus.Saving
+                )
+            }
+        }
+
+        if (!isPanelVisible) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 8.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "This sender does not accept replies.",
+                    color = TextMuted,
+                    fontFamily = FontFamily.SansSerif,
+                    fontSize = 12.sp
+                )
+            }
+        }
+    }
+}
+
+private fun LazyListScope.renderDialogueSection(
+    dialogueId: DialogueId,
+    runProgress: RunProgress?,
+    pendingChoiceState: PendingChoiceState?,
+    dialogueSpecs: Map<DialogueId, DialogueUiSpec>,
+    arrivalTimeStr: String,
+    onRetryChoice: () -> Unit
+) {
+    val access = runProgress?.let { DialogueAccessRules.status(it, dialogueId) }
+    val spec = dialogueSpecs[dialogueId] ?: DefaultDialogueUiSpecs.specs[dialogueId] ?: return
+    val pendingForThis = if (pendingChoiceState?.dialogueId == dialogueId) pendingChoiceState else null
+
+    val isConfirmed = access is DialogueAccess.Confirmed
+    val isAvailable = access is DialogueAccess.Available
+    val isPending = pendingForThis != null
+
+    if (isConfirmed || isAvailable || isPending) {
+        item(key = "prompt_${dialogueId.name}") {
+            ReceivedMessageRow(
+                message = spec.promptMessage,
+                timestamp = arrivalTimeStr
             )
+        }
+
+        if (access is DialogueAccess.Confirmed) {
+            val userText = spec.choices[access.choice] ?: "Selected [${access.choice.name}]"
+            item(key = "choice_${dialogueId.name}") {
+                SentMessageRow(
+                    message = userText,
+                    timestamp = arrivalTimeStr,
+                    status = ProgressActionStatus.Saved
+                )
+            }
+
+            val followUpText = spec.followUps[access.choice]
+            if (!followUpText.isNullOrBlank()) {
+                item(key = "followup_${dialogueId.name}") {
+                    ReceivedMessageRow(
+                        message = followUpText,
+                        timestamp = arrivalTimeStr
+                    )
+                }
+            }
+        } else if (pendingForThis != null) {
+            val userText = spec.choices[pendingForThis.choiceId] ?: "Selected [${pendingForThis.choiceId.name}]"
+            item(key = "pending_choice_${dialogueId.name}") {
+                SentMessageRow(
+                    message = userText,
+                    timestamp = arrivalTimeStr,
+                    status = pendingForThis.status,
+                    onRetry = onRetryChoice
+                )
+            }
         }
     }
 }
@@ -533,6 +714,21 @@ fun MessagesScreenPreview() {
             hasPostP3Message = true,
             onFirstMessageRead = {},
             onNavigateToHome = {}
+        )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+fun MessagesChoicePanelPreview() {
+    ContainmentTheme {
+        ChoicePanel(
+            choices = mapOf(
+                ChoiceId.A to "Proceed with protocol alignment immediately.",
+                ChoiceId.B to "Explain what this device is before taking action.",
+                ChoiceId.C to "I will operate with extreme caution."
+            ),
+            onChoiceSelected = {}
         )
     }
 }
