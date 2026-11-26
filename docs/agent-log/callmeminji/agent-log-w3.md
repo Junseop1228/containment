@@ -207,3 +207,25 @@ PR #29에서 빠진 v6 저장 계약을 복원하고, 비필수 과제 판정과
 - **기본 빌드 재검증**: 이후 이 worktree에서 `Test-Path app/google-services.json`이 `True`였고, 작업 제외 옵션 없이 `:app:assembleDebug`가 성공했다. 테스트는 반복하지 않았다.
 - **이전 검증과 구분**: 원본에서 확인한 Emulator 전체 클래스 및 기본 빌드는 이번 분리본 실적으로 집계하지 않았다.
 - Android Studio 연동 Codex를 사용했다. IDE 표시 모델명은 TODO(user).
+
+## 계정 게임 저장 Firestore 규칙 배포 준비 / A3 후속 (2026-11-26)
+
+### Purpose of agent use
+
+계정별 게임 백업 쓰기 권한을 배포 전에 로컬에서 검증한다.
+
+### Key prompts
+
+1. 기본 배포 설정과 백업 Emulator 설정을 구분하고, 프로필 접근을 유지하면서 게임 저장 두 경로의 규칙을 준비해줘.
+2. 기본 설정에서 검증한 규칙과 테스트만 공유하고 운영 배포 여부를 기록해줘.
+
+### Changes and verification
+
+- `firestore.rules`에 본인 계정의 현재 저장 및 최초 완료 이력 생성 조건을 추가했다. 서버 버전 증가, 완료 참조 및 이력의 원자적 저장을 검사한다.
+- 기본 `firebase.json`으로 로컬 Auth·Firestore Emulator(`demo-containment-users`)를 실행했다. 기존 프로필 규칙 검증 19개, `scripts/test-game-backup-rules.mjs`의 게임 백업 검증 23개가 통과했다.
+- 운영에는 미배포이며 실제 운영 규칙과 데이터는 미확인이다.
+
+### Errors and manual fixes
+
+- 규칙 검증 실패나 사용자 수동 수정은 없었다.
+- Android Studio 연동 Codex를 사용했다. IDE 표시 모델명은 TODO(user).

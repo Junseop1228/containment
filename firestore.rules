@@ -22,6 +22,80 @@ service cloud.firestore {
           .hasOnly(['user_id', 'display_name'])
         && validProfile();
     }
-    // All other paths and operations, including game-save subcollections, are denied.
+
+    function backupOwner(uid) {
+      return request.auth != null && request.auth.uid == uid
+        && request.auth.token.firebase.sign_in_provider != 'anonymous';
+    }
+
+    function knownIdentity(data, uid) {
+      return data.user_id == uid && data.local_owner_id is string
+        && data.local_owner_id.size() > 0 && data.backup_schema_version == 1;
+    }
+
+    function currentPath(uid) {
+      return /databases/$(database)/documents/users/$(uid)/game_saves/current;
+    }
+
+    function validReference(data, uid) {
+      let run = data.current_run_id;
+      let archive = getAfter(/databases/$(database)/documents/users/$(uid)/ending_history/$(run)).data;
+      return knownIdentity(archive, uid) && archive.run_id == run
+        && archive.local_owner_id == data.local_owner_id;
+    }
+
+    function validCurrent(data, uid) {
+      let common = ['user_id', 'local_owner_id', 'backup_schema_version', 'source_id',
+        'local_schema_version', 'local_revision', 'current_run_id', 'current_state',
+        'last_start', 'server_version', 'last_backup_request_id', 'request_digest', 'updated_at'];
+      return data.keys().hasAll(common)
+        && knownIdentity(data, uid) && data.source_id is string && data.source_id.size() > 0
+        && data.local_schema_version == 6 && data.local_revision is int && data.local_revision >= 0
+        && data.current_run_id is string && data.current_run_id.size() > 0
+        && (data.last_start == null || data.last_start is map)
+        && data.server_version is int && data.server_version > 0
+        && data.last_backup_request_id is string && data.last_backup_request_id.size() > 0
+        && data.request_digest is string && data.request_digest.matches('^[a-f0-9]{64}$')
+        && data.updated_at == request.time
+        && ((data.current_state == 'active' && data.keys().hasOnly(common.concat(['active_facts']))
+            && data.active_facts is map && data.active_facts.run_id == data.current_run_id)
+          || (data.current_state == 'completed' && data.keys().hasOnly(common.concat(['completed_run_id']))
+            && data.completed_run_id == data.current_run_id && validReference(data, uid)));
+    }
+
+    function validHistory(data, uid, run) {
+      let fields = ['user_id', 'local_owner_id', 'backup_schema_version', 'run_id',
+        'facts', 'trust_score', 'control_score', 'ending_id', 'completed_at_ms'];
+      return data.keys().hasAll(fields) && data.keys().hasOnly(fields)
+        && knownIdentity(data, uid) && data.run_id == run
+        && data.facts is map && data.facts.run_id == run
+        && data.trust_score is int && data.control_score is int
+        && data.ending_id is string && data.completed_at_ms is int && data.completed_at_ms >= 0;
+    }
+
+    function accompaniesCurrent(data, uid) {
+      let path = currentPath(uid);
+      let current = getAfter(path).data;
+      return knownIdentity(current, uid) && current.local_owner_id == data.local_owner_id
+        && current.updated_at == request.time
+        && (!exists(path) || current.server_version == get(path).data.server_version + 1);
+    }
+
+    match /users/{uid}/game_saves/current {
+      allow get: if backupOwner(uid);
+      allow create: if backupOwner(uid) && validCurrent(request.resource.data, uid)
+        && request.resource.data.server_version == 1;
+      allow update: if backupOwner(uid) && validCurrent(request.resource.data, uid)
+        && request.resource.data.server_version == resource.data.server_version + 1
+        && request.resource.data.source_id == resource.data.source_id
+        && request.resource.data.local_owner_id == resource.data.local_owner_id
+        && request.resource.data.local_revision >= resource.data.local_revision;
+    }
+
+    match /users/{uid}/ending_history/{run} {
+      allow read: if backupOwner(uid);
+      allow create: if backupOwner(uid) && validHistory(request.resource.data, uid, run)
+        && accompaniesCurrent(request.resource.data, uid);
+    }
   }
 }
