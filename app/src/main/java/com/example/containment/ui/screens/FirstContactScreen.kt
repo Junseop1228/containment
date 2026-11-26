@@ -55,7 +55,8 @@ fun FirstContactScreen(
     onOpenMessages: () -> Unit,
     onOpenRecorder: () -> Unit,
     onOpenGallery: () -> Unit,
-    onOpenP1Puzzle: () -> Unit
+    onOpenP1Puzzle: () -> Unit,
+    onOpenFinalChoice: (() -> Unit)? = null,
 ) {
     BackHandler(enabled = showNotification, onBack = onDismissNotification)
 
@@ -70,7 +71,8 @@ fun FirstContactScreen(
             onOpenMessages = onOpenMessages,
             onOpenRecorder = onOpenRecorder,
             onOpenGallery = onOpenGallery,
-            onOpenP1Puzzle = onOpenP1Puzzle
+            onOpenP1Puzzle = onOpenP1Puzzle,
+            onOpenFinalChoice = onOpenFinalChoice,
         )
 
         // Notification Overlay on top of actual Game Home

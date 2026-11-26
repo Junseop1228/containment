@@ -27,8 +27,11 @@
 | `gallery_detail/{photoId}` | 사진 상세 화면 (`GalleryDetailScreen`) | `photoId` (String) | 예: `photo_01` |
 | `qr_scan` | QR 코드 스캔 (예정) | 없음 | 카메라 QR 스캔 |
 | `record_detail/{recordId}` | 해금 기록 상세 화면 | `recordId` (String) | 예: `CR-9092-B` |
-| `final_choice` | 최종 선택 화면 | 없음 | 초기화 vs 해제 결단 |
-| `ending/{endingType}` | 엔딩 화면 | `endingType` ("reset" \| "release") | 엔딩 연출 및 완료 |
+| `final_choice` | 최종 선택 화면 (`FinalChoiceScreen`) | 없음 | 기존 최종 진입 조건 충족 후 RESET / RELEASE / SEAL 선택을 저장 |
+| `final_operation` | 최종 조작 안내 (`FinalOperationScreen`) | 없음 | 선택 저장 후 발급한 `FinalOperationRequest`를 보관하고 같은 요청의 실제 조작 성공을 전달 |
+| `ending_result/{runId}` | 엔딩 결과 (`EndingResultScreen`) | `runId` (String) | `confirmFinalOperation`의 `Committed` 후 현재 세션·회차의 `CompletedRun`에서 엔딩과 점수 표시 |
+| `ending_collection` | 엔딩 도감 (`EndingCollectionScreen`) | 없음 | 완료 이력에서 발견한 엔딩을 표시 |
+| `ending_detail/{endingId}` | 엔딩 상세 (`EndingDetailScreen`) | `endingId` (String) | 발견한 엔딩 상세와 재상영 |
 
 ### 1.2 뒤로가기, 진입 목적 구분 및 게임 속 홈 이동 규칙 (Backstack & App Entry Rules)
 - **메시지 앱 진입 목적 및 경로 구분**:

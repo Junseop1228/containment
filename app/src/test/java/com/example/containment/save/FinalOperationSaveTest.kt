@@ -3,7 +3,9 @@ package com.example.containment.save
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
+import com.example.containment.navigation.FinalOperationFlow
 import com.example.containment.story.ChatScore
+import com.example.containment.story.CompletedRun
 import com.example.containment.story.CurrentRun
 import com.example.containment.story.DataStoreProgressStorage
 import com.example.containment.story.EndingId
@@ -139,23 +141,97 @@ class FinalOperationSaveTest {
             assertNull(saves.beginFinalOperation(ready, runId, FinalChoice.RESET))
             assertCommitted(repository.execute(select))
 
-            val request = checkNotNull(saves.beginFinalOperation(ready, runId, FinalChoice.RESET))
+            val flow = FinalOperationFlow(saves, ready, runId) { saves.state.value === ready }
+            flow.prepare(FinalChoice.RESET)
+            val request = checkNotNull(flow.request)
             val before = repository.restoreCommittedRun()
             failNext = true
-            assertTrue(saves.confirmFinalOperation(request, 10) is RunCommandResult.SaveFailed)
+            flow.confirm(request, 10)
+            assertNull(flow.result)
+            flow.deliver { error("Failed save must not navigate") }
             assertEquals(before.revision, repository.committedRevision.value)
             val failed = checkNotNull(repository.runProgress.value)
             assertFalse(failed.currentFacts.evidence.finalOperationCompleted)
             assertTrue(failed.completedRuns.isEmpty())
 
-            assertCommitted(saves.confirmFinalOperation(request, 11))
+            flow.confirm(request, 11)
+            val delivered = mutableListOf<CompletedRun>()
+            flow.deliver { delivered.add(it) }
             val saved = repository.restoreCommittedRun()
+            assertDisplayed(saved.completedRuns.getValue(runId), delivered.single())
             assertEquals(before.revision + 1, saved.revision)
             assertEquals(10L, saved.completedRuns.getValue(runId).completedAtMillis)
             assertTrue(saved.currentFacts.evidence.finalOperationCompleted)
         } finally {
             saves.close()
         }
+    }
+
+    @Test fun navigationUsesCommittedEndingAndDeliversOnce() = runBlocking {
+        val saves = AccountLocalSaves(folder.newFolder())
+        try {
+            val ready = saves.ready(accountA)
+            val repository = ready.repository
+            val runId = repository.restoreCommittedRun().currentFacts.runId
+            val flow = FinalOperationFlow(saves, ready, runId) { saves.state.value === ready }
+
+            flow.prepare(FinalChoice.RESET)
+            assertNull(flow.request)
+            repository.playThroughRequiredRecordsAndChoices(runId)
+            flow.prepare(FinalChoice.RESET)
+            val request = checkNotNull(flow.request)
+            val committedChoice = repository.restoreCommittedRun().currentFacts
+            assertTrue(committedChoice.evidence.requiredProgressCompleted)
+            assertEquals(FinalChoice.RESET, committedChoice.finalChoice)
+            assertFalse(committedChoice.evidence.finalOperationCompleted)
+
+            flow.confirm(request, 12L)
+            flow.confirm(request, 13L)
+            val delivered = mutableListOf<CompletedRun>()
+            flow.deliver { false }
+            repeat(2) { flow.deliver { delivered.add(it) } }
+
+            val stored = repository.restoreCommittedRun().completedRuns.getValue(runId)
+            assertDisplayed(stored, delivered.single())
+            assertEquals(EndingId.LAST_WORDS, stored.ending)
+            assertEquals(ChatScore(trust = 7, control = 10), stored.score)
+            assertEquals(12L, stored.completedAtMillis)
+        } finally {
+            saves.close()
+        }
+    }
+
+    @Test fun navigationRejectsOldOperationAndStaleCommittedResult() = runBlocking {
+        val saves = AccountLocalSaves(folder.newFolder())
+        try {
+            val ready = saves.ready(accountA)
+            val runId = prepare(ready)
+            val flow = FinalOperationFlow(saves, ready, runId) { saves.state.value === ready }
+            flow.prepare(FinalChoice.RESET)
+            val oldOperation = checkNotNull(flow.request)
+            flow.cancel()
+            flow.prepare(FinalChoice.RESET)
+            val currentOperation = checkNotNull(flow.request)
+            flow.confirm(oldOperation, 1L)
+            flow.deliver { error("Canceled operation must not navigate") }
+            assertNull(flow.result)
+
+            flow.confirm(currentOperation, 2L)
+            assertEquals(2L, flow.result?.completedAtMillis)
+            assertCommitted(ready.repository.execute(RunCommand.Start("new-run", runId, "next")))
+            flow.deliver { error("Previous run must not navigate") }
+            saves.select(null)
+            flow.deliver { error("Previous session must not navigate") }
+        } finally {
+            saves.close()
+        }
+    }
+
+    private fun assertDisplayed(stored: CompletedRun, delivered: CompletedRun) {
+        assertEquals(stored.facts.runId, delivered.facts.runId)
+        assertEquals(stored.ending, delivered.ending)
+        assertEquals(stored.score, delivered.score)
+        assertEquals(stored.completedAtMillis, delivered.completedAtMillis)
     }
 
     private suspend fun prepare(ready: AccountSaveState.Ready): String {

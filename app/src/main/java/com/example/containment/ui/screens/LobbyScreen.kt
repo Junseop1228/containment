@@ -76,6 +76,7 @@ fun LobbyScreen(
     onRetryUserProfile: () -> Unit = {},
     guestConsentRequired: Boolean = false,
     onImportGuest: () -> Unit = {},
+    onOpenEndingCollection: (() -> Unit)? = null,
 ) {
     val scrollState = rememberScrollState()
     var showImportDialog by rememberSaveable(user?.uid, guestConsentRequired) {
@@ -496,6 +497,18 @@ fun LobbyScreen(
                         fontSize = 15.sp
                     )
                 }
+            }
+        }
+
+
+        if (onOpenEndingCollection != null) {
+            Spacer(modifier = Modifier.height(12.dp))
+            OutlinedButton(
+                onClick = onOpenEndingCollection,
+                enabled = !isBusy,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("ENDING ARCHIVE", color = TextPrimary)
             }
         }
 

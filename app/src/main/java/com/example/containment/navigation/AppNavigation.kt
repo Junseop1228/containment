@@ -1,6 +1,7 @@
 package com.example.containment.navigation
 
 import android.content.Context
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -29,6 +30,16 @@ import androidx.navigation.navArgument
 import com.example.containment.save.AccountLocalSaves
 import com.example.containment.save.AccountSaveState
 import com.example.containment.story.CurrentRun
+import com.example.containment.save.FinalOperationRequest
+import com.example.containment.story.EndingId
+import com.example.containment.story.FinalProgressAccess
+import com.example.containment.story.FinalProgressRules
+import com.example.containment.ui.screens.EndingCollectionScreen
+import com.example.containment.ui.screens.EndingDetailScreen
+import com.example.containment.ui.screens.EndingResultScreen
+import com.example.containment.ui.screens.FinalChoiceScreen
+import com.example.containment.ui.screens.FinalChoiceUiStatus
+import com.example.containment.ui.screens.FinalOperationScreen
 import com.example.containment.ui.auth.FirebaseGoogleAuthSession
 import com.example.containment.ui.auth.FirebaseUserProfileStore
 import com.example.containment.ui.auth.GoogleTokenResult
@@ -107,6 +118,14 @@ object Routes {
     const val GALLERY = "gallery"
     const val GALLERY_DETAIL = "gallery_detail/{photoId}"
     const val RECORD_DETAIL = "record_detail/{recordId}"
+    const val FINAL_CHOICE = "final_choice"
+    const val FINAL_OPERATION = "final_operation"
+    const val ENDING_RESULT = "ending_result/{runId}"
+    const val ENDING_COLLECTION = "ending_collection"
+    const val ENDING_DETAIL = "ending_detail/{endingId}"
+
+    fun endingResult(runId: String) = "ending_result/${android.net.Uri.encode(runId)}"
+    fun endingDetail(endingId: EndingId) = "ending_detail/${endingId.name}"
 
     fun messagesDetail(conversationId: String) = "messages?conversationId=$conversationId"
     fun recorderDetail(recordingId: String) = "recorder_detail/$recordingId"
@@ -116,6 +135,16 @@ object Routes {
 
 @Composable
 fun AppNavigation(navController: NavHostController? = null) {
+    AppNavigationWithFinalOperation(navController, observeFinalOperation = null)
+}
+
+internal typealias FinalOperationObserver = @Composable (FinalOperationRequest, () -> Unit) -> Unit
+
+@Composable
+internal fun AppNavigationWithFinalOperation(
+    navController: NavHostController?,
+    observeFinalOperation: FinalOperationObserver?,
+) {
     val context = LocalContext.current
     val viewModel: TitleLobbyViewModel = viewModel()
     val saves = remember { AppContainer.localSaves(context) }
@@ -135,6 +164,8 @@ fun AppNavigation(navController: NavHostController? = null) {
         ActualNavHost(
             navController = navController ?: rememberNavController(),
             ready = ready,
+            saves = saves,
+            observeFinalOperation = observeFinalOperation,
             saveState = saveState,
             viewModel = viewModel,
             googleAuth = googleAuth,
@@ -148,6 +179,8 @@ fun AppNavigation(navController: NavHostController? = null) {
 private fun ActualNavHost(
     navController: NavHostController,
     ready: AccountSaveState.Ready?,
+    saves: AccountLocalSaves,
+    observeFinalOperation: FinalOperationObserver?,
     saveState: AccountSaveState,
     viewModel: TitleLobbyViewModel,
     googleAuth: FirebaseGoogleAuthSession,
@@ -161,6 +194,11 @@ private fun ActualNavHost(
     val pendingSave = repository?.pendingSave?.collectAsState()?.value
     val initializationState = repository?.initializationState?.collectAsState()?.value
     val runId = runProgress?.currentFacts?.runId
+    val finalFlow = remember(ready, runId) {
+        if (ready != null && runId != null) {
+            FinalOperationFlow(saves, ready, runId) { viewModel.isCurrent(ready) }
+        } else null
+    }
     val introMessageRead = runProgress?.currentFacts?.introMessageRead == true
     var snapshot by remember(runId) { mutableStateOf(ProgressSnapshot()) }
     LaunchedEffect(runProgress, saveStatus, pendingSave) {
@@ -256,6 +294,17 @@ private fun ActualNavHost(
         }
     }
 
+    fun returnToLobby() {
+        safeNavigate {
+            if (!navController.popBackStack(Routes.LOBBY, inclusive = false)) {
+                navController.navigate(Routes.LOBBY) {
+                    popUpTo(navController.graph.id) { inclusive = false }
+                    launchSingleTop = true
+                }
+            }
+        }
+    }
+
     fun returnHome() {
         if (ready == null || !viewModel.isCurrent(ready)) return
         safeNavigate { navController.popBackStack(Routes.HOME, inclusive = false) }
@@ -330,7 +379,14 @@ private fun ActualNavHost(
                 onConfirmNewGame = { if (ready != null) viewModel.startLocalGame(ready, true) },
                 onRetryAction = {
                     viewModel.onRetryAction()
-                }
+                },
+                onOpenEndingCollection = if (ready != null && viewModel.isCurrent(ready)) {
+                    {
+                        if (viewModel.isCurrent(ready)) {
+                            safeNavigate { navController.navigate(Routes.ENDING_COLLECTION) { launchSingleTop = true } }
+                        }
+                    }
+                } else null,
             )
         }
 
@@ -482,7 +538,10 @@ private fun ActualNavHost(
                             navController.navigate(Routes.PUZZLE_P1) { launchSingleTop = true }
                         }
                     }
-                }
+                },
+                onOpenFinalChoice = if (runProgress?.let(FinalProgressRules::status) == FinalProgressAccess.Available) {
+                    { safeNavigate { navController.navigate(Routes.FINAL_CHOICE) { launchSingleTop = true } } }
+                } else null,
             )
         }
 
@@ -671,6 +730,141 @@ private fun ActualNavHost(
             } else {
                 LaunchedEffect(Unit) {
                     navController.popBackStack(Routes.HOME, inclusive = false)
+                }
+            }
+        }
+
+        composable(Routes.FINAL_CHOICE) { entry ->
+            val flow = finalFlow ?: return@composable
+            val progress = runProgress ?: return@composable
+            val busy = flow.status == FinalChoiceUiStatus.Executing
+            BackHandler(enabled = busy) {}
+            FinalChoiceScreen(
+                status = flow.status,
+                isPrerequisitesMet = FinalProgressRules.status(progress) == FinalProgressAccess.Available,
+                isAlreadyCompleted = progress.current is CurrentRun.Completed,
+                onSelectDirection = { choice ->
+                    scope.launch {
+                        if (navController.currentBackStackEntry === entry) flow.prepare(choice)
+                    }
+                },
+                onNavigateBack = {
+                    if (!busy) {
+                        flow.cancel()
+                        returnHome()
+                    }
+                },
+            )
+            LaunchedEffect(flow.request, entryLifecycleState, lifecycleState) {
+                if (flow.request != null && viewModel.isCurrent(ready) &&
+                    navController.currentBackStackEntry === entry
+                ) {
+                    safeNavigate { navController.navigate(Routes.FINAL_OPERATION) { launchSingleTop = true } }
+                }
+            }
+        }
+
+        composable(Routes.FINAL_OPERATION) { entry ->
+            val flow = finalFlow
+            val request = flow?.request
+            if (flow == null || request == null) {
+                LaunchedEffect(entryLifecycleState, lifecycleState) {
+                    if (navController.currentBackStackEntry === entry) {
+                        safeNavigate { navController.popBackStack() }
+                    }
+                }
+                return@composable
+            }
+
+            fun confirmVerifiedOperation() {
+                scope.launch {
+                    if (navController.currentBackStackEntry === entry) {
+                        flow.confirm(request, System.currentTimeMillis())
+                    }
+                }
+            }
+
+            // C observes the real operation with this request and calls back on verified success.
+            if (flow.result == null && flow.status == FinalChoiceUiStatus.Idle) {
+                key(request) { observeFinalOperation?.invoke(request, ::confirmVerifiedOperation) }
+            }
+            LaunchedEffect(flow.result, entryLifecycleState, lifecycleState) {
+                flow.deliver { completed ->
+                    if (navController.currentBackStackEntry !== entry) false
+                    else safeNavigate {
+                        navController.navigate(Routes.endingResult(completed.facts.runId)) {
+                            popUpTo(Routes.HOME) { inclusive = true }
+                            launchSingleTop = true
+                        }
+                    }
+                }
+            }
+            FinalOperationScreen(
+                choice = request.choice,
+                status = flow.status,
+                onRetrySave = if (flow.status is FinalChoiceUiStatus.Failed) ::confirmVerifiedOperation else null,
+                onCancel = {
+                    if (flow.status != FinalChoiceUiStatus.Executing && flow.result == null) {
+                        safeNavigate {
+                            flow.cancel()
+                            navController.popBackStack()
+                        }
+                    }
+                },
+            )
+        }
+
+        composable(
+            route = Routes.ENDING_RESULT,
+            arguments = listOf(navArgument("runId") { type = NavType.StringType }),
+        ) { entry ->
+            val resultRunId = entry.arguments?.getString("runId")
+            val completed = runProgress?.takeIf { it.current == CurrentRun.Completed(resultRunId.orEmpty()) }
+                ?.completedRuns?.get(resultRunId)
+            if (completed == null || ready == null || !viewModel.isCurrent(ready)) {
+                LaunchedEffect(entryLifecycleState, lifecycleState) { returnToLobby() }
+                return@composable
+            }
+            EndingResultScreen(
+                endingId = completed.ending,
+                completedRun = completed,
+                onViewMyEndings = { endingId ->
+                    safeNavigate {
+                        navController.navigate(Routes.ENDING_COLLECTION) {
+                            popUpTo(Routes.ENDING_RESULT) { inclusive = true }
+                        }
+                        navController.navigate(Routes.endingDetail(endingId))
+                    }
+                },
+                onBackToLobby = ::returnToLobby,
+            )
+        }
+
+        composable(Routes.ENDING_COLLECTION) {
+            if (ready == null || !viewModel.isCurrent(ready)) return@composable
+            EndingCollectionScreen(
+                completedRuns = runProgress?.completedRuns.orEmpty(),
+                onSelectDiscoveredEnding = { endingId ->
+                    safeNavigate { navController.navigate(Routes.endingDetail(endingId)) }
+                },
+                onBackToLobby = ::returnToLobby,
+            )
+        }
+
+        composable(
+            route = Routes.ENDING_DETAIL,
+            arguments = listOf(navArgument("endingId") { type = NavType.StringType }),
+        ) { entry ->
+            if (ready == null || !viewModel.isCurrent(ready)) return@composable
+            val endingId = EndingId.entries.firstOrNull { it.name == entry.arguments?.getString("endingId") }
+            if (endingId != null && runProgress?.completedRuns?.values?.any { it.ending == endingId } == true) {
+                EndingDetailScreen(
+                    endingId = endingId,
+                    onBackToCollection = { safeNavigate { navController.popBackStack() } },
+                )
+            } else {
+                LaunchedEffect(entryLifecycleState, lifecycleState) {
+                    safeNavigate { navController.popBackStack() }
                 }
             }
         }
