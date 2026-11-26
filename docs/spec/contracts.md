@@ -27,8 +27,11 @@
 | `gallery_detail/{photoId}` | 사진 상세 화면 (`GalleryDetailScreen`) | `photoId` (String) | 예: `photo_01` |
 | `qr_scan` | QR 코드 스캔 (예정) | 없음 | 카메라 QR 스캔 |
 | `record_detail/{recordId}` | 해금 기록 상세 화면 | `recordId` (String) | 예: `CR-9092-B` |
-| `final_choice` | 최종 선택 화면 | 없음 | 초기화 vs 해제 결단 |
-| `ending/{endingType}` | 엔딩 화면 | `endingType` ("reset" \| "release") | 엔딩 연출 및 완료 |
+| `final_choice` | 최종 선택 화면 (`FinalChoiceScreen`) | 없음 | RESET / RELEASE / SEAL 3개 방향 결단 |
+| `final_operation/{choice}` | 최종 기기 조작 안내 화면 (`FinalOperationScreen`) | `choice` ("RESET" \| "RELEASE" \| "SEAL") | 선택한 방향의 물리 조작 안내 및 완료 트리거 |
+| `ending_result` | 엔딩 결과 화면 (`EndingResultScreen`) | 없음 | 완료 회차 결과, 추상 아트 연출, 문단별 서사 페이드인, 통계, View My Endings / Back to Lobby |
+| `ending_collection` | 엔딩 도감 목록 화면 (`EndingCollectionScreen`) | 없음 | 로비/홈 진입, RESET/RELEASE/SEAL 계열별 세로 목록, 발견 수, ??? 잠금 카드, debug 9개 엔딩 미리보기 지원 |
+| `ending_detail/{endingId}` | 엔딩 도감 상세 화면 (`EndingDetailScreen`) | `endingId` (String, 예: `"CLEAN_SLATE"`) | 발견한 엔딩 상세, 대표 아트, 서사, 통계, Replay Ending |
 
 ### 1.2 뒤로가기, 진입 목적 구분 및 게임 속 홈 이동 규칙 (Backstack & App Entry Rules)
 - **메시지 앱 진입 목적 및 경로 구분**:
@@ -50,6 +53,12 @@
   - 퍼즐 화면 활성화 시 C군 센서 리스너가 등록되며, 중단/이탈 시 즉시 해제됨.
   - 뒤로가기 또는 [중단] 버튼 탭 시 C군에 `Aborted` 이벤트를 전달하고 진행 중인 유지 타이머를 초기화한 후 이전 화면(`home`)으로 복귀.
   - 퍼즐 재진입 시 이전 진행 유지 타이머는 초기화되며 해당 퍼즐의 1구간부터 다시 시작.
+- **최종 선택 및 엔딩 화면 규칙 (`final_choice`, `final_operation`, `ending_*`)**:
+  - **최종 선택 (`final_choice`)**: RESET / RELEASE / SEAL 3개 방향을 제시한다. 방향 선택 시 `final_operation/{choice}`로 이동하며, 이 시점에는 `SelectFinal`을 저장하지 않는 잠정 UI 상태다. 뒤로가기/취소 시 `final_choice`로 복귀해 다른 방향을 고를 수 있다.
+  - **조작 안내 (`final_operation`)**: 구체적 기기 조작 안내 화면이다. 실제 조작 성공(또는 debug completion trigger) 시 `SelectFinal(choice)` 및 `Complete(choice, timestamp)`를 순차 확정하여 저장하고 `ending_result`로 이동한다 (`popUpTo(home)` 적용).
+  - **엔딩 결과 (`ending_result`)**: 저장이 확정된 `CompletedRun` 결과를 표시한다. 문단별 페이드인 서사 연출, Skip 지원, 통계, `View My Endings` / `Back to Lobby` 버튼을 제공한다. 신뢰·통제 점수는 노출하지 않으며 New Game 버튼은 두지 않는다. 시스템 뒤로가기 시 `lobby`로 이동한다.
+  - **View My Endings 탭 시**: `ending_collection` 이동 후 해당 `ending_detail/{endingId}`를 차례로 열어 상세에서 뒤로가기 시 전체 도감으로 복귀하는 경로를 구성한다.
+  - **엔딩 도감 (`ending_collection` / `ending_detail`)**: 발견한 엔딩만 상세 열람과 `Replay Ending` 연출 재생을 허용한다. 미발견 항목은 `???` 잠금 카드로 표시하며 상세 진입을 차단한다. 도감 열람과 연출 재상영은 진행 저장이나 완료 이력을 변경하지 않는다.
 
 ### 1.3 메시지 수신 시각 및 데이터 계약 (Message Arrival Timestamp)
 - **수신 시각 기록**: 새 게임 내 메시지 수신 시 최초 수신 시각(`System.currentTimeMillis()`)을 기록하고, 대화 목록과 상세 화면에서 동일한 시각 데이터를 공유함.

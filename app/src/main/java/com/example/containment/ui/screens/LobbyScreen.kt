@@ -70,6 +70,7 @@ fun LobbyScreen(
     gameActionsEnabled: Boolean = true,
     userProfileStatus: UserProfileStatus = UserProfileStatus.Idle,
     onRetryUserProfile: () -> Unit = {},
+    onOpenEndingCollection: (() -> Unit)? = null,
 ) {
     val scrollState = rememberScrollState()
 
@@ -460,6 +461,27 @@ fun LobbyScreen(
                         fontFamily = FontFamily.SansSerif,
                         fontWeight = FontWeight.Bold,
                         fontSize = 15.sp
+                    )
+                }
+            }
+
+            if (onOpenEndingCollection != null) {
+                Spacer(modifier = Modifier.height(12.dp))
+                OutlinedButton(
+                    onClick = onOpenEndingCollection,
+                    enabled = !isBusy,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, BorderDark)
+                ) {
+                    Text(
+                        text = "ENDING ARCHIVE",
+                        color = TextPrimary,
+                        fontFamily = FontFamily.SansSerif,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 14.sp
                     )
                 }
             }

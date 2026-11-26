@@ -27,6 +27,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.example.containment.BuildConfig
 import com.example.containment.story.DataStoreProgressStorage
 import com.example.containment.ui.auth.FirebaseGoogleAuthSession
 import com.example.containment.ui.auth.FirebaseUserProfileStore
@@ -65,6 +66,16 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
+import com.example.containment.story.CurrentRun
+import com.example.containment.story.EndingId
+import com.example.containment.story.FinalChoice
+import com.example.containment.ui.screens.EndingCollectionScreen
+import com.example.containment.ui.screens.EndingDetailScreen
+import com.example.containment.ui.screens.EndingResultScreen
+import com.example.containment.ui.screens.FinalChoiceScreen
+import com.example.containment.ui.screens.FinalChoiceStateHolder
+import com.example.containment.ui.screens.FinalOperationScreen
+
 val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "progress_data")
 
 object AppContainer {
@@ -96,11 +107,18 @@ object Routes {
     const val GALLERY = "gallery"
     const val GALLERY_DETAIL = "gallery_detail/{photoId}"
     const val RECORD_DETAIL = "record_detail/{recordId}"
+    const val FINAL_CHOICE = "final_choice"
+    const val FINAL_OPERATION = "final_operation/{choice}"
+    const val ENDING_RESULT = "ending_result"
+    const val ENDING_COLLECTION = "ending_collection"
+    const val ENDING_DETAIL = "ending_detail/{endingId}"
 
     fun messagesDetail(conversationId: String) = "messages?conversationId=$conversationId"
     fun recorderDetail(recordingId: String) = "recorder_detail/$recordingId"
     fun galleryDetail(photoId: String) = "gallery_detail/$photoId"
     fun recordDetail(recordId: String) = "record_detail/$recordId"
+    fun finalOperation(choice: FinalChoice) = "final_operation/${choice.name}"
+    fun endingDetail(endingId: EndingId) = "ending_detail/${endingId.name}"
 }
 
 @Composable
@@ -332,6 +350,9 @@ private fun ActualNavHost(
                 },
                 onRetryAction = {
                     viewModel.onRetryAction()
+                },
+                onOpenEndingCollection = {
+                    safeNavigate { navController.navigate(Routes.ENDING_COLLECTION) }
                 }
             )
         }
@@ -478,6 +499,11 @@ private fun ActualNavHost(
                         if (canAccessP1) {
                             navController.navigate(Routes.PUZZLE_P1) { launchSingleTop = true }
                         }
+                    }
+                },
+                onOpenFinalChoice = {
+                    safeNavigate {
+                        navController.navigate(Routes.FINAL_CHOICE)
                     }
                 }
             )
@@ -660,6 +686,166 @@ private fun ActualNavHost(
             } else {
                 LaunchedEffect(Unit) {
                     navController.popBackStack(Routes.HOME, inclusive = false)
+                }
+            }
+        }
+
+        composable(Routes.FINAL_CHOICE) {
+            val screenRunId = rememberSaveable { runId.orEmpty() }
+            val finalStateHolder = remember(screenRunId) { FinalChoiceStateHolder(repository, screenRunId) }
+            val finalStatus by finalStateHolder.status.collectAsState()
+
+            val currentRun = runProgress?.current
+            val isAlreadyCompleted = currentRun is CurrentRun.Completed
+            val isPrerequisitesMet = runProgress?.currentFacts?.evidence?.requiredProgressCompleted == true
+
+            FinalChoiceScreen(
+                status = finalStatus,
+                isPrerequisitesMet = isPrerequisitesMet,
+                isAlreadyCompleted = isAlreadyCompleted,
+                onSelectDirection = { choice ->
+                    finalStateHolder.selectTentativeChoice(choice)
+                    safeNavigate {
+                        navController.navigate(Routes.finalOperation(choice))
+                    }
+                },
+                onNavigateBack = {
+                    safeNavigate {
+                        if (!navController.popBackStack()) {
+                            navController.navigate(Routes.HOME) { launchSingleTop = true }
+                        }
+                    }
+                }
+            )
+        }
+
+        composable(
+            route = Routes.FINAL_OPERATION,
+            arguments = listOf(navArgument("choice") { type = NavType.StringType })
+        ) { backStackEntry ->
+            val choiceStr = backStackEntry.arguments?.getString("choice")
+            val choice = runCatching { FinalChoice.valueOf(choiceStr.orEmpty()) }.getOrNull()
+
+            if (choice != null) {
+                val screenRunId = rememberSaveable { runId.orEmpty() }
+                val finalStateHolder = remember(screenRunId) { FinalChoiceStateHolder(repository, screenRunId) }
+                val finalStatus by finalStateHolder.status.collectAsState()
+
+                FinalOperationScreen(
+                    choice = choice,
+                    status = finalStatus,
+                    onOperationSuccess = {
+                        scope.launch {
+                            val success = finalStateHolder.completeChoiceOperation(choice)
+                            if (success) {
+                                safeNavigate {
+                                    navController.navigate(Routes.ENDING_RESULT) {
+                                        popUpTo(Routes.HOME) { inclusive = true }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    onDebugPreviewWithoutSave = {
+                        safeNavigate {
+                            navController.navigate(Routes.ENDING_RESULT)
+                        }
+                    },
+                    onCancel = {
+                        finalStateHolder.resetStatus()
+                        safeNavigate {
+                            if (!navController.popBackStack(Routes.FINAL_CHOICE, inclusive = false)) {
+                                navController.navigate(Routes.FINAL_CHOICE) { launchSingleTop = true }
+                            }
+                        }
+                    }
+                )
+            } else {
+                LaunchedEffect(Unit) {
+                    if (!navController.popBackStack(Routes.FINAL_CHOICE, inclusive = false)) {
+                        navController.navigate(Routes.HOME) { launchSingleTop = true }
+                    }
+                }
+            }
+        }
+
+        composable(Routes.ENDING_RESULT) {
+            val currentRun = runProgress?.current
+            val completedRun = if (currentRun is CurrentRun.Completed) {
+                runProgress?.completedRuns?.get(currentRun.runId)
+            } else {
+                runProgress?.completedRuns?.get(runId.orEmpty())
+            }
+
+            val displayEndingId = completedRun?.ending ?: EndingId.CLEAN_SLATE
+
+            EndingResultScreen(
+                endingId = displayEndingId,
+                completedRun = completedRun,
+                isReplay = false,
+                onViewMyEndings = { targetEndingId ->
+                    safeNavigate {
+                        navController.navigate(Routes.ENDING_COLLECTION) {
+                            popUpTo(Routes.LOBBY) { inclusive = false }
+                        }
+                        navController.navigate(Routes.endingDetail(targetEndingId))
+                    }
+                },
+                onBackToLobby = {
+                    safeNavigate {
+                        if (!navController.popBackStack(Routes.LOBBY, inclusive = false)) {
+                            navController.navigate(Routes.LOBBY) { launchSingleTop = true }
+                        }
+                    }
+                }
+            )
+        }
+
+        composable(Routes.ENDING_COLLECTION) {
+            val completedRuns = runProgress?.completedRuns ?: emptyMap()
+
+            EndingCollectionScreen(
+                completedRuns = completedRuns,
+                onSelectDiscoveredEnding = { endingId ->
+                    safeNavigate {
+                        navController.navigate(Routes.endingDetail(endingId))
+                    }
+                },
+                onBackToLobby = {
+                    safeNavigate {
+                        if (!navController.popBackStack(Routes.LOBBY, inclusive = false)) {
+                            navController.navigate(Routes.LOBBY) { launchSingleTop = true }
+                        }
+                    }
+                }
+            )
+        }
+
+        composable(
+            route = Routes.ENDING_DETAIL,
+            arguments = listOf(navArgument("endingId") { type = NavType.StringType })
+        ) { backStackEntry ->
+            val endingStr = backStackEntry.arguments?.getString("endingId")
+            val endingId = runCatching { EndingId.valueOf(endingStr.orEmpty()) }.getOrNull()
+            val completedRuns = runProgress?.completedRuns ?: emptyMap()
+            val isDiscovered = endingId != null && completedRuns.values.any { it.ending == endingId }
+
+            if (endingId != null && (isDiscovered || BuildConfig.DEBUG)) {
+                EndingDetailScreen(
+                    endingId = endingId,
+                    onBackToCollection = {
+                        safeNavigate {
+                            if (!navController.popBackStack(Routes.ENDING_COLLECTION, inclusive = false)) {
+                                navController.navigate(Routes.ENDING_COLLECTION) { launchSingleTop = true }
+                            }
+                        }
+                    }
+                )
+            } else {
+                LaunchedEffect(Unit) {
+                    if (!navController.popBackStack(Routes.ENDING_COLLECTION, inclusive = false)) {
+                        navController.navigate(Routes.LOBBY) { launchSingleTop = true }
+                    }
                 }
             }
         }
