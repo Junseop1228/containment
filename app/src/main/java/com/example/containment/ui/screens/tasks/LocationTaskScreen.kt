@@ -297,7 +297,7 @@ private fun getGuidanceText(state: LocationTaskUiState): String {
         LocationTaskUiState.Unavailable -> "Unable to acquire current location fix."
         LocationTaskUiState.MockLocationRejected -> "Mock location detected. Please use genuine GPS location."
         is LocationTaskUiState.AccuracyTooLow -> "Location accuracy is too low. Move outdoors or near a window."
-        is LocationTaskUiState.Outside -> "You are not at Frontier Hall. Move closer to Frontier Hall 1F."
+        is LocationTaskUiState.Outside -> "You are about ${kotlin.math.round(state.distanceMeters).toInt()} m from Frontier Hall. Move closer and check again."
         LocationTaskUiState.InvalidInput -> "Invalid location reading received."
         is LocationTaskUiState.RecordFailed -> "Failed to save location clue: ${state.message}"
         is LocationTaskUiState.NotAccepted -> "Location clue rejected: ${state.reason}"

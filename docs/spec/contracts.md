@@ -26,7 +26,7 @@
 | `gallery` | 갤러리 앱 목록 화면 (`GalleryListScreen`) | 없음 | 가상 OS 갤러리 추억 회상 (P3 연동) |
 | `gallery_detail/{photoId}` | 사진 상세 화면 (`GalleryDetailScreen`) | `photoId` (String) | 예: `photo_01` |
 | `qr_scan` | QR 코드 스캔 (예정) | 없음 | 카메라 QR 스캔 |
-| `task/location` | 위치 과제 화면 (`LocationTaskScreen`) | 없음 | 비고: 진입점은 B군과 협의 예정 |
+| `task/location` | 위치 과제 화면 (`LocationTaskScreen`) | 없음 | 진입점은 B군과 협의 예정 |
 | `record_detail/{recordId}` | 해금 기록 상세 화면 | `recordId` (String) | 예: `CR-9092-B` |
 | `final_choice` | 최종 선택 화면 (`FinalChoiceScreen`) | 없음 | RESET / RELEASE / SEAL 3개 방향 결단 |
 | `final_operation/{choice}` | 최종 기기 조작 안내 화면 (`FinalOperationScreen`) | `choice` ("RESET" \| "RELEASE" \| "SEAL") | 선택한 방향의 물리 조작 안내 및 완료 트리거 |
