@@ -26,6 +26,7 @@
 | `gallery` | 갤러리 앱 목록 화면 (`GalleryListScreen`) | 없음 | 가상 OS 갤러리 추억 회상 (P3 연동) |
 | `gallery_detail/{photoId}` | 사진 상세 화면 (`GalleryDetailScreen`) | `photoId` (String) | 예: `photo_01` |
 | `qr_scan` | QR 코드 스캔 (예정) | 없음 | 카메라 QR 스캔 |
+| `task/location` | 위치 과제 화면 (`LocationTaskScreen`) | 없음 | 비고: 진입점은 B군과 협의 예정 |
 | `record_detail/{recordId}` | 해금 기록 상세 화면 | `recordId` (String) | 예: `CR-9092-B` |
 | `final_choice` | 최종 선택 화면 (`FinalChoiceScreen`) | 없음 | RESET / RELEASE / SEAL 3개 방향 결단 |
 | `final_operation/{choice}` | 최종 기기 조작 안내 화면 (`FinalOperationScreen`) | `choice` ("RESET" \| "RELEASE" \| "SEAL") | 선택한 방향의 물리 조작 안내 및 완료 트리거 |
@@ -476,6 +477,7 @@ val saved = repository.isWipEventSaved(screenRunId, event)
 
 ### 결과와 요청 문맥
 - 제안된 `OptionalTaskEvent`(sealed type, `judge/`)의 결과 종류는 `LocationClueCompleted`, `WeatherClueUnlocked`, `ExternalRecordLinked(otherUid: String)`이다. 아래 식별자와 수신 검사는 후속 연결 요구사항이다. 이 문서 변경은 이벤트 타입이나 저장 경로를 추가하지 않는다.
+- `LocationClueCompleted`는 화면 진입 시 보관한 `runId` 기준 `RunCommand.ConfirmCondition(runId, LOCATION_TASK)` 명령으로 진행 저장소에 전달된다. 날씨 및 QR 결과는 아직 연결되지 않았다.
 - `LocationClueCompleted`는 요청 시작 당시의 `runId`에 귀속한다. 수신 시 그 회차가 여전히 활성인지 확인한다. 계정에 귀속된 작업은 시작 때 캡처한 UID와 인증 세션까지 대조한다. 계정 전환 또는 재로그인 뒤 도착한 이전 세션의 결과는 현재 계정에 적용하지 않는다.
 - `WeatherClueUnlocked`와 `ExternalRecordLinked`는 요청 시작 당시 UID의 계정 영구 원장에 검증 근거와 함께 보존한다. 수신 시 같은 UID와 세션을 확인한다. `otherUid`는 검증된 상대 식별자이며 요청 계정 UID와 구분한다. 회차 `evidence`는 해당 회차에 채택한 근거이며 계정 원장으로 자동 승격하지 않는다.
 - 동일 결과 재전달과 저장 재시도의 멱등성은 A군 저장 수신부가 보장한다. 위치는 회차와 단서, 날씨는 소유 UID와 단서, 타인 연결은 소유 UID와 검증된 상대 식별자를 기준으로 중복을 확인한다. 최종 이벤트 형식과 검증 근거는 연결 PR에서 확정한다.
