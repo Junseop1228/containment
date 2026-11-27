@@ -487,3 +487,37 @@ story 전체 테스트와 assembleDebug exit 0 / 49s. 추가 저장·코덱 검�
 2026-11-22 사용자가 "로그인은 되고 유저저장도 되는데" 및 "로그인은 확인했어"라고 보고했다. Google 로그인과 Firestore users 문서 저장은 사용자 확인 PASS로 갱신한다. 기기/OS, 로그아웃·재실행·회전·오프라인·계정 전환·실서버 접근 규칙 검증은 추가 보고가 없어 TODO(user)를 유지한다.
 
 실제 계정에서 New Game이 진행되지 않는 점은 개발 세션 전용 `canUseLocalSave` 제한으로 확인했다. 이 PR은 인증/프로필만 연결하며 진행 잠금 해제를 구현하지 않는다. A군 저장 준비 API와 B군 UI 후속 연결은 `docs/spec/account-save-handoff.md` 체크리스트로 인수인계한다.
+
+## 2026-11-27 TASK-B1-08 홈 날씨 카드 및 런처 아이콘 변경 점검
+
+- 점검 대상: `feature/weather-map-ui`의 미커밋 변경과 사용자가 제공한 두 에이전트 작업 기록. 구현 코드는 수정하지 않았다.
+- 실행: `:app:testDebugUnitTest :app:assembleDebug --console=plain` → BUILD SUCCESSFUL. XML 집계 272 tests / 0 failures / 0 errors / 0 skipped. `HomeWeatherViewModelTest` 9개 전부 PASS.
+- `git diff --check` 통과. 아이콘의 Manifest 및 adaptive XML 참조가 새 리소스와 연결되며 삭제된 drawable을 참조하는 XML은 발견되지 않았다. 실제 런처의 마스크·테마 아이콘 표시는 미확인이다.
+
+| 기준 | 자동 검증 및 코드 점검 | 결과 | 실기기 확인 절차 |
+| --- | --- | --- | --- |
+| AC-B1-08-01 최초 조회·상태 | Initial, 성공, 오프라인, 최초 조회 중복 방지 테스트 PASS. Navigation의 최초 조회 연결 코드 확인. 실제 카드 렌더링은 manual | PASS(단위); TODO(user) | 온라인으로 홈 최초 진입하여 Loading 후 기온 표시 확인. 오프라인으로 새 홈 진입하여 Error/Retry 확인 |
+| AC-B1-08-02 표시·재시도 | 성공 값 및 실패 후 재시도 테스트 PASS. 기온·시각·Seoul 및 Refresh/Retry 연결 코드 확인. WeatherClient 요청은 Asia/Seoul 사용 | PASS(단위); TODO(user) | API 관측 시각과 카드 시각 비교. 네트워크 차단 후 Retry, 복구 후 Retry로 기온 표시 복귀 확인 |
+| AC-B1-08-03 재조회·중복·회전 | 재조회 성공/실패 후 최종 값 보존 및 요청 중 중복 차단 테스트 PASS. 재조회 대기 중 isRefreshing/기존 값 보존과 실제 회전은 기존 테스트에서 확인하지 않음 | 부분 검증; TODO(user) | 성공 후 느린 네트워크에서 Refresh하여 이전 값과 Updating 표시 확인. 연속 탭 후 중복 요청 부재 확인. 화면 회전 및 다른 화면에서 홈 복귀 후 요청 횟수·상태 유지 확인 |
+
+검토 사항:
+
+1. `HomeWeatherCard.kt`의 관측 시각과 `Update failed`는 weight 없는 동일 Row에 있다. 좁은 폭/큰 글꼴에서 앞 Text가 가용 폭을 소진하면 실패 문구가 표시될 공간이 없어진다. Column/FlowRow 등으로 두 정보를 모두 표시하도록 보완이 필요하다. 실기기에서 글꼴을 최대로 설정하고 성공 조회 후 네트워크를 끊어 Refresh하여 확인한다.
+2. `testRefresh_PreservesLastSuccessData_AndUpdatesOnNewSuccess`는 즉시 완료되는 응답을 사용하고 최종 상태만 검사한다. 두 번째 요청을 지연시키고 대기 중 기존 기온·시각 및 isRefreshing=true, 중복 호출 무시, 완료 후 해제를 확인하는 테스트가 필요하다.
+3. 아이콘 교체는 TASK-B1-08 카드 범위에 포함되지 않는다. 프로젝트의 한 작업당 한 변경 규칙에 맞춰 별도 작업/커밋으로 분리하고, 실제 런처에서 일반·원형 마스크와 지원 기기의 테마 아이콘을 확인한다. 결과는 TODO(user).
+
+실기기 확인은 수행하지 않았다. 검토 후 `agent-log` 스킬로 주간 개인 로그에 기록한다.
+
+## 2026-11-27 TASK-B1-08 홈 날씨 카드 보완 검증
+
+- 기준: `feature/weather-map-ui` 미커밋 보완 작업 트리.
+- 실행: `:app:testDebugUnitTest :app:assembleDebug --console=plain` → BUILD SUCCESSFUL. XML 집계 271 tests / 0 failures / 0 errors / 0 skipped. `HomeWeatherViewModelTest` 11개 단위 테스트 전체 PASS.
+- `git diff --check` 통과.
+- C군 `weather/` 패키지 및 아이콘 리소스 미수정.
+
+| 기준 | 자동 검증 및 코드 점검 | 결과 | 실기기 확인 절차 |
+| --- | --- | --- | --- |
+| AC-B1-08-01 최초 조회·상태 | Initial, Loading, Success, Error 상태 구분 및 최초 조회 중복 방지 테스트 PASS. | PASS(단위); TODO(user) | 온라인으로 홈 최초 진입하여 Loading 후 기온 표시 확인. 오프라인으로 새 홈 진입하여 Error/Retry 확인 |
+| AC-B1-08-02 표시·재시도 | 기온·관측시각·"Seoul" 표시 및 실패 후 Retry/성공 후 Refresh 테스트 PASS. | PASS(단위); TODO(user) | API 관측 시각과 카드 시각 비교. 네트워크 차단 후 Retry, 복구 후 Retry로 기온 표시 복귀 확인 |
+| AC-B1-08-03 재조회·중복·회전 | 재조회 대기 중 이전 값(temperatureC/observedAt) 유지, `isRefreshing = true`, 이전 `refreshError` 초기화 및 대기 중 중복 `fetchWeather()` 차단 검증. 지연 응답 성공 시 새 값 반영, 실패 시 이전 값 보존 및 `refreshError` 설정 검증. | PASS(단위); TODO(user) | 성공 후 네트워크 지연 상황에서 Refresh하여 이전 값과 Updating 표시 확인. 연속 탭 후 중복 요청 부재 확인. 화면 회전 및 홈 복귀 후 상태 유지 확인 |
+| 레이아웃 잘림 방지 (작은 화면/큰 글꼴) | `HomeWeatherCard.kt`에서 관측 시각과 `Update failed` 안내를 `Column` 구조로 배치하여 좁은 화면/큰 fontScale에서도 실패 문구가 잘리지 않도록 개선. `HomeWeatherCardRefreshErrorSmallScreenPreview` (`widthDp = 280`, `fontScale = 1.5f`) 추가. | PASS(Preview/코드); TODO(user) | 실기기에서 글꼴 크기 최대로 설정 후 성공 조회 -> 네트워크 차단 -> Refresh 실행하여 관측 시각과 Update failed 문구가 모두 잘림 없이 표시되는지 확인 |

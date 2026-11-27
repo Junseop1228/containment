@@ -16,6 +16,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.preferencesDataStore
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
 import androidx.lifecycle.repeatOnLifecycle
@@ -40,9 +41,15 @@ import com.example.containment.story.ProgressSnapshot
 import com.example.containment.story.PuzzleId
 import com.example.containment.story.RecordId
 import com.example.containment.story.WipAccessRules
+import androidx.lifecycle.ViewModelProvider
 import com.example.containment.ui.screens.FirstContactScreen
 import com.example.containment.ui.screens.FirstMessageUiState
+import com.example.containment.ui.screens.HomeWeatherUiState
+import com.example.containment.ui.screens.HomeWeatherViewModel
 import com.example.containment.ui.screens.IntroScreen
+import com.example.containment.weather.AndroidNetworkStatusChecker
+import com.example.containment.weather.HttpUrlConnectionTransport
+import com.example.containment.weather.WeatherClient
 import com.example.containment.ui.screens.LobbyScreen
 import com.example.containment.ui.screens.savedProgressSnapshot
 import com.example.containment.ui.screens.MessageDisplayStateHolder
@@ -436,7 +443,25 @@ private fun ActualNavHost(
         }
 
         composable(Routes.HOME) { homeEntry ->
+            val context = LocalContext.current
+            val weatherClient = remember(context) {
+                WeatherClient(
+                    networkStatusChecker = AndroidNetworkStatusChecker(context.applicationContext),
+                    httpTransport = HttpUrlConnectionTransport()
+                )
+            }
+            val weatherViewModel: HomeWeatherViewModel = viewModel(
+                factory = object : ViewModelProvider.Factory {
+                    @Suppress("UNCHECKED_CAST")
+                    override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                        return HomeWeatherViewModel(weatherClient) as T
+                    }
+                }
+            )
+            val weatherState by weatherViewModel.state.collectAsState()
+
             LaunchedEffect(homeEntry) {
+                weatherViewModel.fetchWeatherIfNeeded()
                 homeEntry.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
                     if (firstMessage.arrivedAtMillis == null) {
                         delay(300)
@@ -466,6 +491,8 @@ private fun ActualNavHost(
                 p1Completed = snapshot.progress.p1Completed,
                 p2Completed = snapshot.progress.p2Completed,
                 p3Completed = snapshot.progress.p3Completed,
+                weatherState = weatherState,
+                onRefreshWeather = weatherViewModel::fetchWeather,
                 onDismissNotification = { firstMessage = firstMessage.dismissBanner() },
                 onOpenNotification = {
                     safeNavigate {
