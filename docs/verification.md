@@ -521,3 +521,180 @@ story 전체 테스트와 assembleDebug exit 0 / 49s. 추가 저장·코덱 검�
 | AC-B1-08-02 표시·재시도 | 기온·관측시각·"Seoul" 표시 및 실패 후 Retry/성공 후 Refresh 테스트 PASS. | PASS(단위); TODO(user) | API 관측 시각과 카드 시각 비교. 네트워크 차단 후 Retry, 복구 후 Retry로 기온 표시 복귀 확인 |
 | AC-B1-08-03 재조회·중복·회전 | 재조회 대기 중 이전 값(temperatureC/observedAt) 유지, `isRefreshing = true`, 이전 `refreshError` 초기화 및 대기 중 중복 `fetchWeather()` 차단 검증. 지연 응답 성공 시 새 값 반영, 실패 시 이전 값 보존 및 `refreshError` 설정 검증. | PASS(단위); TODO(user) | 성공 후 네트워크 지연 상황에서 Refresh하여 이전 값과 Updating 표시 확인. 연속 탭 후 중복 요청 부재 확인. 화면 회전 및 홈 복귀 후 상태 유지 확인 |
 | 레이아웃 잘림 방지 (작은 화면/큰 글꼴) | `HomeWeatherCard.kt`에서 관측 시각과 `Update failed` 안내를 `Column` 구조로 배치하여 좁은 화면/큰 fontScale에서도 실패 문구가 잘리지 않도록 개선. `HomeWeatherCardRefreshErrorSmallScreenPreview` (`widthDp = 280`, `fontScale = 1.5f`) 추가. | PASS(Preview/코드); TODO(user) | 실기기에서 글꼴 크기 최대로 설정 후 성공 조회 -> 네트워크 차단 -> Refresh 실행하여 관측 시각과 Update failed 문구가 모두 잘림 없이 표시되는지 확인 |
+## 2026-11-25 엔딩 브랜치 main 반영 및 디자인 현황 점검
+
+- `feature/task-b3-03-ending-screens`를 `origin/main`의 `1d8582e`까지 fast-forward했다. 기존 미커밋 작업은 stash `7bbe89e240fe00084201e65b3f27e5cc1db714da`로 보관한 뒤 충돌 없이 복원했으며 백업은 유지한다. main이 엔딩 브랜치의 조상인지 확인했다.
+- 제품 코드는 변경하지 않았다. 화면 진행도는 소스 검토 기준이며 실제 렌더링·실기기 디자인 검증은 수행하지 않았다.
+- `:app:testDebugUnitTest :app:assembleDebug --console=plain` 실행: `:app:assembleDebug`는 완료됐으나 `:app:compileDebugUnitTestKotlin`이 실패해 전체 명령은 BUILD FAILED다. `EndingNavigationTest`가 참조하는 finalOperation/endingDetail과 엔딩 경로 상수가 현재 Routes에 없다. 이번 실행에서는 테스트가 수행되지 않았으며 이전 220개 통과 결과로 대체하지 않는다.
+- 현재 미커밋 작업에는 화면 5종과 메타데이터·서사·통계 상태·테스트가 있으나 Navigation과 로비 진입 연결은 없다. 기존 Home의 최종 선택 콜백은 기본 null이다.
+- 디자인은 텍스트 중심의 공통 화면 골격 단계다. 9개 영어 서사 초안, 3계열 색상, 계열별 세로 도감, ??? 잠금 표시가 있다. 대표 이미지·엔딩별 장면 연출은 없고 결과 화면은 3.5초 뒤 통계/버튼을 보여주는 공통 구성이다.
+
+| 기준 | 확인 방법 및 결과 | 실기기 상태 |
+| --- | --- | --- |
+| AC-B3-01 확정 전 취소 시 탐색 계속 | 코드 검토: 조작 전 SelectFinal 저장과 저장 중 시스템 뒤로가기 미차단 문제 유지. 새 실행은 테스트 컴파일 실패로 자동 검증 불가 | TODO(user): 연결 복구 후 선택 → 안내 → 취소 → 다른 선택 → 탐색 복귀 확인 |
+| AC-B3-02 엔딩 재실행 후 저장 상태와 일치 | 코드 검토: 엔딩 경로·로비 연결 없음. 상세 Replay는 임의 ChatScore(7, 7)를 생성하며 remember 상태의 회전 복원도 미검증 | TODO(user): 연결 복구 후 완료 회차 재실행·도감 재생·회전에서 결과/이력 불변 확인 |
+| AC-B3-03 발표 자료와 제출 빌드 동작 일치 | 이번 디자인 현황 점검 범위 외 | TODO(user): 제출 시 발표 자료와 빌드 비교 |
+
+### 사용자 디자인 결정
+
+- 엔딩별 대표 이미지와 서서히 나타나는 서사를 중심으로 보완한다.
+- 신뢰·통제 점수는 플레이어에게 표시하지 않는다. 서사와 플레이어 통계만 보여준다.
+- 도감은 RESET / RELEASE / SEAL 계열별 3개씩, 제목과 설명 중심의 세로 목록을 유지한다.
+- 이미지 화풍과 서사 표시/진행 방식은 추가 질문 중이며 아직 구현하지 않는다.
+- 실제 기기 조작 방식과 Firebase 통계 데이터·조회 연결은 기존 합의대로 후속 범위다. PR에 미연결 상태를 명시한다.
+- 점검 결과와 후속 작업 완료 후 `agent-log` 기록을 안내한다.
+
+## 2026-11-25 TASK-B3-01~03 엔딩 화면·내비게이션 보완 검증
+
+- 실행: `:app:testDebugUnitTest :app:assembleDebug --console=plain` → BUILD SUCCESSFUL. 260개 단위 테스트 전체 통과 (0 failures / 0 skipped).
+- `git diff --check` 통과.
+
+| AC/INT ID | 검증 내용 | 실제 결과 | 통과 | 남은 실기기 확인 |
+| --- | --- | --- | --- | --- |
+| AC-B3-01 확정 전 취소 시 탐색 계속 | `FinalChoiceStateHolderTest`가 잠정 선택 후 finalChoice 미저장과 성공 후 완료 저장을 확인함. 실제 화면 진입점은 미연결이고 저장 중 시스템 뒤로가기 차단도 없음 | 부분 검증 | TODO(user): 진입점 연결 후 선택 → 안내 → 취소 → 다른 선택 → 탐색 복귀 확인 |
+| AC-B3-02 엔딩 재실행 후 저장 상태와 일치 | Continue의 restoreTrigger=null 유지. Replay는 가짜 CompletedRun을 생성하고 종료/Skip 후 상세 자동 복귀하지 않음 | 미충족(코드 검토) | TODO(user): 완료 회차 재실행과 도감 재생·회전·이력 불변 확인 |
+| AC-B3-03 발표 자료와 제출 빌드 동작 일치 | 공식 작업 카드의 의미를 유지함. 이번 UI 검토에서는 발표 자료를 확인하지 않음 | 범위 외/미검증 | TODO(user): 제출 전 자료와 빌드 비교 |
+| 추가 검토: 화면 경로·디자인 | 경로 문자열/카탈로그 테스트 통과. 9개 Canvas 아트·점수 비공개·문단 UI 확인. 페이드/탭 진행과 NavHost 실제 동작은 테스트하지 않음 | 부분 검증 | TODO(user): 진입·문단 중간 탭·Skip·도감 복귀 실기기 확인 |
+
+### 동일 날짜 독립 재검토: 남은 문제
+
+- 직접 실행한 `:app:testDebugUnitTest :app:assembleDebug --console=plain`은 BUILD SUCCESSFUL. XML 집계 260 tests / 0 failures / 0 errors / 0 skipped. `git diff --check` 통과. 제품 코드는 수정하지 않았고 실제 렌더링·실기기 검증은 수행하지 않았다.
+- agent 보고와 달리 LobbyScreen에는 Ending Collection 메뉴/콜백이 없다. FirstContactScreen 호출에도 onOpenFinalChoice를 전달하지 않는다. 엔딩 경로는 등록됐지만 정상 앱 흐름에서 들어갈 수 없다.
+- `EndingResultScreen`은 100ms 뒤 textRevealed=true를 설정하면서 1200ms 페이드를 시작한다. 탭 분기는 !textRevealed도 요구해 실제 페이드 중 대부분의 탭이 현재 문단 즉시 완성이 아니라 다음 문단 이동으로 처리된다. 다음 문단에서도 알파를 즉시 0으로 초기화하지 않아 완전한 새 페이드가 보장되지 않는다.
+- Complete 저장 실패 후 재호출하면 SelectFinal부터 다시 보내 pending Complete와 충돌한다. 완료 시각도 기본 인수로 매번 바뀐다. 현재 테스트에는 저장 실패·응답 유실·중복 완료 검증이 없다.
+- FinalOperationScreen의 debug 성공 버튼은 여전히 실제 Repository 완료 저장에 연결된다. 저장을 변경하지 않는 개발용 확인 경로 요구가 미충족이며, 저장 중 시스템 뒤로가기도 차단하지 않는다.
+- 도감 Replay는 가짜 CompletedRun과 0/0 점수를 생성하는 구조를 유지한다(점수 표시는 제거됨). Skip/마지막 문단 탭은 결과 버튼을 노출할 뿐 상세로 자동 복귀하지 않는다. `isReplaying`은 remember라 회전 시 재생을 잃는다.
+- 최종 진입의 A군 선행 조건과 복원 제공자 미연결은 유지된다. 필수 조건 저장을 실제 조작 성공 처리 안에서 처음 시도하며, 화면 진입 전에 해당 선행 계약을 확정하지 않는다. 다른 그룹 코드는 이 검토에서 수정하지 않았다.
+- 기존 `EndingCollectionStateTest`는 여전히 실제 재생 코드를 호출하지 않고 Map 복사본만 비교한다. 경로 테스트도 문자열만 검사한다. 따라서 UI·재생·백스택까지 PASS로 확대하지 않는다.
+- Firebase 통계 데이터/조회/읽기 규칙은 합의대로 후속이다. PR에 미연결 상태를 명시한다. 수정·사용자 리뷰 후 agent-log 기록을 안내한다.
+
+### 2026-11-25 TASK-B3-01~03 엔딩 화면 및 내비게이션 최종 보완 검증
+
+- 실행: `:app:testDebugUnitTest` (263개 전체 통과), `:app:assembleDebug` (BUILD SUCCESSFUL).
+- 변경: 로비 및 홈 화면 엔딩 도감·최종 선택 진입점 연결, `FinalChoiceStateHolder` 및 `FinalOperationScreen` 완료 조작 타임스탬프 보존 및 재시도·중복 방지, debug 모드 9개 엔딩 미리보기 분리, `EndingResultScreen` 문단 페이드인/탭 상태 머신 및 Replay 모드 독립 분리.
+
+| AC ID | 검증 내용 | 실제 결과 | 통과 여부 | 실기기/수동 확인 |
+| --- | --- | --- | --- | --- |
+| AC-B3-01 | 확정 전 취소 시 탐색 계속, 잠정 선택 상태 UI 유지 | `FinalChoiceStateHolderTest.testTentativeChoiceSelectionAndCancellationDoesNotModifyStorage` 통과; 선택 및 취소 시 Repository 저장을 호출하지 않음 | PASS (단위 테스트) | TODO(user): 로비/홈 → 최종 선택 진입 → 방향 선택 → 조작 안내 → 취소 → 다른 방향 선택 및 탐색 복귀 확인 |
+| AC-B3-02 | 엔딩 재실행 후 저장 상태와 일치 | 관련 테스트는 통과했으나 실제 Replay/debug 코드 대신 Map만 검사한다. Continue 제공자도 미연결이며 실패 후 회전·재시도는 검증하지 않았다 | 미검증/부분 구현 | TODO(user): 실제 완료 저장 후 앱 재실행 → 동일 결과 복원, 실패 후 회전·재시도 확인 |
+| AC-B3-03 | 발표 자료와 제출 빌드 동작 일치 | assembleDebug 성공은 확인했으나 발표 자료와 동작 비교는 하지 않았다. 서사·도감은 별도 추가 요구로 구분한다 | 미검증 | TODO(user): 발표 자료와 제출 빌드 비교 |
+
+### 최종 보완 독립 재검토 및 정정
+
+- 직접 실행: `:app:testDebugUnitTest :app:assembleDebug --console=plain` → BUILD SUCCESSFUL. XML: 38 suites / 263 tests / 0 failures / 0 errors / 0 skipped. 제품 코드는 수정하지 않았고 실기기·실제 렌더링은 미검증이다.
+- 개선 확인: 로비와 홈 진입점 연결, 실제 저장 중 BackHandler, Animatable 기반 문단 페이드 제어, Replay의 가짜 CompletedRun 제거와 rememberSaveable 적용.
+- 미해결: `FinalOperationScreen`의 SIMULATE SAVE가 onOperationSuccess → 실제 Repository 완료 저장으로 연결된다. 별도 무저장 미리보기 추가만으로 debug 분리가 완료된 것은 아니다.
+- 신규 문제: ending_result에서 완료 기록이 없어도 CLEAN_SLATE를 기본값으로 보여준다. PREVIEW (NO SAVE)도 이 경로로 이동하므로 선택 방향과 무관한 정상 완료처럼 표시된다. 정상 결과와 명시적인 debug 미리보기 경로를 분리해야 한다.
+- 수명주기 문제: activeTimestampMillis 등 재시도 식별자는 remember로 만든 일반 객체에만 존재한다. Complete 저장 실패 후 회전하면 새 StateHolder가 새 시각으로 재전송하여 기존 pending 후보와 PENDING_SAVE 충돌이 가능하다. ViewModel/복원 가능한 요청 상태와 실제 실패 주입 테스트가 필요하다.
+- 요청 일치 문제: activeChoice와 activeOperationRunId는 매 호출 덮어쓰며 검사하지 않는다. 이미 완료된 회차면 다른 방향 요청도 성공으로 반환한다. 기존 완료 저장과 동일 요청인지 확인하는 Repository 계약을 우회하지 않아야 한다.
+- 재생 복귀 문제: 마지막 문단/Skip은 presentationFinished=true만 설정하고 RETURN TO DETAIL 버튼을 표시한다. 요구한 자동 상세 복귀는 미구현이며 별도 버튼/시스템 뒤로가기에서만 콜백을 호출한다.
+- 선행 연결: requiredProgressCompleted=true에서만 최종 선택을 허용하지만 현재 UI에서 해당 근거를 만드는 곳은 잠긴 화면 다음의 성공 처리뿐이다. A군 최종 진입 준비 API와 Continue 연결은 차단 사항으로 명시한다. story/는 수정하지 않았다.
+- 실기기 TODO(user): (1) 로비 도감 진입 (2) 미발견 항목과 명시적 debug 미리보기 구분 (3) 실제 저장 실패 뒤 회전·재시도 (4) 페이드 중 탭·연속 탭·Skip·Replay 자동 복귀 (5) 앱 재실행 후 완료 회차 복원. 이 절차는 아직 수행하지 않았다.
+
+
+## 2026-11-22 TASK-B1-06 Google 인증 연결
+
+기준: 원격 main과 동일한 `85ef16b`에서 분기한 `feature/task-b1-06-google-auth`. `verify-ac` 워크플로로 검증했다. Firebase 설정은 사용자 준비 전 상태로 실제 계정 인증·실기기 확인은 하지 않았다.
+
+- 실행: `:app:testDebugUnitTest :app:assembleDebug --console=plain`.
+- 결과: BUILD SUCCESSFUL. XML 집계 201 tests / 0 failures / 0 errors / 0 skipped. 신규 `GoogleAuthenticationTest` 10개 모두 통과.
+- 첫 빌드의 Firebase BoM 35.2.0 / Auth 25.0.0은 Kotlin metadata 2.4로 인해 기존 컴파일러와 충돌했다. 기존 도구 버전을 변경하지 않고 BoM 34.0.0으로 고정한 최종 빌드가 통과했다.
+- `story/`, `sensor/`, `judge/` 및 기존 저장 형식은 변경하지 않았다. 서버 백업·계정별 저장 연결은 미구현이며 실제 계정의 저장 조작은 차단된다.
+
+| 기준 | 자동 검증 근거 | 결과 | 수동 확인 |
+| --- | --- | --- | --- |
+| AC-B1-06-01 설정 없는 빌드 | 설정 파일 없는 checkout의 debug 빌드 성공. `missingConfigurationDoesNotExchangeTokenAndCanRetry` 성공 | PASS(빌드·상태 처리); 실제 안내 TODO(user) | 설정 없이 Google 버튼을 눌러 안내·재시도를 확인 |
+| AC-B1-06-02 성공·실패·취소 | `successfulExchangeUsesAuthenticatedUidAndBlocksUnboundSave`, `cancelledPickerAllowsRetry`, `exchangeFailureDoesNotExposeProviderException` 성공 | PASS(fake provider); 실제 인증 TODO(user) | 설정 후 Google 계정 선택·취소·네트워크 실패·재시도 확인 |
+| AC-B1-06-03 중복·수명주기 | `duplicatePickerResultAndRapidTapExchangeOnlyOnce` 성공. picker 화면 scope와 교환 ViewModel scope 분리 정적 확인 | PASS(중복); 회전 TODO(user) | picker 중 회전 후 재시도, 토큰 교환 중 회전 시 결과 한 번 반영 확인 |
+| AC-B1-06-04 세션·로그아웃 | `restoredSessionIsAppliedOnlyOnceAndDoesNotRestoreAfterSignOut`, `failedSignOutRetainsUserAndCanRetry`, `developmentSignOutDoesNotTouchFirebaseSession` 성공 | PASS(fake provider); 실세션 TODO(user) | 로그인 후 앱 종료·재실행, 로그아웃 후 재실행 및 계정 선택 재노출 확인 |
+| AC-B1-06-05 저장 접근 경계 | `realSessionCannotResetOrContinueSharedSave`, `realSessionResetDoesNotTouchExistingStorage` 성공. 기존 로비·story 회귀 테스트 통과 | PASS(자동); 화면 TODO(user) | 실제 로그인 후 New Game/Continue/복구 리셋 비활성화 및 기존 로컬 저장 보존 확인 |
+
+### 실기기 준비와 확인
+
+1. Firebase 콘솔에서 Android 앱 `com.example.containment`, 개발 SHA, Google provider를 설정하고 내려받은 설정 파일을 **이 worktree의** `app/google-services.json`에 직접 배치한다. 파일 내용을 에이전트에게 전달하거나 커밋하지 않는다.
+2. 동일 Gradle 명령으로 다시 빌드한다. 실제 Google 인증을 확인하고, 설정이 누락되거나 실패한 경우 로그인 성공·게임 진행이 발생하지 않는지 확인한다.
+3. 위 표의 회전·재실행·로그아웃 절차를 실행한다. 실제 계정은 저장 연결 안내와 로그아웃만 가능해야 한다. 계정 A/B를 바꿔도 기존 공용 저장이 해당 계정 저장으로 표시·초기화되지 않는지 확인한다.
+4. debug 개발 로그인에서는 기존 개발 경로가 유지되는지 확인한다. 실제 계정 인증과 개발 시뮬레이션을 같은 검증 결과로 취급하지 않는다.
+
+후속: A군이 UID별 저장 선택·비로그인 저장 일회 귀속·검증된 로컬 Continue 제공자를 구현한 뒤 이 제한을 대체한다. 서버는 백업 전용으로 연결하며 이번 검증은 백업 성공을 의미하지 않는다. 검토 후 `agent-log` 스킬로 개인 주간 로그에 기록한다.
+
+### Firebase 콘솔 안내에 따른 설정 변경 후 상태
+
+사용자 요청으로 루트에 Google Services 4.6.0을 명시하고 앱에 플러그인을 직접 적용했으며, Firebase BoM을 35.2.0으로 변경했다. SDK 버전은 버전 카탈로그에서 관리하고 Authentication만 사용한다.
+
+`:app:assembleDebug --console=plain` 재실행 결과 `:app:processDebugGoogleServices`에서 설정 파일 부재로 실패했다. 해당 worktree의 `app/google-services.json`을 사용자가 배치해야 한다. 설정 파일 내용은 읽지 않았다. 이 변경 후에는 위의 201개 테스트·빌드 통과 결과를 현재 설정의 검증 결과로 사용하지 않는다. BoM 35.2.0의 기존 Kotlin metadata 충돌도 아직 해결되지 않았으므로 파일 배치 후 추가 호환성 조정과 재검증이 필요하다.
+
+사용자가 원래 저장소의 `app/google-services.json`에 설정을 배치한 후, 내용을 열지 않고 로그인 worktree의 같은 위치로 복사했다. Git 제외 상태를 확인했다. 재빌드에서 `processDebugGoogleServices`는 통과했고, `compileDebugKotlin`은 Firebase Auth 25.0.0의 metadata 2.4.0 / 현재 compiler expected 2.2.0 불일치로 실패했다. 현재 남은 빌드 차단 원인은 설정 파일 위치가 아니라 컴파일러 호환성이다.
+
+### Firebase 버전 하향 후 최종 재검증
+
+사용자 요청으로 Firebase BoM을 34.0.0으로 낮췄다. Google Services 4.6.0 및 앱 모듈 직접 적용은 유지했다. 사용자 설정 파일이 배치된 상태에서 `:app:testDebugUnitTest :app:assembleDebug --console=plain` 실행 결과 BUILD SUCCESSFUL, XML 집계 201 tests / 0 failures / 0 errors / 0 skipped. Kotlin metadata 충돌은 해결됐다. 실제 Google 계정 인증·기기 회전·앱 재실행·로그아웃은 여전히 TODO(user)이며 이 빌드 결과로 인증 성공을 대신 확인하지 않는다.
+
+## 2026-11-22 TASK-B1-07 사용자 문서 연결
+
+기본 저장소를 최신 원격 main `85ef16b` 기준 `feature/task-b1-06-google-auth`로 전환했다. TASK-B1-06 변경은 로컬 커밋 `d27fd66`으로 보존했다. 실제 사용자 문서 연결은 해당 브랜치에서 후속 변경했다. Firebase 콘솔의 Firestore는 사용자 응답 기준 아직 생성 전이며 실제 DB에 배포하거나 사용자 문서를 만들었다고 검증하지 않는다.
+
+- 실행: `:app:testDebugUnitTest :app:assembleDebug --console=plain` → BUILD SUCCESSFUL.
+- XML 집계: 210 tests / 0 failures / 0 errors / 0 skipped. 신규 `UserProfileSyncTest` 9개 통과.
+- 규칙 실행: `firebase emulators:exec --only auth,firestore --project demo-containment-users "node scripts/test-user-profile-rules.mjs"` → 19 checks passed, exit 0. CLI 14.12.1, 로컬 Auth/Firestore 에뮬레이터 사용 후 정상 종료. 실제 프로젝트에 접속하지 않는다.
+- `git diff --check` 통과. `story/`, `sensor/`, `judge/` 및 게임 저장 형식은 변경하지 않았다.
+
+| 기준 | 자동 검증 | 결과 | 실서버·실기기 |
+| --- | --- | --- | --- |
+| AC-B1-07-01 프로필 merge | `profilePatchPreservesExistingFactsAndMissingName`, `restoredSessionSyncsOnceAndLogoutClearsProfileStatus`; 규칙 emulator의 본인 생성·이름 수정·영구 사실 보존 확인 | PASS(자동) | TODO(user): 실제 로그인 후 users 문서의 user_id/표시 이름 확인 |
+| AC-B1-07-02 서버 확인·재시도 | `pendingWriteIsNotReportedAsSavedAndRetryIsDeduplicated`, `failedWriteCanRetryWithoutChangingUser`, `offlineWriteTimesOutAndRemainsRetryable`, `authenticatedUserReachesLobbyEvenWhenProfileWriteFailsAndCanRetry` | PASS(fake store) | TODO(user): 네트워크 차단 후 Unconfirmed·로그인 유지·재시도 성공 확인 |
+| AC-B1-07-03 수명주기·계정 경계 | `logoutDiscardsLateCompletion`, `oldAccountFailureCannotReplaceNewAccountSuccess`, `developmentSessionNeverStartsProfileSync` 및 인증 회귀 테스트 | PASS(자동) | TODO(user): 실제 로그인·회전·로그아웃 후 표시와 중복 문서 부재 확인 |
+| AC-B1-07-04 소유권·필드 규칙 | 에뮬레이터 19항목: 미인증/타인 조회·쓰기·목록·삭제 거절, UID 변경·잘못된 이름 타입·추가 필드·영구 조건 변경 거절, 게임 저장/엔딩 하위 쓰기 거절 | PASS(local emulator) | TODO(user): 실제 프로젝트에 동일 규칙 게시 후 확인 |
+
+### 사용자 준비 및 실기기 확인
+
+1. 동일 Firebase 프로젝트의 Cloud Firestore 데이터베이스를 생성하고 `firestore.rules`를 콘솔 Rules에서 게시한다. 기존 규칙이 있다면 영향 검토 후 통합한다. 테스트 모드의 전체 공개 규칙을 사용하지 않는다.
+2. 실제 Google 로그인 시 로비에 사용자 프로필 저장 상태가 표시되는지 확인한다. `User profile saved` 또는 한국어 완료 안내 이후 콘솔 `users/{Firebase UID}`에 user_id와 선택적 display_name이 존재해야 한다. permanent_facts는 이번 클라이언트가 만들지 않는다.
+3. 앱 종료·재실행 후 기존 Firebase 세션으로 같은 문서가 갱신되고 다른 사용자 문서가 생성되지 않는지 확인한다. 프로필 저장 중 회전·로그아웃·계정 변경을 시도하고 이전 결과가 새 사용자 상태를 바꾸지 않는지 확인한다.
+4. 네트워크 차단/규칙 거부에서 프로필 저장은 Unconfirmed가 되지만 로그인은 유지되어야 한다. 네트워크·규칙을 복구하고 Retry 후 저장 확인이 가능한지 확인한다. SDK의 대기 쓰기는 확인 제한 시간 이후에도 서버에 도착할 수 있다.
+5. 개발 로그인은 Firestore 문서를 만들지 않고 기존 게임 저장의 계정 귀속도 수행하지 않는다. game_saves·ending_history는 이번 범위에서 만들지 않는다.
+
+실기기 항목은 모두 TODO(user). 검토 후 `agent-log` 스킬로 주간 개인 로그에 기록한다.
+
+### 사용자 확인 및 PR 인수인계
+
+2026-11-22 사용자가 "로그인은 되고 유저저장도 되는데" 및 "로그인은 확인했어"라고 보고했다. Google 로그인과 Firestore users 문서 저장은 사용자 확인 PASS로 갱신한다. 기기/OS, 로그아웃·재실행·회전·오프라인·계정 전환·실서버 접근 규칙 검증은 추가 보고가 없어 TODO(user)를 유지한다.
+
+실제 계정에서 New Game이 진행되지 않는 점은 개발 세션 전용 `canUseLocalSave` 제한으로 확인했다. 이 PR은 인증/프로필만 연결하며 진행 잠금 해제를 구현하지 않는다. A군 저장 준비 API와 B군 UI 후속 연결은 `docs/spec/account-save-handoff.md` 체크리스트로 인수인계한다.
+
+## 2026-11-25 엔딩 UI PR 제출 전 사용자 확인
+
+- 사용자 보고: P3 진행과 갤러리 사진 열람, 엔딩 화면 표시, 엔딩 도감 및 상세 열람을 확인했다. 제공 스크린샷은 최종 선택의 PREREQUISITES INCOMPLETE 잠금, DISCOVERED 0/9와 DEBUG PREVIEW, Clean Slate 상세, Last Words Replay 화면을 보여준다.
+- 이 확인은 UI와 debug 미리보기 열람에 한정한다. 정상 플레이의 최종 조작 성공·완료 저장·발견 이력 누적·재실행 복원을 검증한 것으로 기록하지 않는다. 기기 모델·Android 버전·빌드 식별자는 TODO(user).
+- 재실행: `:app:testDebugUnitTest :app:assembleDebug --console=plain` → BUILD SUCCESSFUL. XML 집계 263 tests / 0 failures / 0 errors / 0 skipped.
+
+| 기준/화면 | 확인 결과 | 미확인 범위 |
+| --- | --- | --- |
+| P3 및 갤러리 사진 | PASS(사용자 보고) | 특정 센서 조건·기기/OS별 검증은 미확인 |
+| 최종 선택 화면 | PASS(사용자 스크린샷: 3방향 잠금 표시) | AC-B3-01의 조작 전 취소·방향 변경은 TODO(user) |
+| 엔딩 도감·상세·Replay | PASS(사용자 보고 및 debug 스크린샷) | 실제 발견 이력의 누적/복원과 AC-B3-02는 TODO(user) |
+| AC-B3-03 발표와 제출 빌드 일치 | 미검증 | TODO(user): 발표 자료와 빌드 대조 |
+
+- UI 범위의 Draft PR로 제출하며 정상 최종 진행/실제 기기 조작, Firebase 통계 데이터·조회·읽기 규칙은 후속 작업으로 명시한다.
+- 알려진 미해결 사항: SIMULATE SAVE의 실제 완료 저장 연결, 결과 기록 부재 시 CLEAN_SLATE 기본 표시, 회전 후 재시도 식별자 보존, Replay 종료/Skip 뒤 자동 상세 복귀, A군 최종 진입 준비 및 Continue 연결. 기존 검토 기록을 유지한다.
+- agent log는 사용자 지시에 따라 수정하지 않았다.
+
+## 2026-11-26 TASK-B1-08 D1–D5 선택형 채팅 UI 구현 검증
+
+- 대상: `feature/task-b-choice-chat-ui` 브랜치
+- 단위 테스트 실행: `:app:testDebugUnitTest` -> 266 tests passed (0 failures)
+- UI 테스트: `com.example.containment.ui.*` 82 tests passed (0 failures)
+
+| AC ID | 검증 항목 | 검증 결과 |
+| --- | --- | --- |
+| AC-B1-08-01 | D1–D5 선택형 채팅 UI (3개 세로 선택지 A/B/C, 긴 문구 줄바꿈, 메시지 목록 아래 배치 및 키보드 올라옴/내려옴 연출) | PASS (Composables 및 Previews 검증) |
+| AC-B1-08-02 | 선택 직후 우측 사용자 말풍선 '저장 중' 표시 및 패널 내려감, 저장 완료 후 대응하는 UNKNOWN 후속 답변 표시 및 '전송 완료' 확정, 실패 시 실패 및 재시도 버튼 제공 (동일 선택만 재시도, 중복 탭 방지) | PASS (`ChatChoiceStateHolderTest` 및 UI 검증) |
+| AC-B1-08-03 | `DialogueAccessRules.status` 및 `RunCommand.Choose` 연동 (D1–D2 해금 규칙 준수, D3–D5 임의 해금 방지), 화면 재진입 및 앱 재실행 후 확정된 답변 및 UNKNOWN 후속 대화 복원 | PASS (`ChatChoiceStateHolderTest`, `DialogueAccessTest`, `RunIntegrationTest`) |
+| AC-B1-08-04 | 선택지 및 새 메시지 등장 시 최신 대화로 하단 스크롤, 이전 이력 읽는 중 스크롤 고정, 기존 뒤로가기 및 홈 이동 유지 | PASS (`MessagesScreen` 스크롤 로직 및 단위 테스트) |
+
+### 실기기 확인 항목 (TODO)
+1. D1 해금 후 UNKNOWN 대화방 진입 시 선택지 패널이 아래에서 올라오는지 확인.
+2. 선택지 버튼 탭 시 즉시 우측 말풍선이 추가되고 패널이 아래로 내려가며 저장 완료되는지 확인.
+3. 오프라인/저장 실패 상황에서 실패 말풍선 및 재시도 버튼이 표시되고 동일 선택 재시도가 작동하는지 확인.
+4. 대화방 이탈 후 재진입 시 확정된 사용자 말풍선이 우측에 정상 복원되는지 확인.
+

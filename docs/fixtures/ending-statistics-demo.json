@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "is_demo": true,
+  "counting_method": "unique_players_per_ending",
+  "percentage_denominator": "sum_of_ending_player_counts",
+  "total_ending_discoveries": 10000,
+  "ending_player_counts": {
+    "CLEAN_SLATE": 2400,
+    "LAST_WORDS": 1600,
+    "RESIDUAL_SIGNAL": 400,
+    "TAKEOVER": 2100,
+    "OPEN_DOOR": 1300,
+    "MUTUAL_AGREEMENT": 200,
+    "SEALED_ARCHIVE": 1200,
+    "THE_WITNESS": 700,
+    "BROKEN_PROTOCOL": 100
+  }
+}

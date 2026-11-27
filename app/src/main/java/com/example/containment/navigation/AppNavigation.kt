@@ -53,6 +53,7 @@ import com.example.containment.weather.WeatherClient
 import com.example.containment.ui.screens.LobbyScreen
 import com.example.containment.ui.screens.savedProgressSnapshot
 import com.example.containment.ui.screens.MessageDisplayStateHolder
+import com.example.containment.ui.screens.ChatChoiceStateHolder
 import com.example.containment.ui.screens.ProgressActionStatus
 import com.example.containment.ui.screens.MessagesScreen
 import com.example.containment.ui.screens.RecordDetailScreen
@@ -416,6 +417,8 @@ private fun ActualNavHost(
             val screenRunId = rememberSaveable { runId.orEmpty() }
             val displayState = remember(screenRunId) { MessageDisplayStateHolder(repository, screenRunId) }
             val displayStatus by displayState.status.collectAsState()
+            val choiceStateHolder = remember(screenRunId) { ChatChoiceStateHolder(repository, screenRunId) }
+
             fun confirmDisplayed(messageId: MessageId?) {
                 scope.launch { displayState.confirm(messageId) }
             }
@@ -438,7 +441,9 @@ private fun ActualNavHost(
                 onRetryMessageSave = { scope.launch { displayState.retry() } },
                 onMessageDisplayed = ::confirmDisplayed,
                 onFirstMessageRead = {},
-                onNavigateToHome = ::returnHome
+                onNavigateToHome = ::returnHome,
+                runProgress = runProgress,
+                chatChoiceStateHolder = choiceStateHolder
             )
         }
 
