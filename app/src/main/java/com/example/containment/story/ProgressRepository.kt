@@ -31,6 +31,7 @@ class ProgressRepository(
     private val storage: ProgressStorage,
     private val newId: () -> String = { UUID.randomUUID().toString() },
     dispatcher: CoroutineDispatcher = Dispatchers.Default,
+    private val canAcknowledgeMessage: (ProgressRepository) -> Boolean = { true },
 ) {
     private val workerJob = SupervisorJob()
     private val workerScope = CoroutineScope(workerJob + dispatcher)
@@ -300,7 +301,9 @@ class ProgressRepository(
     }
 
     suspend fun acknowledgeMessage(expectedRunId: String, messageId: MessageId): Boolean = serial {
-        if (!reconcile() || !ready()) return@serial false
+        if (!canAcknowledgeMessage(this) || !reconcile() || !ready() ||
+            !canAcknowledgeMessage(this)
+        ) return@serial false
         val before = mutableRun.value!!
         if (before.currentFacts.runId != expectedRunId) return@serial false
         val key = AckRequest(expectedRunId, messageId)
@@ -308,12 +311,41 @@ class ProgressRepository(
             if (it.key == key) savePending()
             return@serial false
         }
-        val facts = (before.current as? CurrentRun.Active)?.facts ?: return@serial false
-        val transition = ProgressStore(facts.wip)
-        if (!transition.acknowledgeMessage(messageId)) return@serial false
-        val result = begin(key, revised(before, CurrentRun.Active(facts.copy(wip = transition.state.value))),
-            PendingOperation.MESSAGE_ACK, memoryApplied = true)
+        val result = saveAcknowledgement(before, key) ?: return@serial false
         result !is RunCommandResult.ValidationFailed
+    }
+
+    /** A receipt for the exact displayed queue head, or an already committed duplicate. */
+    internal suspend fun confirmMessageAcknowledgement(
+        expectedRunId: String,
+        messageId: MessageId,
+        isCurrent: () -> Boolean,
+    ): RunCommandResult = serial {
+        fun rejected(reason: RunCommandRejection) = RunCommandResult.Rejected(reason)
+        fun isAllowed() = canAcknowledgeMessage(this) && isCurrent()
+        if (!isAllowed() || !reconcile() || !ready() || !isAllowed()) {
+            return@serial rejected(RunCommandRejection.NOT_INITIALIZED)
+        }
+        val before = mutableRun.value!!
+        if (before.currentFacts.runId != expectedRunId) return@serial rejected(RunCommandRejection.WRONG_RUN)
+        val active = before.current as? CurrentRun.Active ?: return@serial rejected(RunCommandRejection.COMPLETED)
+        val key = AckRequest(expectedRunId, messageId)
+        pending?.let {
+            return@serial if (it.key == key) savePending() else rejected(RunCommandRejection.PENDING_SAVE)
+        }
+        val wip = active.facts.wip
+        if (messageId !in wip.pendingMessages && mutableSaveStatus.value is SaveStatus.Saved &&
+            WipAccessRules.canAccessMessage(wip.progress, messageId)
+        ) return@serial RunCommandResult.Committed(before, duplicate = true)
+        saveAcknowledgement(before, key) ?: rejected(RunCommandRejection.PREREQUISITES)
+    }
+
+    private suspend fun saveAcknowledgement(before: RunProgress, key: AckRequest): RunCommandResult? {
+        val facts = (before.current as? CurrentRun.Active)?.facts ?: return null
+        val transition = ProgressStore(facts.wip)
+        if (!transition.acknowledgeMessage(key.messageId)) return null
+        return begin(key, revised(before, CurrentRun.Active(facts.copy(wip = transition.state.value))),
+            PendingOperation.MESSAGE_ACK, memoryApplied = true)
     }
 
     suspend fun execute(command: RunCommand): RunCommandResult = serial { executeLocked(command) }

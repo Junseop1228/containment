@@ -3,9 +3,11 @@ package com.example.containment.save
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
+import com.example.containment.story.ChatScore
 import com.example.containment.story.CompletedRun
 import com.example.containment.story.CurrentRun
 import com.example.containment.story.DataStoreProgressStorage
+import com.example.containment.story.EndingId
 import com.example.containment.story.EndingResult
 import com.example.containment.story.EndingRules
 import com.example.containment.story.FinalChoice
@@ -130,23 +132,46 @@ class AccountGameBackupTest {
         val directory = files.newFolder()
         val remote = FakeRemote()
         val first = Fixture(directory, remote)
-        val completedId: String
+        val completedId = "first-played-run"
+        val ownerId: String
         try {
             val repository = first.select("A")
-            completedId = repository.runProgress.value!!.currentFacts.runId
-
+            val initial = repository.restoreCommittedRun()
+            ownerId = initial.owner.id
+            assertTrue(initial.completedRuns.isEmpty())
+            repository.commit(RunCommand.Start("first-start", initial.currentFacts.runId, completedId))
             repository.playThroughRequiredRecordsAndChoices(completedId)
             repository.commit(RunCommand.ConfirmCondition(completedId, VerifiedRunCondition.REQUIRED_PROGRESS))
             repository.commit(RunCommand.SelectFinal(completedId, FinalChoice.RESET))
+            assertTrue(repository.restoreCommittedRun().completedRuns.isEmpty())
             repository.commit(RunCommand.Complete(completedId, FinalChoice.RESET, 500L))
-            repository.commit(RunCommand.Start("offline-start", completedId, "offline-new"))
         } finally {
             first.close()
         }
 
+        val reopened = Fixture(directory, remote)
+        try {
+            val repository = reopened.select("A")
+            val completed = repository.restoreCommittedRun()
+            assertEquals(ownerId, completed.owner.id)
+            assertEquals(CurrentRun.Completed(completedId), completed.current)
+            assertEquals(setOf(completedId), completed.completedRuns.keys)
+            val archived = completed.completedRuns.getValue(completedId)
+            assertEquals(completedId, archived.facts.runId)
+            assertEquals(ChatScore(trust = 7, control = 10), archived.score)
+            assertEquals(EndingId.LAST_WORDS, archived.ending)
+            assertEquals(500L, archived.completedAtMillis)
+            repository.commit(RunCommand.Start("offline-start", completedId, "offline-new"))
+        } finally {
+            reopened.close()
+        }
+
         val restarted = Fixture(directory, remote)
         try {
-            restarted.select("A")
+            val repository = restarted.select("A")
+            val active = repository.restoreCommittedRun()
+            assertEquals("offline-new", active.currentFacts.runId)
+            assertEquals(setOf(completedId), active.completedRuns.keys)
             assertTrue(remote.calls.isEmpty())
             assertEquals(BackupSyncResult.CONFIRMED, restarted.backup.syncOnce())
             assertEquals("offline-new", remote.current("A")["current_run_id"])

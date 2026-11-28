@@ -31,7 +31,7 @@
 | `ending_detail/{endingId}` | 엔딩 상세 (`EndingDetailScreen`) | `endingId` (String, 예: `"CLEAN_SLATE"`) | 발견한 엔딩의 아트·서사와 읽기 전용 Replay Ending |
 
 - 경로 생성 헬퍼는 `Routes.messagesDetail(conversationId)`, `recorderDetail(recordingId)`, `galleryDetail(photoId)`, `recordDetail(recordId)`, `endingResult(runId)`, `endingDetail(endingId)`다. 결과 헬퍼는 run ID를 URI 인코딩한다. 작전의 방향은 요청 객체에 있다.
-- P4와 QR 스캔은 예정이며 현재 Navigation에 등록되지 않았다. 위치 과제의 예정 경로 `task/location`은 계정별 저장 어댑터와 함께 등록한다.
+- P4와 QR 스캔, 위치 과제의 예정 경로 `task/location`은 현재 Navigation에 등록되지 않았다. 위치 화면 진입 위치와 해금 조건은 B·C군 협의 후 확정한다.
 
 ### 1.2 뒤로가기, 진입 목적 구분 및 게임 속 홈 이동 규칙 (Backstack & App Entry Rules)
 - **메시지 앱 진입 목적 및 경로 구분**:
@@ -78,7 +78,7 @@
 - **New Game**: 현재 계정에 활성 저장이나 완료 회차가 있으면 사용자 확인을 거친다. 회차 ID와 요청을 확인하고 저장이 성공한 뒤 INTRO로 이동한다. 새 run ID로 현재 진행을 초기화하며 기존 완료 이력은 보존한다.
 - **Continue**: 현재 계정의 확정 로컬 저장을 `restoreCommittedRun()`으로 검증한다. ViewModel은 튜토리얼 완료 여부로 HOME 또는 INTRO를 제공한다. 완료된 현재 회차의 Continue는 거절하며 새 플레이는 New Game에서 시작한다.
 - **Sign Out**: 실제 세션은 인증 공급자/Firebase 로그아웃과 계정별 저장 문맥 정리를 거친다. 개발 로그인과 로그아웃은 `BuildConfig.DEBUG` 경로를 사용한다. 개발 로그아웃은 Firebase 세션을 바꾸지 않는다.
-- **오류 처리**: 준비·검증 오류는 빈 저장으로 처리하지 않는다. 실패 시 기존 확정 저장을 보존하고 이동을 보류한다. 로비 초기화 오류의 실제 재시도는 15절을 따른다.
+- **오류 처리**: 준비·검증 오류는 빈 저장으로 처리하지 않는다. 동일 Ready의 초기화 I/O 오류는 `select` 또는 `retryLocalSave(ready)`로 같은 Repository에서 다시 읽는다. 정상 Ready, 손상 및 충돌은 이 경로로 재초기화하지 않는다. `retryLocalSave` 호출부는 버튼을 표시한 Ready 객체를 그대로 전달한다.
 
 #### TASK-B1-06 인증과 저장 접근 경계
 - Google 로그인은 Credential Manager → Firebase Auth 경로를 사용한다. picker는 화면 수명에, 토큰 교환과 복원은 ViewModel 수명에 귀속된다. OAuth 설정이 부족한 실제 로그인의 실패는 인증 우회로 처리하지 않는다.
@@ -491,7 +491,7 @@ A군 Repository는 PR #33의 `2a87cce` 규칙을 사용한다. 아래 조건은 
 
 - B군은 확정 진행을 `DialogueAccessRules.status`로 표시한다. 운영 선택은 `MessagesScreen` → `ChatChoiceStateHolder.selectChoice` → `AccountLocalSaves.dialogueStatus` / `submitDialogueChoice(ready, RunCommand.Choose(runId, dialogueId, choiceId))`를 사용한다. 저장소는 현재 계정의 활성 회차, 선행 조건, 확정된 선택을 재검사한다. 동일 선택은 중복으로 처리하고 다른 선택으로 변경할 수 없다. 실패한 선택은 동일 명령으로 재시도한다. 확정된 선택과 후속 응답은 확정 저장에서 표시하며 Trust·Control은 `ChatChoiceRecord`와 `ChatScoreRules`에서 산출한다.
 - 튜토리얼 완료 저장 후 HOME으로 이동한다. 도입 UNKNOWN 읽음이 확정되면 P1을 열 수 있다. P1 성공은 `CR-9092-B` 상세로 이어지고 명시적 확인 저장이 P2 접근을 연다. P2 성공 후 Recorder의 `rec_01` 명시적 확인이 두 번째 기록을 저장해 P3 접근을 연다. P3 성공 후 `CR-9093-C` 명시적 확인이 세 번째 기록과 후속 UNKNOWN을 확정한다.
-- 도입 본문 표시 확인은 `ConfirmIntroMessageRead`, 후속 본문 확인은 큐 첫 ID에 대한 `acknowledgeMessage`를 사용한다. 표시와 재시도는 원래 Ready 계정·회차·현재 화면을 확인한다. ACK 저장 워커 자체의 세션 검증 한계는 15절을 따른다.
+- 도입 본문 표시 확인은 `ConfirmIntroMessageRead`를 사용한다. 후속 본문 확인의 기존 `acknowledgeMessage`는 워커에서 현재 Ready 계정을 검사한다. 확정 ACK 호출부는 원래 Ready·run ID·표시한 큐 첫 메시지 ID를 `AccountLocalSaves.confirmDisplayedMessage(ready, runId, messageId, entryActive)`에 전달한다. `entryActive`는 UI가 갱신하는 `StateFlow<Boolean>`이며, 화면 이탈·일시정지 시 해당 표시 세대 값을 false로 무효화한다. 재진입 시 이전 토큰을 다시 활성화하지 않는다. 워커에서는 Navigation·Compose 상태를 직접 읽지 않는다.
 - `FinalProgressRules.status`는 활성 회차 스냅샷의 튜토리얼, P1~P3와 각 기록 확인, D1~D5 선택을 평가한다. HOME 및 최종 선택 화면은 현재 계정·회차의 확정 저장을 확인한 뒤 `Available`을 요구한다. P4와 QR은 진입 조건에 포함되지 않는다.
 - `FinalOperationFlow.prepare(choice)`가 필요한 `ConfirmCondition(REQUIRED_PROGRESS)`와 `SelectFinal`을 저장한 뒤 `AccountLocalSaves.beginFinalOperation(ready, runId, choice)`로 요청을 발급받는다. 이미 확정된 방향은 유지한다. 준비 실패, 요청 발급 실패, 검증 실패, 검증 성공 뒤 저장 실패는 서로 다른 단계다.
 - 실제 C군 생산자는 같은 요청의 검증 성공을 `FinalOperationObserver`에 전달하는 계약이다. 수신부는 현재 계정·회차·화면과 요청을 확인한 뒤 `AccountLocalSaves.confirmFinalOperation(request, completedAtMillis)`를 호출한다. 저장 재시도에는 검증 성공 당시의 동일 요청과 첫 완료 timestamp를 사용한다. 선택 확정이나 요청 생성만으로는 `Complete`를 호출하지 않는다.
@@ -503,6 +503,9 @@ A군 Repository는 PR #33의 `2a87cce` 규칙을 사용한다. 아래 조건은 
 - C군의 `LocationTaskEvaluation.event == OptionalTaskEvent.LocationClueCompleted`에는 `OptionalRunTask.LOCATION` 요청을, `WeatherTaskEvaluation.event == OptionalTaskEvent.WeatherClueUnlocked`에는 `OptionalRunTask.WEATHER` 요청을 사용한다. 성공 이벤트를 받은 뒤에만 보관한 요청으로 `AccountLocalSaves.confirmOptionalTask(request)`를 호출한다. 원시 위치·날씨 값은 저장 호출에 전달하지 않는다.
 - 타인 기록 연결을 시작하기 전에 `OptionalRunTask.EXTERNAL_RECORD` 요청을 보관한다. 검증 담당 기능이 실제 연결을 확인해 `OptionalTaskEvent.ExternalRecordLinked(otherUid)`를 전달한 경우에만 `confirmOptionalTask(request)`를 호출한다. 상대 UID는 이 회차 저장에 전달하거나 기록하지 않는다.
 - 같은 Ready 인스턴스와 현재 회차가 유효할 때 기존 `RunCommand.ConfirmCondition`이 v6의 `locationTaskCompleted`, `weatherClue`, `otherRecordLinked` 중 해당 사실을 확정한다. `LEAVE_EXTERNAL_EVIDENCE`에는 연결 근거와 신뢰·통제 각각 7점 이상이 필요하다. `SaveFailed`는 같은 요청으로 재시도하고 `Committed`는 확정으로 처리한다. 완료·중복·오래된 회차 응답은 기존 명령 규약을 따른다. 중복 성공은 새 메시지나 revision을 만들지 않는다.
+- A군 `AccountOptionalTaskEventSink.begin(saves, ready, runId, task, isEntryCurrent): AccountOptionalTaskEventSink?`는 위치·날씨 전용 어댑터다. 화면이 보관한 run ID와 현재 Ready·활성 회차·확정 저장을 확인한 뒤 `beginOptionalTask` 요청을 한 번 발급받아 sink에 보관한다. 호출부는 화면 이탈·일시정지 시 false가 되는, 저장 워커에서도 안전하게 읽을 수 있는 entry 가드를 넘긴다.
+- 판정기가 실제로 방출한 일치 이벤트만 `deliver(event): OptionalTaskDelivery`로 전달한다. 이벤트 종류가 다르면 저장 없이 거절하며, 외부 기록은 이 어댑터에서 미연결이다. 계정·회차·entry 가드를 저장소 직렬 큐와 응답 전달 전에 확인한다. 이미 시작된 쓰기의 완료와 화면에 응답을 전달할 수 있는지는 별도다.
+- `Committed`를 받은 경우에만 `Delivered(duplicate)`를 반환한다. 실패 시 화면은 검증 성공 이벤트와 동일 sink를 유지해 재시도한다. 이 경로는 판정을 다시 실행하거나 점수를 직접 변경하지 않는다. 중복은 기존 저장소가 처리한다. 테스트에서는 실제 판정기에 fixture를 주입해 저장 계약을 검증한다.
 - 모두 선택 과제다. 기본 완주의 조건과 메시지 큐는 그대로 유지한다. 이 연결은 현재 회차의 v6 증거를 저장하며 계정 영구 단서 저장을 추가하지 않는다.
 
 ## 14. 관리자 보고서와 Android 엔딩 통계
@@ -514,7 +517,8 @@ A군 Repository는 PR #33의 `2a87cce` 규칙을 사용한다. 아래 조건은 
 ## 15. 통합 후속 작업과 검증 범위
 
 - 최종 작전의 요청·저장·결과 수신 계약은 구현돼 있다. 운영 `AppNavigation`의 observer는 `null`이고 실제 C군 판정 생산자는 미연결이다. RESET·RELEASE의 실제 판정 구현이 필요하며 기존 DEC-05 조건을 유지한다. SEAL 조작 방식은 미확정이다.
-- PR #46 HOME 날씨 카드와 PR #47 위치 과제 구현을 통합했다. HOME 날씨 카드는 기온 조회·새로고침을 제공하며 과제 판정이나 저장을 호출하지 않는다. 위치 화면·ViewModel·판정·재시도와 기존 직접 저장 sink는 포함됐으며, 운영 경로는 계정별 저장 어댑터 연결 전까지 등록하지 않는다. 두 과제의 실제 성공을 13절의 계정별 저장 요청으로 연결하는 작업은 후속 범위다. QR·외부 기록의 실제 검증 구현은 미확인이다.
-- UNKNOWN ACK는 호출 단계에서 세션과 화면을 검사한다. 저장소 워커 내부의 세션 검증은 미해결이다. 로비 초기화 오류의 실제 재시도와 도감의 로딩·저장 오류 안내도 미해결이다.
+- PR #46 HOME 날씨 카드와 PR #47 위치 과제 구현은 통합돼 있다. 위치·날씨 계정별 저장 어댑터는 단위 테스트 경로로 연결했다. 위치 화면의 `LocationTaskViewModel.factory`는 기존 직접 저장 sink를 사용하고, 운영 `task/location`은 미등록이다. B·C군 진입 위치·해금 조건이 확정되면 현재 화면의 Ready·run ID로 어댑터를 발급하고 기존 직접 저장 sink 대신 주입해야 한다. 기존 권한·판정·저장 재시도 흐름은 유지한다.
+- A군 후속 메시지 ACK의 워커는 계정·회차를 검사하고, 확정 ACK API는 화면 토큰도 검사한다. 같은 메시지의 미확정 후보만 재시도하며 다른 메시지·진행 후보는 `PENDING_SAVE`로 거절한다. `Committed` 이전의 낙관적 큐 제거는 저장 성공이 아니다. B군 `MessageDisplayStateHolder`의 확정 ACK API 및 화면 토큰 연결은 남아 있다. 도감의 로딩·저장 오류 안내도 미해결이다.
 - 결과 애니메이션 상태는 현재 엔딩 ID와 재열람 여부를 키로 사용한다. 같은 엔딩의 서로 다른 회차에서 애니메이션 상태가 독립적인지는 미검증이다.
+- 날씨 과제의 오늘 목표 기온, 사용자 확인, 일치 판정은 TASK-C5-03과 DEC-10을 따른다. 실제 과제 화면·진입점, 관측 위치·시각의 적용 기준, API 응답과 판정기의 운영 연결은 후속 범위다. HOME 날씨 카드의 조회·새로고침은 과제 저장을 호출하지 않는다. GPS·위치 권한·날씨 API의 실기기 동작은 미검증이다. QR·외부 기록의 실제 검증 구현은 미확인이다.
 - Android 전체 사용자 통계는 미연결이다. `EndingNavigationTest`에는 변경된 작전 및 결과 경로 계약을 반영해야 한다. 이 통합 상태의 전체 빌드·테스트·실기기 검증은 수행되지 않았다. 이전 버전 검증은 [검증 기록](../verification.md)의 해당 날짜와 커밋을 기준으로 읽는다.
