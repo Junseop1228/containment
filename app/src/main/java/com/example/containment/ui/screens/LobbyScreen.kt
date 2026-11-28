@@ -30,6 +30,10 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -40,6 +44,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.containment.R
+import com.example.containment.ui.auth.UserProfileStatus
 import com.example.containment.ui.theme.AlertRed
 import com.example.containment.ui.theme.BorderDark
 import com.example.containment.ui.theme.ContainmentTheme
@@ -48,7 +53,6 @@ import com.example.containment.ui.theme.DarkBackground
 import com.example.containment.ui.theme.PanelBackground
 import com.example.containment.ui.theme.TextMuted
 import com.example.containment.ui.theme.TextPrimary
-import com.example.containment.ui.auth.UserProfileStatus
 
 @Composable
 fun LobbyScreen(
@@ -61,7 +65,7 @@ fun LobbyScreen(
     onContinueClicked: () -> Unit,
     onSignOutRequested: () -> Unit,
     onRetrySaveCheck: () -> Unit,
-    onShowResetRecoveryDialog: () -> Unit = {},
+    onShowResetRecoveryDialog: (() -> Unit)? = null,
     onDismissOverwriteDialog: () -> Unit,
     onConfirmNewGame: () -> Unit,
     onDismissResetRecoveryDialog: () -> Unit = {},
@@ -70,10 +74,10 @@ fun LobbyScreen(
     gameActionsEnabled: Boolean = true,
     userProfileStatus: UserProfileStatus = UserProfileStatus.Idle,
     onRetryUserProfile: () -> Unit = {},
+    guestConsentRequired: Boolean = false,
+    onImportGuest: () -> Unit = {},
     onOpenEndingCollection: (() -> Unit)? = null,
 ) {
-    val scrollState = rememberScrollState()
-
     val isChecking = saveCheckStatus is SaveCheckStatus.Loading
     val isResetting = actionStatus is LobbyActionStatus.Resetting
     val isRestoring = actionStatus is LobbyActionStatus.Restoring
@@ -81,6 +85,24 @@ fun LobbyScreen(
     val isBusy = isChecking || isResetting || isRestoring || isSigningOut
 
     val hasValidSave = saveCheckStatus is SaveCheckStatus.HasSave
+    val gameButtonsEnabled = gameActionsEnabled && !isBusy && !guestConsentRequired &&
+        saveCheckStatus !is SaveCheckStatus.Error
+    val scrollState = rememberScrollState()
+    var showImportDialog by rememberSaveable(user?.uid, guestConsentRequired) {
+        mutableStateOf(guestConsentRequired)
+    }
+
+    if (guestConsentRequired && showImportDialog && !isBusy) {
+        AlertDialog(
+            onDismissRequest = { showImportDialog = false },
+            title = { Text("Import the guest save?") },
+            text = { Text("The guest progress and ending history can be linked to this account only once.") },
+            confirmButton = { TextButton(onClick = onImportGuest) { Text("Import") } },
+            dismissButton = {
+                TextButton(onClick = { showImportDialog = false }) { Text(stringResource(R.string.dialog_cancel)) }
+            },
+        )
+    }
 
     // Main Lobby Container
     Column(
@@ -168,47 +190,78 @@ fun LobbyScreen(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(4.dp))
+                Spacer(modifier = Modifier.height(8.dp))
 
-                val userDisplayName = when {
-                    user?.displayName != null -> stringResource(R.string.lobby_signed_in_as, user.displayName)
-                    user?.email != null -> stringResource(R.string.lobby_signed_in_as, user.email)
-                    user?.uid != null -> stringResource(R.string.lobby_unknown_operator, user.uid.take(8))
+                val operatorName = when {
+                    !user?.displayName.isNullOrBlank() -> user?.displayName
+                    !user?.email.isNullOrBlank() -> user?.email?.substringBefore("@")
+                    !user?.uid.isNullOrBlank() -> stringResource(R.string.lobby_unknown_operator, user.uid.take(6))
                     else -> stringResource(R.string.lobby_anonymous_operator)
                 }
 
                 Text(
-                    text = userDisplayName,
+                    text = operatorName ?: stringResource(R.string.lobby_anonymous_operator),
                     color = TextPrimary,
                     fontFamily = FontFamily.SansSerif,
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 14.sp
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 18.sp
                 )
 
-                if (userProfileStatus != UserProfileStatus.Idle) {
-                    Spacer(modifier = Modifier.height(8.dp))
+                if (!user?.email.isNullOrBlank() && user?.displayName != null) {
+                    Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = stringResource(
-                            when (userProfileStatus) {
-                                UserProfileStatus.Saving -> R.string.user_profile_saving
-                                UserProfileStatus.Saved -> R.string.user_profile_saved
-                                else -> R.string.user_profile_unconfirmed
-                            },
-                        ),
-                        color = if (userProfileStatus == UserProfileStatus.Unconfirmed) AlertRed else TextMuted,
-                        fontSize = 12.sp,
+                        text = user.email,
+                        color = TextMuted,
+                        fontFamily = FontFamily.SansSerif,
+                        fontSize = 12.sp
                     )
-                    if (userProfileStatus == UserProfileStatus.Unconfirmed) {
-                        TextButton(onClick = onRetryUserProfile, enabled = !isBusy) {
-                            Text(stringResource(R.string.retry))
+                }
+
+                when (userProfileStatus) {
+                    UserProfileStatus.Saving -> {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(12.dp),
+                                color = TextMuted,
+                                strokeWidth = 1.5.dp
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Syncing operator profile…",
+                                color = TextMuted,
+                                fontFamily = FontFamily.SansSerif,
+                                fontSize = 11.sp
+                            )
                         }
                     }
+                    UserProfileStatus.Unconfirmed -> {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = "Profile sync could not be confirmed.",
+                                color = AlertRed,
+                                fontFamily = FontFamily.SansSerif,
+                                fontSize = 11.sp
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            TextButton(onClick = onRetryUserProfile, enabled = !isBusy) {
+                                Text(
+                                    text = "Retry",
+                                    color = CyanAccent,
+                                    fontFamily = FontFamily.SansSerif,
+                                    fontSize = 11.sp
+                                )
+                            }
+                        }
+                    }
+                    else -> {}
                 }
             }
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            // Action Status or Error Messages
+            // System Status Area
             when {
                 isChecking -> {
                     Row(
@@ -294,9 +347,15 @@ fun LobbyScreen(
                     }
                 }
 
-                !gameActionsEnabled -> {
+                guestConsentRequired -> {
+                    TextButton(onClick = { showImportDialog = true }, enabled = !isBusy) {
+                        Text("Review guest save import", color = CyanAccent)
+                    }
+                }
+
+                saveCheckStatus is SaveCheckStatus.Completed -> {
                     Text(
-                        text = stringResource(R.string.account_save_pending),
+                        text = stringResource(R.string.lobby_completed_run_notice),
                         color = TextMuted,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.padding(bottom = 16.dp),
@@ -341,56 +400,67 @@ fun LobbyScreen(
                                     fontSize = 13.sp
                                 )
                             }
-                            TextButton(onClick = onShowResetRecoveryDialog, enabled = gameActionsEnabled) {
-                                Text(
-                                    text = stringResource(R.string.lobby_reset_to_recover),
-                                    color = AlertRed,
-                                    fontFamily = FontFamily.SansSerif,
-                                    fontSize = 12.sp
-                                )
+                            if (gameActionsEnabled && onShowResetRecoveryDialog != null) {
+                                TextButton(onClick = onShowResetRecoveryDialog) {
+                                    Text(
+                                        text = stringResource(R.string.lobby_reset_to_recover),
+                                        color = AlertRed,
+                                        fontFamily = FontFamily.SansSerif,
+                                        fontSize = 12.sp
+                                    )
+                                }
                             }
                         }
                     }
                     Spacer(modifier = Modifier.height(16.dp))
                 }
 
-                actionStatus is LobbyActionStatus.ActionFailed -> {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(PanelBackground, shape = RoundedCornerShape(12.dp))
-                            .border(1.dp, AlertRed.copy(alpha = 0.5f), shape = RoundedCornerShape(12.dp))
-                            .padding(14.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
+                !gameActionsEnabled -> {
+                    Text(
+                        text = stringResource(R.string.account_save_pending),
+                        color = TextMuted,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(bottom = 16.dp),
+                    )
+                }
+            }
+
+            if (actionStatus is LobbyActionStatus.ActionFailed && !isBusy) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(PanelBackground, shape = RoundedCornerShape(12.dp))
+                        .border(1.dp, AlertRed.copy(alpha = 0.5f), shape = RoundedCornerShape(12.dp))
+                        .padding(14.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = stringResource(R.string.action_failed),
+                        color = AlertRed,
+                        fontFamily = FontFamily.SansSerif,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = actionStatus.message,
+                        color = TextMuted,
+                        fontFamily = FontFamily.SansSerif,
+                        fontSize = 12.sp,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    TextButton(onClick = onRetryAction) {
                         Text(
-                            text = stringResource(R.string.action_failed),
-                            color = AlertRed,
+                            text = stringResource(R.string.retry),
+                            color = CyanAccent,
                             fontFamily = FontFamily.SansSerif,
                             fontWeight = FontWeight.Bold,
                             fontSize = 13.sp
                         )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = actionStatus.message,
-                            color = TextMuted,
-                            fontFamily = FontFamily.SansSerif,
-                            fontSize = 12.sp,
-                            textAlign = TextAlign.Center
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        TextButton(onClick = onRetryAction) {
-                            Text(
-                                text = stringResource(R.string.retry),
-                                color = CyanAccent,
-                                fontFamily = FontFamily.SansSerif,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 13.sp
-                            )
-                        }
                     }
-                    Spacer(modifier = Modifier.height(16.dp))
                 }
+                Spacer(modifier = Modifier.height(16.dp))
             }
 
             // Game Actions: Continue (if save exists) & New Game
@@ -398,7 +468,7 @@ fun LobbyScreen(
                 // Continue Button (Primary highlighted action when save exists)
                 Button(
                     onClick = onContinueClicked,
-                    enabled = gameActionsEnabled && !isBusy,
+                    enabled = gameButtonsEnabled,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(52.dp),
@@ -424,7 +494,7 @@ fun LobbyScreen(
                 // New Game Button (Secondary outlined action when save exists)
                 OutlinedButton(
                     onClick = onNewGameClicked,
-                    enabled = gameActionsEnabled && !isBusy,
+                    enabled = gameButtonsEnabled,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp),
@@ -443,7 +513,7 @@ fun LobbyScreen(
                 // New Game Button (Primary action when NO save exists)
                 Button(
                     onClick = onNewGameClicked,
-                    enabled = gameActionsEnabled && !isBusy && (saveCheckStatus !is SaveCheckStatus.Error),
+                    enabled = gameButtonsEnabled,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(52.dp),
@@ -469,7 +539,7 @@ fun LobbyScreen(
                 Spacer(modifier = Modifier.height(12.dp))
                 OutlinedButton(
                     onClick = onOpenEndingCollection,
-                    enabled = !isBusy,
+                    enabled = gameButtonsEnabled,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp),
@@ -515,7 +585,7 @@ fun LobbyScreen(
             confirmButton = {
                 Button(
                     onClick = onConfirmNewGame,
-                    enabled = gameActionsEnabled,
+                    enabled = gameButtonsEnabled && (hasValidSave || saveCheckStatus is SaveCheckStatus.Completed),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = AlertRed,
                         contentColor = DarkBackground
@@ -568,7 +638,7 @@ fun LobbyScreen(
             confirmButton = {
                 Button(
                     onClick = onConfirmResetRecovery,
-                    enabled = gameActionsEnabled,
+                    enabled = gameActionsEnabled && !isBusy,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = AlertRed,
                         contentColor = DarkBackground

@@ -29,6 +29,10 @@ class FinalChoiceStateHolderTest {
                     tutorialCompleted = true,
                     p1Completed = true,
                     firstRecordViewed = true,
+                    p2Completed = true,
+                    secondRecordViewed = true,
+                    p3Completed = true,
+                    thirdRecordViewed = true,
                     introMessageRead = true,
                     choices = listOf(
                         StoredChatChoice("D1", "A"),

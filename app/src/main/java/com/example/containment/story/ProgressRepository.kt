@@ -65,6 +65,9 @@ class ProgressRepository(
     private val mutablePending = MutableStateFlow<PendingSaveState?>(null)
     val pendingSave = mutablePending.asStateFlow()
 
+    private val mutableCommittedRevision = MutableStateFlow<Long?>(null)
+    internal val committedRevision = mutableCommittedRevision.asStateFlow()
+
     private data class WipRequest(val runId: String, val event: ProgressEvent)
     private data class AckRequest(val runId: String, val messageId: MessageId)
     private data class Pending(
@@ -92,6 +95,7 @@ class ProgressRepository(
         try {
             val data = storage.loadOrMigrate(initialRunId, initialOwnerId)
             publish(data)
+            mutableCommittedRevision.value = data.revision
             mutableInitialization.value = InitializationState.Ready(data.currentFacts.wip)
             mutableSaveStatus.value = SaveStatus.Saved
             needsReconciliation = false
@@ -147,6 +151,7 @@ class ProgressRepository(
                 else -> throw ProgressStorageConflictException()
             }
             needsReconciliation = false
+            mutableCommittedRevision.value = disk.revision
             mutableInitialization.value = InitializationState.Ready(mutableRun.value!!.currentFacts.wip)
             return true
         } catch (error: CancellationException) {
@@ -204,6 +209,7 @@ class ProgressRepository(
             publish(saved.candidate)
             clearPending()
             mutableSaveStatus.value = SaveStatus.Saved
+            mutableCommittedRevision.value = saved.candidate.revision
             return RunCommandResult.Committed(saved.candidate)
         } catch (error: CancellationException) {
             needsReconciliation = true
@@ -312,6 +318,28 @@ class ProgressRepository(
 
     suspend fun execute(command: RunCommand): RunCommandResult = serial { executeLocked(command) }
 
+    internal suspend fun committedFinalChoice(runId: String): FinalChoice? = serial {
+        if (!reconcile() || pending != null || mutableSaveStatus.value !is SaveStatus.Saved) return@serial null
+        val progress = mutableRun.value ?: return@serial null
+        val facts = progress.currentFacts
+        if (facts.runId != runId || !facts.evidence.requiredProgressCompleted ||
+            FinalProgressRules.status(progress) != FinalProgressAccess.Available
+        ) return@serial null
+        facts.finalChoice
+    }
+
+    /** Recheck scope after queued work and before a stale result can touch a pending save. */
+    internal suspend fun executeForCurrentRun(
+        command: RunCommand,
+        isCurrent: () -> Boolean,
+    ): RunCommandResult = serial {
+        if (!isCurrent()) return@serial RunCommandResult.Rejected(RunCommandRejection.NOT_INITIALIZED)
+        if (mutableRun.value?.currentFacts?.runId != command.expectedRunId) {
+            return@serial RunCommandResult.Rejected(RunCommandRejection.WRONG_RUN)
+        }
+        executeLocked(command)
+    }
+
     private suspend fun executeLocked(command: RunCommand): RunCommandResult {
         fun reject(reason: RunCommandRejection) = RunCommandResult.Rejected(reason)
         if (!reconcile() || !ready()) return reject(RunCommandRejection.NOT_INITIALIZED)
@@ -378,7 +406,9 @@ class ProgressRepository(
                 is ChatChoiceResult.Rejected -> return reject(RunCommandRejection.PREREQUISITES)
             }
             is RunCommand.ConfirmCondition -> {
-                if (command.condition == VerifiedRunCondition.REQUIRED_PROGRESS && !facts.wip.progress.firstRecordViewed) {
+                if (command.condition == VerifiedRunCondition.REQUIRED_PROGRESS &&
+                    FinalProgressRules.status(before) != FinalProgressAccess.Available
+                ) {
                     return reject(RunCommandRejection.PREREQUISITES)
                 }
                 val e = facts.evidence
@@ -394,11 +424,17 @@ class ProgressRepository(
             is RunCommand.SelectFinal -> {
                 if (facts.finalChoice == command.choice) return RunCommandResult.Committed(before, true)
                 if (facts.finalChoice != null) return reject(RunCommandRejection.CONFLICT)
+                if (FinalProgressRules.status(before) != FinalProgressAccess.Available) {
+                    return reject(RunCommandRejection.PREREQUISITES)
+                }
                 next = facts.copy(finalChoice = command.choice)
             }
             is RunCommand.Complete -> {
                 if (facts.finalChoice != command.choice || command.completedAtMillis < 0) {
                     return reject(RunCommandRejection.INVALID_REQUEST)
+                }
+                if (FinalProgressRules.status(before) != FinalProgressAccess.Available) {
+                    return reject(RunCommandRejection.PREREQUISITES)
                 }
                 val terminal = facts.copy(evidence = facts.evidence.copy(finalOperationCompleted = true))
                 val result = EndingRules.evaluate(terminal.endingInput())
@@ -412,10 +448,24 @@ class ProgressRepository(
         return begin(command, revised(before, CurrentRun.Active(next)), PendingOperation.RUN_COMMAND)
     }
 
+    /** Reads the last durable snapshot even when a newer in-memory candidate is pending. */
+    internal suspend fun readBackupSnapshot(): RunProgress = serial { storage.readCurrent() }
+
+    suspend fun restoreCommittedRun(): RunProgress = serial {
+        check(reconcile() && ready() && pending == null && mutableSaveStatus.value is SaveStatus.Saved)
+        val disk = storage.readCurrent()
+        if (!same(disk, checkNotNull(mutableRun.value))) throw ProgressStorageConflictException()
+        disk
+    }
+
     /** Compatibility path, not a destructive recovery operation. */
-    suspend fun resetNewGame(): ProgressResetResult = serial {
+    suspend fun resetNewGame(expectedRunId: String? = null): ProgressResetResult = serial {
         if (!reconcile() || !ready()) return@serial ProgressResetResult.NotInitialized
-        val command = compatibilityStart ?: (pending?.key as? RunCommand.Start)
+        if (expectedRunId != null && mutableRun.value?.currentFacts?.runId != expectedRunId) {
+            return@serial ProgressResetResult.Rejected(RunCommandRejection.WRONG_RUN)
+        }
+        val command = compatibilityStart?.takeIf { expectedRunId == null || it.expectedRunId == expectedRunId }
+            ?: (pending?.key as? RunCommand.Start)
             ?: RunCommand.Start(newId(), mutableRun.value!!.currentFacts.runId, newId())
         compatibilityStart = command
         when (val result = executeLocked(command)) {

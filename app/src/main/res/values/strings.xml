@@ -18,6 +18,7 @@
     <string name="lobby_anonymous_operator">Authenticated Operator</string>
     <string name="lobby_checking_save">Checking system save memory…</string>
     <string name="lobby_save_check_failed">Failed to read saved game status.</string>
+    <string name="lobby_completed_run_notice">완료된 회차입니다. New Game을 선택하여 새 회차를 시작할 수 있습니다.</string>
     <string name="lobby_reset_to_recover">Reset Save &amp; Recover</string>
 
     <!-- Actions -->

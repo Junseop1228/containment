@@ -132,11 +132,15 @@ class DialogueUiIntegrationTest {
             d2Spec?.followUps?.get(ChoiceId.A)
         )
 
-        // D3-D5 remain locked under content unassigned rules for current game state
-        for (unassigned in listOf(DialogueId.D3, DialogueId.D4, DialogueId.D5)) {
+        val remainingLocks = mapOf(
+            DialogueId.D3 to DialogueLockReason.P2_INCOMPLETE,
+            DialogueId.D4 to DialogueLockReason.D3_UNCONFIRMED,
+            DialogueId.D5 to DialogueLockReason.D4_UNCONFIRMED
+        )
+        for ((dialogue, reason) in remainingLocks) {
             assertEquals(
-                DialogueAccess.Locked(DialogueLockReason.CONTENT_UNASSIGNED),
-                DialogueAccessRules.status(runAfterD2, unassigned)
+                DialogueAccess.Locked(reason),
+                DialogueAccessRules.status(runAfterD2, dialogue)
             )
         }
     }

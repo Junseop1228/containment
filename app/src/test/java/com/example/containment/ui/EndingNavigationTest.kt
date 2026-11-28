@@ -2,21 +2,16 @@ package com.example.containment.ui
 
 import com.example.containment.navigation.Routes
 import com.example.containment.story.EndingId
-import com.example.containment.story.FinalChoice
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class EndingNavigationTest {
 
     @Test
-    fun testFinalOperationRouteFormatting() {
-        val routeReset = Routes.finalOperation(FinalChoice.RESET)
-        val routeRelease = Routes.finalOperation(FinalChoice.RELEASE)
-        val routeSeal = Routes.finalOperation(FinalChoice.SEAL)
-
-        assertEquals("final_operation/RESET", routeReset)
-        assertEquals("final_operation/RELEASE", routeRelease)
-        assertEquals("final_operation/SEAL", routeSeal)
+    fun testEndingResultRouteFormatting() {
+        assertEquals("ending_result/run-01", Routes.endingResult("run-01"))
+        assertEquals("ending_result/run%2F02", Routes.endingResult("run/02"))
+        assertEquals("ending_result/run%20%23%3F%25%2B", Routes.endingResult("run #?%+"))
     }
 
     @Test
@@ -31,8 +26,8 @@ class EndingNavigationTest {
     @Test
     fun testEndingRouteConstants() {
         assertEquals("final_choice", Routes.FINAL_CHOICE)
-        assertEquals("final_operation/{choice}", Routes.FINAL_OPERATION)
-        assertEquals("ending_result", Routes.ENDING_RESULT)
+        assertEquals("final_operation", Routes.FINAL_OPERATION)
+        assertEquals("ending_result/{runId}", Routes.ENDING_RESULT)
         assertEquals("ending_collection", Routes.ENDING_COLLECTION)
         assertEquals("ending_detail/{endingId}", Routes.ENDING_DETAIL)
     }

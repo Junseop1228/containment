@@ -11,6 +11,8 @@
 | AC-C1-03 | TODO(user) | TODO(user) | TODO(user) | P1 유지 중 백그라운드 전환 후 복귀 | 성공 없음, 현재 구간 유지 시간이 처음부터 다시 시작 (DEC-06) | TODO(user) | TODO(user) | 미지원 기기 경로는 실기기로 확인 불가, 단위 테스트로 대체 |
 | AC-C2-01 | TODO(user) | TODO(user) | TODO(user) | P1에서 1.5초 전에 이탈, 1.5초 유지, 2구간에서 이탈 | 미달이면 같은 구간, 충족하면 다음 구간, 이탈해도 완료 구간 유지 | TODO(user) | TODO(user) | P1TiltJudgeTest 단위 테스트는 통과 |
 | AC-C2-03 | TODO(user) | TODO(user) | TODO(user) | 화면 탭 없이 P1 3구간 완료 | 다음 화면으로 한 번만 이동 | TODO(user) | TODO(user) | debug 빌드는 탭하면 바로 통과하므로 확인 중 탭 금지 |
+| AC-A3-01 / 계정 저장 인수 기준 1·2 | 2026-11-23 | feature/account-local-save 작업 트리 | JVM / 실기기 미확인 | 오래된 귀속 동의, 예약 직후·대상 쓰기 직후 재개, A→B→A | 원래 계정만 전체 저장 복원 | AccountLocalSavesTest 7개 통과 | JVM PASS / 실기기 TODO(user) | 실기기 로그인·취소·재실행 확인 |
+| AC-A3-WIP-04 / 계정 저장 인수 기준 3·4 | 2026-11-23 | feature/account-local-save 작업 트리 | JVM / 실기기 미확인 | 일반 UID의 완료 회차 Continue, New Game 쓰기 보류·실패 | Continue 차단, 쓰기 성공 후 INTRO, 실패 시 디스크 이력 보존 | TitleLobbyViewModelTest 7개 통과 | JVM PASS / 실기기 TODO(user) | 실기기에서 완료 회차·화면 이동·재실행 확인 |
 
 ## 센서 실험 기록 (TASK-C1-01)
 

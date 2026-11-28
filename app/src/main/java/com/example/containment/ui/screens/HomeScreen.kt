@@ -51,7 +51,7 @@ fun HomeScreen(
     onOpenRecorder: () -> Unit,
     onOpenGallery: () -> Unit,
     onOpenP1Puzzle: () -> Unit,
-    onOpenFinalChoice: (() -> Unit)? = null
+    onOpenFinalChoice: (() -> Unit)? = null,
 ) {
     Column(
         modifier = Modifier
@@ -131,8 +131,8 @@ fun HomeScreen(
                 OneUiAppIcon(
                     label = "Archive",
                     iconType = IconType.ARCHIVE,
-                    isCompleted = p3Completed,
-                    onClick = { onOpenFinalChoice?.invoke() }
+                    isCompleted = onOpenFinalChoice != null,
+                    onClick = { onOpenFinalChoice?.invoke() },
                 )
                 OneUiAppIcon(
                     label = "Containment",
