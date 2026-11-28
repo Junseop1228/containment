@@ -43,3 +43,27 @@ Create only the authenticated user's profile document to verify login-related da
 
 ### Errors and manual fixes
 - The user reported that New Game does not proceed after real login. Confirmed the deliberate save-binding gate; documented the A/B follow-up instead of bypassing ownership validation. Firestore console configuration and user device operations were performed by the user; details of the device and deployed rules remain TODO(user).
+
+## TASK-B1-08 Home Weather Card
+
+### Purpose of agent use
+Implement the One UI style weather card on the in-game home screen fetching temperature data for Seoul via `WeatherClient`, handle loading/error/refresh states cleanly, fix small screen layout truncation issues, and write comprehensive unit tests.
+
+### Key prompts
+1. "CONTAINMENT 앱 내부의 가상 홈 화면에 날씨 카드를 구현해줘. 먼저 AGENTS.md와 관련 작업 문서를 읽고, 변경할 파일과 검증 계획을 설명한 뒤 구현해줘. 현재 브랜치 feature/weather-map-ui에서 진행하고 기존 변경사항은 보존해줘."
+2. "현재 feature/weather-map-ui 브랜치의 홈 날씨 카드 구현을 보완해줘. AGENTS.md와 TASK-B1-08, docs/verification.md의 2026-11-27 점검 내용을 먼저 읽고 진행해. 기존 미커밋 변경을 보존하고, 이번에는 날씨 카드와 관련 테스트만 수정해. 아이콘 리소스와 C군 weather/ 패키지는 수정하지 마."
+
+### What the agent changed and verified
+- Created `HomeWeatherUiState` (`Initial`, `Loading`, `Success`, `Error`) and `HomeWeatherViewModel` managing state flow, auto-fetch on initial home entry, duplicate request blocking, last success data retention on refresh, refresh error handling, and cancellation safety.
+- Created `HomeWeatherCard` with One UI styling, displaying location ("Seoul"), temperature, observation timestamp, and Refresh/Retry buttons.
+- Arranged observation time and update failure notice in a vertical `Column` layout to prevent text clipping on narrow screens and large font scales.
+- Added Compose Previews for Loading, Success, Error, Refreshing, RefreshError, and a narrow screen with large font scale (`widthDp = 280`, `fontScale = 1.5f`).
+- Integrated `HomeWeatherCard` into `HomeScreen` and `FirstContactScreen`, with `verticalScroll` container support to handle small screens and accessibility text scaling.
+- Connected `HomeWeatherViewModel` in `AppNavigation` under `Routes.HOME`.
+- Added unit tests in `HomeWeatherViewModelTest` using `CompletableDeferred` to verify in-flight refresh state (`isRefreshing = true`, previous values retained, `refreshError` cleared, duplicate calls blocked) and response handling (success and failure).
+- Ran `:app:testDebugUnitTest :app:assembleDebug --console=plain` (all 271 unit tests passed, debug build succeeded) and `git diff --check`.
+- Updated `docs/tasks/B.md` and `docs/verification.md`. Real-device checks remain `TODO(user)`.
+
+### Errors and manual fixes
+- Initial layout placed observation time and update failure notice in a single `Row` without weight, creating potential text truncation on small screens with large font scale. Resolved by switching to a vertical `Column` layout and adding a small-screen preview.
+- `FakeNetworkStatusChecker` property name in unit test clashed with Kotlin JVM getter `isConnected()`. Renamed internal property to `connected` to eliminate JVM signature clash.

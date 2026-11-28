@@ -46,6 +46,13 @@
 - 검증: 프로필 동기화 단위 테스트와 기존 인증 회귀 테스트, debug 빌드. 실제 계정 문서 확인은 Firestore 생성 및 규칙 게시 후 실기기에서 수행한다.
 - 준비: Firebase 콘솔에서 Cloud Firestore 데이터베이스 생성 후 저장소 `firestore.rules` 적용. 실제 Firebase 프로젝트에 대한 자동 배포는 이 작업에 포함하지 않는다.
 
+### TASK-B1-08 홈 화면 날씨 카드 구현
+- 범위: `ui/screens/HomeScreen.kt`, `ui/screens/HomeWeatherCard.kt`, `ui/screens/HomeWeatherUiState.kt`, `ui/screens/HomeWeatherViewModel.kt`, `navigation/AppNavigation.kt`, `docs/tasks/B.md`.
+- 내용: `WeatherClient`를 사용하여 가상 홈 화면에 고정 좌표(서울) 기준 현재 기온과 관측 시각을 표시하는 One UI 스타일 날씨 카드를 구성한다.
+- AC-B1-08-01: 최초 홈 진입 시 자동으로 날씨를 조회하고, Loading/Success/Error 상태를 카드 UI로 구분한다.
+- AC-B1-08-02: 성공 시 기온, 관측 시각, 지역명("Seoul")을 표시하며 Refresh 버튼으로 재조회를 허용한다. 실패 시 영어 안내와 Retry 버튼을 제공한다.
+- AC-B1-08-03: 재조회 중에는 기존 성공 정보를 유지하고, 재조회 실패 시 이전 관측 시각과 갱신 실패 안내를 함께 표시한다. 요청 중 중복 조회를 차단하고 화면 회전 및 재구성에 의한 불필요한 재조회를 방지한다.
+- 검증: `HomeWeatherViewModelTest` 단위 테스트, Loading/Success/Error/Refresh Compose Preview, debug 빌드.
 ### TASK-B1-08 D1–D5 선택형 채팅 UI
 - 범위: `ui/screens/`, `ui/components/`, `navigation/`. Messages 앱 UNKNOWN 대화방 기반 D1–D5 선택형 채팅 UI 및 저장·상태 연동.
 - AC-B1-08-01: 기존 메시지 화면 테마 및 UNKNOWN 말풍선을 재사용하고, 답변 선택 필요 시 키보드 영역의 3개 선택지(A/B/C) 패널이 아래에서 올라오는 애니메이션 연출을 적용한다. 선택 버튼 영역 전체를 누를 수 있고 긴 문구는 줄바꿈 처리한다. 패널은 메시지 목록 하단 공간을 차지해 마지막 메시지를 가리지 않는다.
