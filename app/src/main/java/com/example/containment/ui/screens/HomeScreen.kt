@@ -40,6 +40,9 @@ import com.example.containment.ui.theme.PanelBackground
 import com.example.containment.ui.theme.TextMuted
 import com.example.containment.ui.theme.TextPrimary
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+
 @Composable
 fun HomeScreen(
     isP1Unlocked: Boolean = true,
@@ -47,6 +50,8 @@ fun HomeScreen(
     p1Completed: Boolean = false,
     p2Completed: Boolean = false,
     p3Completed: Boolean = false,
+    weatherState: HomeWeatherUiState = HomeWeatherUiState.Initial,
+    onRefreshWeather: () -> Unit = {},
     onOpenMessages: () -> Unit,
     onOpenRecorder: () -> Unit,
     onOpenGallery: () -> Unit,
@@ -58,6 +63,7 @@ fun HomeScreen(
             .fillMaxSize()
             .background(DarkBackground)
             .windowInsetsPadding(WindowInsets.statusBars)
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.SpaceBetween
@@ -66,7 +72,7 @@ fun HomeScreen(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 24.dp),
+                .padding(top = 16.dp),
             horizontalAlignment = Alignment.Start
         ) {
             Text(
@@ -83,6 +89,16 @@ fun HomeScreen(
                 fontSize = 14.sp
             )
         }
+
+        Spacer(modifier = Modifier.height(20.dp))
+
+        // Home Weather Card
+        HomeWeatherCard(
+            state = weatherState,
+            onRefresh = onRefreshWeather
+        )
+
+        Spacer(modifier = Modifier.height(24.dp))
 
         // Main App Grid (3x2 Layout)
         Column(
@@ -355,6 +371,12 @@ fun HomeScreenPreview() {
             p1Completed = true,
             p2Completed = false,
             p3Completed = false,
+            weatherState = HomeWeatherUiState.Success(
+                temperatureC = 18.5,
+                observedAt = "2026-11-04T03:00",
+                locationName = "Seoul"
+            ),
+            onRefreshWeather = {},
             onOpenMessages = {},
             onOpenRecorder = {},
             onOpenGallery = {},
