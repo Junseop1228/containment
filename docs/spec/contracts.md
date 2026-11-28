@@ -31,7 +31,7 @@
 | `ending_detail/{endingId}` | 엔딩 상세 (`EndingDetailScreen`) | `endingId` (String, 예: `"CLEAN_SLATE"`) | 발견한 엔딩의 아트·서사와 읽기 전용 Replay Ending |
 
 - 경로 생성 헬퍼는 `Routes.messagesDetail(conversationId)`, `recorderDetail(recordingId)`, `galleryDetail(photoId)`, `recordDetail(recordId)`, `endingResult(runId)`, `endingDetail(endingId)`다. 결과 헬퍼는 run ID를 URI 인코딩한다. 작전의 방향은 요청 객체에 있다.
-- P4와 QR 스캔은 예정이며 현재 Navigation에 등록되지 않았다.
+- P4와 QR 스캔은 예정이며 현재 Navigation에 등록되지 않았다. 위치 과제의 예정 경로 `task/location`은 계정별 저장 어댑터와 함께 등록한다.
 
 ### 1.2 뒤로가기, 진입 목적 구분 및 게임 속 홈 이동 규칙 (Backstack & App Entry Rules)
 - **메시지 앱 진입 목적 및 경로 구분**:
@@ -514,7 +514,7 @@ A군 Repository는 PR #33의 `2a87cce` 규칙을 사용한다. 아래 조건은 
 ## 15. 통합 후속 작업과 검증 범위
 
 - 최종 작전의 요청·저장·결과 수신 계약은 구현돼 있다. 운영 `AppNavigation`의 observer는 `null`이고 실제 C군 판정 생산자는 미연결이다. RESET·RELEASE의 실제 판정 구현이 필요하며 기존 DEC-05 조건을 유지한다. SEAL 조작 방식은 미확정이다.
-- PR #46 HOME 날씨 카드와 PR #47 위치 과제는 원격 브랜치에 있으며 현재 통합 코드에 포함되지 않았다. 날씨 조회와 과제 판정은 별도이며, 위치와 날씨의 실제 성공을 13절의 계정별 저장 요청으로 연결해야 한다. QR·외부 기록은 계약과 이벤트 타입을 확인했으며 실제 검증 구현은 미확인이다.
+- PR #46 HOME 날씨 카드와 PR #47 위치 과제 구현을 통합했다. HOME 날씨 카드는 기온 조회·새로고침을 제공하며 과제 판정이나 저장을 호출하지 않는다. 위치 화면·ViewModel·판정·재시도와 기존 직접 저장 sink는 포함됐으며, 운영 경로는 계정별 저장 어댑터 연결 전까지 등록하지 않는다. 두 과제의 실제 성공을 13절의 계정별 저장 요청으로 연결하는 작업은 후속 범위다. QR·외부 기록의 실제 검증 구현은 미확인이다.
 - UNKNOWN ACK는 호출 단계에서 세션과 화면을 검사한다. 저장소 워커 내부의 세션 검증은 미해결이다. 로비 초기화 오류의 실제 재시도와 도감의 로딩·저장 오류 안내도 미해결이다.
 - 결과 애니메이션 상태는 현재 엔딩 ID와 재열람 여부를 키로 사용한다. 같은 엔딩의 서로 다른 회차에서 애니메이션 상태가 독립적인지는 미검증이다.
 - Android 전체 사용자 통계는 미연결이다. `EndingNavigationTest`에는 변경된 작전 및 결과 경로 계약을 반영해야 한다. 이 통합 상태의 전체 빌드·테스트·실기기 검증은 수행되지 않았다. 이전 버전 검증은 [검증 기록](../verification.md)의 해당 날짜와 커밋을 기준으로 읽는다.
