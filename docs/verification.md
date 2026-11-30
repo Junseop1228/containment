@@ -698,3 +698,14 @@ story 전체 테스트와 assembleDebug exit 0 / 49s. 추가 저장·코덱 검�
 3. 오프라인/저장 실패 상황에서 실패 말풍선 및 재시도 버튼이 표시되고 동일 선택 재시도가 작동하는지 확인.
 4. 대화방 이탈 후 재진입 시 확정된 사용자 말풍선이 우측에 정상 복원되는지 확인.
 
+
+## 2026-12-01 — PR #48 review supplementation verification (Codex)
+
+Scope: local `review/pr-48` at `09ae4f9` with uncommitted callback parameter ordering and contract documentation changes. Re-ran `:app:testDebugUnitTest` filtered to `WeatherTaskStateHolderTest` and `RunProgressOptionalTaskSinkTest`, plus `:app:compileDebugKotlin :app:compileDebugUnitTestKotlin --offline --console=plain`: BUILD SUCCESSFUL; 14 tests, 0 failures/errors/skips. `git diff --check` passed. Product code was not changed during this review.
+
+| AC | Evidence | Result | Device check |
+| --- | --- | --- | --- |
+| AC-C5-02 | `WeatherTaskStateHolderTest.fetchFailures_mapToCorrespondingStatesAndNeverDeliver` distinguishes network/timeout/HTTP/parse failures from mismatch and emits no event. | PASS (unit test) | TODO(user): open weather task offline; press Check Temperature; verify network guidance, then reconnect and retry. |
+| AC-C5-03 | `mismatch_neverDelivers`, `match_deliversExactlyOnce_endsInCompleted`, and `weatherClueUnlocked_committedMapsToDelivered` cover mismatch suppression, one-time match delivery, and WEATHER_CLUE command mapping. | PASS (unit tests for finite match/mismatch inputs and command mapping) | TODO(user): tap home weather card; check task entry, compare target/current temperature, verify completion only on match; return home and verify Refresh/Retry independently. |
+
+AC-C5-01 and AC-C5-04 were not re-verified in this review. UI touch handling and navigation were inspected in source only; no device execution was performed.

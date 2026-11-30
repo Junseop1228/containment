@@ -2,6 +2,7 @@ package com.example.containment.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -44,10 +45,17 @@ import java.util.Locale
 fun HomeWeatherCard(
     state: HomeWeatherUiState,
     onRefresh: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onOpenWeatherTask: (() -> Unit)? = null
 ) {
+    val cardModifier = if (onOpenWeatherTask != null) {
+        modifier.clickable { onOpenWeatherTask() }
+    } else {
+        modifier
+    }
+
     Box(
-        modifier = modifier
+        modifier = cardModifier
             .fillMaxWidth()
             .background(PanelBackground, shape = RoundedCornerShape(20.dp))
             .border(1.dp, BorderDark, shape = RoundedCornerShape(20.dp))

@@ -27,6 +27,7 @@
 | `gallery_detail/{photoId}` | 사진 상세 화면 (`GalleryDetailScreen`) | `photoId` (String) | 예: `photo_01` |
 | `qr_scan` | QR 코드 스캔 (예정) | 없음 | 카메라 QR 스캔 |
 | `task/location` | 위치 과제 화면 (`LocationTaskScreen`) | 없음 | 진입점은 B군과 협의 예정 |
+| `task/weather` | 날씨 과제 화면 (`WeatherTaskScreen`) | 없음 | 진입점은 홈 날씨 카드이며, 화면 진입 시 보관한 `runId` 기준으로 판정 결과 전달 |
 | `record_detail/{recordId}` | 해금 기록 상세 화면 | `recordId` (String) | 예: `CR-9092-B` |
 | `final_choice` | 최종 선택 화면 (`FinalChoiceScreen`) | 없음 | RESET / RELEASE / SEAL 3개 방향 결단 |
 | `final_operation/{choice}` | 최종 기기 조작 안내 화면 (`FinalOperationScreen`) | `choice` ("RESET" \| "RELEASE" \| "SEAL") | 선택한 방향의 물리 조작 안내 및 완료 트리거 |
@@ -477,11 +478,11 @@ val saved = repository.isWipEventSaved(screenRunId, event)
 
 ### 결과와 요청 문맥
 - 제안된 `OptionalTaskEvent`(sealed type, `judge/`)의 결과 종류는 `LocationClueCompleted`, `WeatherClueUnlocked`, `ExternalRecordLinked(otherUid: String)`이다. 아래 식별자와 수신 검사는 후속 연결 요구사항이다. 이 문서 변경은 이벤트 타입이나 저장 경로를 추가하지 않는다.
-- `LocationClueCompleted`는 화면 진입 시 보관한 `runId` 기준 `RunCommand.ConfirmCondition(runId, LOCATION_TASK)` 명령으로 진행 저장소에 전달된다. 날씨 및 QR 결과는 아직 연결되지 않았다.
-- `LocationClueCompleted`는 요청 시작 당시의 `runId`에 귀속한다. 수신 시 그 회차가 여전히 활성인지 확인한다. 계정에 귀속된 작업은 시작 때 캡처한 UID와 인증 세션까지 대조한다. 계정 전환 또는 재로그인 뒤 도착한 이전 세션의 결과는 현재 계정에 적용하지 않는다.
-- `WeatherClueUnlocked`와 `ExternalRecordLinked`는 요청 시작 당시 UID의 계정 영구 원장에 검증 근거와 함께 보존한다. 수신 시 같은 UID와 세션을 확인한다. `otherUid`는 검증된 상대 식별자이며 요청 계정 UID와 구분한다. 회차 `evidence`는 해당 회차에 채택한 근거이며 계정 원장으로 자동 승격하지 않는다.
-- 동일 결과 재전달과 저장 재시도의 멱등성은 A군 저장 수신부가 보장한다. 위치는 회차와 단서, 날씨는 소유 UID와 단서, 타인 연결은 소유 UID와 검증된 상대 식별자를 기준으로 중복을 확인한다. 최종 이벤트 형식과 검증 근거는 연결 PR에서 확정한다.
-- 실제 회차·계정 저장 수신부가 연결될 때까지 C군은 임시 싱크를 사용한다. 디버그 입력은 실제 결과와 구분하고 실제 기록에 반영하지 않는다. 식별 방식은 A·C군이 연결 전에 합의한다.
+- `LocationClueCompleted`는 화면 진입 시 보관한 `runId` 기준 `RunCommand.ConfirmCondition(runId, LOCATION_TASK)` 명령으로, `WeatherClueUnlocked`는 화면 진입 시 보관한 `runId` 기준 `RunCommand.ConfirmCondition(expectedRunId, WEATHER_CLUE)` 명령으로 진행 저장소에 전달되어 현재 회차의 `RunEvidence`에 보존된다. 저장 실패 시 동일 결과를 재전달하며, 저장 수신부에서 멱등성을 보장한다. QR 결과(`ExternalRecordLinked`)는 아직 회차 저장에 연결되지 않았다.
+- `LocationClueCompleted`와 `WeatherClueUnlocked`는 요청 시작 당시의 `runId`에 귀속한다. 수신 시 그 회차가 여전히 활성인지 확인한다. 계정에 귀속된 작업은 시작 때 캡처한 UID와 인증 세션까지 대조한다. 계정 전환 또는 재로그인 뒤 도착한 이전 세션의 결과는 현재 계정에 적용하지 않는다.
+- 계정 영구 단서 저장은 아직 구현되지 않았으며, 현재는 회차별 `RunEvidence` 저장(현재 회차의 날씨 단서 완료 사실)만 연결되어 있다. 향후 계정 영구 저장 연결 시 `WeatherClueUnlocked`와 `ExternalRecordLinked`를 요청 시작 당시 UID의 계정 영구 원장에 검증 근거와 함께 보존하고 수신 시 같은 UID와 세션을 확인한다. `otherUid`는 검증된 상대 식별자이며 요청 계정 UID와 구분한다. 회차 `evidence`는 해당 회차에 채택한 근거이며 계정 원장으로 자동 승격하지 않는다.
+- 동일 결과 재전달과 저장 재시도의 멱등성은 A군 저장 수신부가 보장한다. 회차 저장이 연결된 위치와 날씨 과제는 회차 ID(expectedRunId)와 해당 단서(LOCATION_TASK, WEATHER_CLUE)를 기준으로 중복을 확인한다. 향후 계정 영구 저장 연결 시 날씨 단서는 소유 UID와 단서, 타인 연결은 소유 UID와 검증된 상대 식별자를 기준으로 중복을 확인한다. 최종 이벤트 형식과 검증 근거는 연결 PR에서 확정한다.
+- 위치와 날씨 과제는 실제 회차 저장(RunProgress)과 연결 완료되었으며, QR 등 아직 회차·계정 저장이 연결되지 않은 과제는 C군 임시 싱크를 사용한다. 디버그 입력은 실제 결과와 구분하고 실제 기록에 반영하지 않는다. 식별 방식은 A·C군이 연결 전에 합의한다.
 
 ### 공개 QR 조회
 - 타인 계정 확인에는 공개용 필드만 반환하는 별도 조회 계약을 둔다. 비공개 `users/{uid}` 원본, 게임 저장, 엔딩 이력 원본, 영구 사실·검증 근거에는 타인 읽기 권한을 부여하지 않는다. 공개 엔딩 수집 정보의 포함 여부와 공개 필드·권한은 후속 리뷰에서 확정한다.

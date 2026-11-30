@@ -72,6 +72,8 @@ import com.example.containment.ui.screens.puzzles.P2PuzzleScreen
 import com.example.containment.ui.screens.puzzles.P3PuzzleScreen
 import com.example.containment.ui.screens.tasks.LocationTaskScreen
 import com.example.containment.ui.screens.tasks.LocationTaskViewModel
+import com.example.containment.ui.screens.tasks.WeatherTaskScreen
+import com.example.containment.ui.screens.tasks.WeatherTaskViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -118,6 +120,7 @@ object Routes {
     const val GALLERY_DETAIL = "gallery_detail/{photoId}"
     const val RECORD_DETAIL = "record_detail/{recordId}"
     const val TASK_LOCATION = "task/location"
+    const val TASK_WEATHER = "task/weather"
     const val FINAL_CHOICE = "final_choice"
     const val FINAL_OPERATION = "final_operation/{choice}"
     const val ENDING_RESULT = "ending_result"
@@ -501,6 +504,7 @@ private fun ActualNavHost(
                 p3Completed = snapshot.progress.p3Completed,
                 weatherState = weatherState,
                 onRefreshWeather = weatherViewModel::fetchWeather,
+                onOpenWeatherTask = { safeNavigate { navController.navigate(Routes.TASK_WEATHER) } },
                 onDismissNotification = { firstMessage = firstMessage.dismissBanner() },
                 onOpenNotification = {
                     safeNavigate {
@@ -745,6 +749,28 @@ private fun ActualNavHost(
                 onReturnedFromSettings = { fineGranted, coarseGranted, locationEnabled ->
                     viewModel.stateHolder.onReturnedFromSettings(fineGranted, coarseGranted, locationEnabled)
                 },
+                onRetryRecordClicked = { viewModel.stateHolder.retryRecord() },
+                onBackClicked = {
+                    safeNavigate {
+                        if (!navController.popBackStack()) {
+                            navController.navigate(Routes.HOME) { launchSingleTop = true }
+                        }
+                    }
+                }
+            )
+        }
+
+        composable(Routes.TASK_WEATHER) {
+            val screenRunId = rememberSaveable { runId.orEmpty() }
+            val application = LocalContext.current.applicationContext as android.app.Application
+            val viewModel: WeatherTaskViewModel = viewModel(
+                factory = WeatherTaskViewModel.factory(application, repository, screenRunId)
+            )
+            val state by viewModel.state.collectAsState()
+
+            WeatherTaskScreen(
+                state = state,
+                onCheckClicked = { viewModel.stateHolder.check() },
                 onRetryRecordClicked = { viewModel.stateHolder.retryRecord() },
                 onBackClicked = {
                     safeNavigate {
