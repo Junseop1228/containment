@@ -767,11 +767,14 @@ private fun ActualNavHost(
                 factory = WeatherTaskViewModel.factory(application, repository, screenRunId)
             )
             val state by viewModel.state.collectAsState()
+            val dailyCheckStatus by viewModel.dailyCheckStatus.collectAsState()
 
             WeatherTaskScreen(
                 state = state,
+                dailyCheckStatus = dailyCheckStatus,
                 onCheckClicked = { viewModel.stateHolder.check() },
                 onRetryRecordClicked = { viewModel.stateHolder.retryRecord() },
+                onRefreshDailyCheckStatus = viewModel::reevaluateDailyCheckStatus,
                 onBackClicked = {
                     safeNavigate {
                         if (!navController.popBackStack()) {
