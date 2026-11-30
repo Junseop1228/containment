@@ -715,6 +715,9 @@ private fun ActualNavHost(
                 onSettingsResolutionResult = { ok ->
                     viewModel.stateHolder.onSettingsResolutionResult(ok)
                 },
+                onReturnedFromSettings = { fineGranted, coarseGranted, locationEnabled ->
+                    viewModel.stateHolder.onReturnedFromSettings(fineGranted, coarseGranted, locationEnabled)
+                },
                 onRetryRecordClicked = { viewModel.stateHolder.retryRecord() },
                 onBackClicked = {
                     safeNavigate {

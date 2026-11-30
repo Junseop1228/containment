@@ -388,4 +388,88 @@ class LocationTaskStateHolderTest {
         val failedState = holder.state.value as LocationTaskUiState.RecordFailed
         assertEquals("Sink delivery network exception", failedState.message)
     }
+
+    /**
+     * Requirement: Returning from Settings when in PermissionPermanentlyDenied:
+     * - fineGranted = true -> Idle
+     * - fineGranted = false, coarseGranted = true -> ApproximateOnly
+     * - both false -> state unchanged (PermissionPermanentlyDenied)
+     */
+    @Test
+    fun onReturnedFromSettings_permissionPermanentlyDenied_transitionsAsExpected() = runBlocking {
+        val sink = FakeSink()
+        val holder = LocationTaskStateHolder(
+            fetchLocation = { LocationFetchResult.Unavailable },
+            sink = sink,
+            alreadyCompleted = false,
+            scope = this
+        )
+
+        // Set state to PermissionPermanentlyDenied
+        holder.onPermissionResult(fineGranted = false, coarseGranted = false, shouldShowRationale = false)
+        assertEquals(LocationTaskUiState.PermissionPermanentlyDenied, holder.state.value)
+
+        // 1. Both false -> state remains PermissionPermanentlyDenied
+        holder.onReturnedFromSettings(fineGranted = false, coarseGranted = false, locationEnabled = true)
+        assertEquals(LocationTaskUiState.PermissionPermanentlyDenied, holder.state.value)
+
+        // 2. Coarse only -> state transitions to ApproximateOnly
+        holder.onReturnedFromSettings(fineGranted = false, coarseGranted = true, locationEnabled = true)
+        assertEquals(LocationTaskUiState.ApproximateOnly, holder.state.value)
+
+        // Reset state back to PermissionPermanentlyDenied
+        holder.onPermissionResult(fineGranted = false, coarseGranted = false, shouldShowRationale = false)
+        assertEquals(LocationTaskUiState.PermissionPermanentlyDenied, holder.state.value)
+
+        // 3. Fine granted -> state transitions to Idle
+        holder.onReturnedFromSettings(fineGranted = true, coarseGranted = true, locationEnabled = true)
+        assertEquals(LocationTaskUiState.Idle, holder.state.value)
+    }
+
+    /**
+     * Requirement: Returning from Settings when in LocationDisabled:
+     * - locationEnabled = true -> Idle
+     * - locationEnabled = false -> state unchanged (LocationDisabled)
+     */
+    @Test
+    fun onReturnedFromSettings_locationDisabled_transitionsAsExpected() = runBlocking {
+        val sink = FakeSink()
+        val holder = LocationTaskStateHolder(
+            fetchLocation = { LocationFetchResult.LocationDisabled(null) },
+            sink = sink,
+            alreadyCompleted = false,
+            scope = this
+        )
+
+        holder.check()
+        delay(50L)
+        assertTrue(holder.state.value is LocationTaskUiState.LocationDisabled)
+
+        // 1. locationEnabled = false -> state unchanged
+        holder.onReturnedFromSettings(fineGranted = true, coarseGranted = true, locationEnabled = false)
+        assertTrue(holder.state.value is LocationTaskUiState.LocationDisabled)
+
+        // 2. locationEnabled = true -> state transitions to Idle
+        holder.onReturnedFromSettings(fineGranted = true, coarseGranted = true, locationEnabled = true)
+        assertEquals(LocationTaskUiState.Idle, holder.state.value)
+    }
+
+    /**
+     * Requirement: Returning from Settings when in Completed or other states -> state unchanged.
+     */
+    @Test
+    fun onReturnedFromSettings_completedState_remainsUnchanged() = runBlocking {
+        val sink = FakeSink()
+        val holder = LocationTaskStateHolder(
+            fetchLocation = { LocationFetchResult.Unavailable },
+            sink = sink,
+            alreadyCompleted = true,
+            scope = this
+        )
+
+        assertEquals(LocationTaskUiState.Completed, holder.state.value)
+
+        holder.onReturnedFromSettings(fineGranted = true, coarseGranted = true, locationEnabled = true)
+        assertEquals(LocationTaskUiState.Completed, holder.state.value)
+    }
 }
