@@ -13,6 +13,9 @@
 | AC-C2-03 | TODO(user) | TODO(user) | TODO(user) | 화면 탭 없이 P1 3구간 완료 | 다음 화면으로 한 번만 이동 | TODO(user) | TODO(user) | debug 빌드는 탭하면 바로 통과하므로 확인 중 탭 금지 |
 | AC-A3-01 / 계정 저장 인수 기준 1·2 | 2026-11-23 | feature/account-local-save 작업 트리 | JVM / 실기기 미확인 | 오래된 귀속 동의, 예약 직후·대상 쓰기 직후 재개, A→B→A | 원래 계정만 전체 저장 복원 | AccountLocalSavesTest 7개 통과 | JVM PASS / 실기기 TODO(user) | 실기기 로그인·취소·재실행 확인 |
 | AC-A3-WIP-04 / 계정 저장 인수 기준 3·4 | 2026-11-23 | feature/account-local-save 작업 트리 | JVM / 실기기 미확인 | 일반 UID의 완료 회차 Continue, New Game 쓰기 보류·실패 | Continue 차단, 쓰기 성공 후 INTRO, 실패 시 디스크 이력 보존 | TitleLobbyViewModelTest 7개 통과 | JVM PASS / 실기기 TODO(user) | 실기기에서 완료 회차·화면 이동·재실행 확인 |
+| TASK-A-FINAL-22A / AC-A3-01 | 2026-12-01 | f0ce9f6 + f5f7f44 미커밋 병합 | Windows JVM | A→B→A 계정 전환, 게스트 이전 동의 및 재시작 | 저장 귀속과 확정 회차 보존 | 계정·로비 대상 88개 및 전체 JVM 378개 통과 | JVM PASS / 실기기 TODO(user) | 별도 테스트 저장으로 실제 Google 로그인, 로그아웃, 재로그인 후 Continue 확인 |
+| TASK-A-FINAL-22A / AC-A3-03·AC-A3-WIP-04 | 2026-12-01 | f0ce9f6 + f5f7f44 미커밋 병합 | Windows JVM | 일반 UID의 Ready 저장, 초기화 및 쓰기 실패, 완료 회차 덮어쓰기 | 현재 계정의 로컬 커밋 뒤 INTRO, 오류 시 차단, 완료 이력 보존 | 대상 및 전체 JVM 테스트와 assembleDebug 성공 | JVM·빌드 PASS / 실기기 TODO(user) | 별도 테스트 저장으로 Google 로그인 후 New Game 활성화와 덮어쓰기 확인 |
+| TASK-A-FINAL-22A / 위치·날씨 과제 연결 | 2026-12-01 | f0ce9f6 + f5f7f44 미커밋 병합 | Windows JVM | Settings 복귀, 날씨 판정, 늦은 과제 결과·재시도 | 조회·판정 흐름 보존, 현재 계정·활성 회차에만 결과 확정 | 상태 홀더와 AccountOptionalTaskEventSink 테스트 포함 전체 JVM 통과 | JVM PASS / 실기기 TODO(user) | 홈 날씨 카드 진입 및 Settings 복귀를 테스트 기기에서 확인. 위치 사용자 진입점은 미정 |
 
 ## 센서 실험 기록 (TASK-C1-01)
 
@@ -700,3 +703,14 @@ story 전체 테스트와 assembleDebug exit 0 / 49s. 추가 저장·코덱 검�
 3. 오프라인/저장 실패 상황에서 실패 말풍선 및 재시도 버튼이 표시되고 동일 선택 재시도가 작동하는지 확인.
 4. 대화방 이탈 후 재진입 시 확정된 사용자 말풍선이 우측에 정상 복원되는지 확인.
 
+
+## 2026-12-01 — PR #48 review supplementation verification (Codex)
+
+Scope: local `review/pr-48` at `09ae4f9` with uncommitted callback parameter ordering and contract documentation changes. Re-ran `:app:testDebugUnitTest` filtered to `WeatherTaskStateHolderTest` and `RunProgressOptionalTaskSinkTest`, plus `:app:compileDebugKotlin :app:compileDebugUnitTestKotlin --offline --console=plain`: BUILD SUCCESSFUL; 14 tests, 0 failures/errors/skips. `git diff --check` passed. Product code was not changed during this review.
+
+| AC | Evidence | Result | Device check |
+| --- | --- | --- | --- |
+| AC-C5-02 | `WeatherTaskStateHolderTest.fetchFailures_mapToCorrespondingStatesAndNeverDeliver` distinguishes network/timeout/HTTP/parse failures from mismatch and emits no event. | PASS (unit test) | TODO(user): open weather task offline; press Check Temperature; verify network guidance, then reconnect and retry. |
+| AC-C5-03 | `mismatch_neverDelivers`, `match_deliversExactlyOnce_endsInCompleted`, and `weatherClueUnlocked_committedMapsToDelivered` cover mismatch suppression, one-time match delivery, and WEATHER_CLUE command mapping. | PASS (unit tests for finite match/mismatch inputs and command mapping) | TODO(user): tap home weather card; check task entry, compare target/current temperature, verify completion only on match; return home and verify Refresh/Retry independently. |
+
+AC-C5-01 and AC-C5-04 were not re-verified in this review. UI touch handling and navigation were inspected in source only; no device execution was performed.

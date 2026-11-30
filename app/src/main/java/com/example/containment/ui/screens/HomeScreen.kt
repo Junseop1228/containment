@@ -57,6 +57,7 @@ fun HomeScreen(
     onOpenGallery: () -> Unit,
     onOpenP1Puzzle: () -> Unit,
     onOpenFinalChoice: (() -> Unit)? = null,
+    onOpenWeatherTask: (() -> Unit)? = null,
 ) {
     Column(
         modifier = Modifier
@@ -95,7 +96,8 @@ fun HomeScreen(
         // Home Weather Card
         HomeWeatherCard(
             state = weatherState,
-            onRefresh = onRefreshWeather
+            onRefresh = onRefreshWeather,
+            onOpenWeatherTask = onOpenWeatherTask
         )
 
         Spacer(modifier = Modifier.height(24.dp))

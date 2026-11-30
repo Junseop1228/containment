@@ -251,4 +251,35 @@ class LocationTaskStateHolder(
             _state.value = LocationTaskUiState.LocationDisabled(currentRes)
         }
     }
+
+    /**
+     * Call when returning from system Settings to re-check permission and location state.
+     *
+     * @param fineGranted Whether ACCESS_FINE_LOCATION permission is currently granted.
+     * @param coarseGranted Whether ACCESS_COARSE_LOCATION permission is currently granted.
+     * @param locationEnabled Whether system location services are currently enabled.
+     */
+    fun onReturnedFromSettings(
+        fineGranted: Boolean,
+        coarseGranted: Boolean,
+        locationEnabled: Boolean
+    ) {
+        when (_state.value) {
+            is LocationTaskUiState.PermissionPermanentlyDenied -> {
+                if (fineGranted) {
+                    _state.value = LocationTaskUiState.Idle
+                } else if (coarseGranted) {
+                    _state.value = LocationTaskUiState.ApproximateOnly
+                }
+            }
+            is LocationTaskUiState.LocationDisabled -> {
+                if (locationEnabled) {
+                    _state.value = LocationTaskUiState.Idle
+                }
+            }
+            else -> {
+                // Do nothing in every other state
+            }
+        }
+    }
 }

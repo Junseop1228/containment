@@ -3,6 +3,7 @@ package com.example.containment.navigation
 import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -88,12 +89,55 @@ import com.example.containment.save.FirestoreGameBackupRemote
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
+import com.example.containment.ui.screens.tasks.LocationTaskScreen
+import com.example.containment.ui.screens.tasks.LocationTaskViewModel
+import com.example.containment.ui.screens.tasks.WeatherTaskScreen
+import com.example.containment.ui.screens.tasks.WeatherTaskViewModel
+import com.example.containment.save.AccountOptionalTaskEventSink
+import com.example.containment.save.OptionalRunTask
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.io.File
 import java.net.URLEncoder
 import java.util.UUID
+
+internal class OptionalTaskEntryViewModel : ViewModel() {
+    // The repository worker reads the entry guard while confirming a result.
+    @Volatile
+    var entryLifecycle: Lifecycle? = null
+
+    var sink by mutableStateOf<AccountOptionalTaskEventSink?>(null)
+
+    fun isResumed(): Boolean = entryLifecycle?.currentStateFlow?.value == Lifecycle.State.RESUMED
+}
+
+@Composable
+private fun rememberOptionalTaskSink(
+    saves: AccountLocalSaves,
+    ready: AccountSaveState.Ready,
+    entry: NavBackStackEntry,
+    runId: String,
+    task: OptionalRunTask,
+): AccountOptionalTaskEventSink? {
+    val binding: OptionalTaskEntryViewModel = viewModel(viewModelStoreOwner = entry)
+    DisposableEffect(entry, binding) {
+        binding.entryLifecycle = entry.lifecycle
+        onDispose {
+            if (binding.entryLifecycle === entry.lifecycle) binding.entryLifecycle = null
+        }
+    }
+    LaunchedEffect(entry, ready, runId, task) {
+        entry.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            if (binding.sink == null) {
+                binding.sink = AccountOptionalTaskEventSink.begin(
+                    saves, ready, runId, task, binding::isResumed,
+                )
+            }
+        }
+    }
+    return binding.sink
+}
 
 object AppContainer {
     private var localSaves: AccountLocalSaves? = null
@@ -132,6 +176,8 @@ object Routes {
     const val GALLERY = "gallery"
     const val GALLERY_DETAIL = "gallery_detail/{photoId}"
     const val RECORD_DETAIL = "record_detail/{recordId}"
+    const val TASK_LOCATION = "task/location"
+    const val TASK_WEATHER = "task/weather"
     const val FINAL_CHOICE = "final_choice"
     const val FINAL_OPERATION = "final_operation"
     const val ENDING_RESULT = "ending_result/{runId}"
@@ -696,6 +742,13 @@ private fun ActualNavHost(
                 p3Completed = snapshot.progress.p3Completed,
                 weatherState = weatherState,
                 onRefreshWeather = weatherViewModel::fetchWeather,
+                onOpenWeatherTask = {
+                    if (isCurrentGameplayEntry(homeEntry, screenRunId) &&
+                        committedGameplayRun(screenRunId) != null
+                    ) safeNavigate {
+                        navController.navigate(Routes.TASK_WEATHER) { launchSingleTop = true }
+                    }
+                },
                 onDismissNotification = { firstMessage = firstMessage.dismissBanner() },
                 onOpenNotification = {
                     if (isCurrentGameplayEntry(homeEntry, screenRunId)) safeNavigate {
@@ -966,6 +1019,61 @@ private fun ActualNavHost(
                     navController.popBackStack(Routes.HOME, inclusive = false)
                 }
             }
+        }
+
+        composable(Routes.TASK_LOCATION) { entry ->
+            if (repository == null || ready == null || !viewModel.isCurrent(ready)) return@composable
+            val screenRunId = rememberSaveable { runId.orEmpty() }
+            val sink = rememberOptionalTaskSink(saves, ready, entry, screenRunId, OptionalRunTask.LOCATION)
+                ?: return@composable
+            val application = LocalContext.current.applicationContext as android.app.Application
+            val taskViewModel: LocationTaskViewModel = viewModel(
+                factory = LocationTaskViewModel.factory(application, repository, screenRunId, sink)
+            )
+            val state by taskViewModel.state.collectAsState()
+            val task = taskViewModel.stateHolder
+
+            LocationTaskScreen(
+                state = state,
+                onCheckClicked = {
+                    if (isCurrentGameplayEntry(entry, screenRunId)) task.check()
+                },
+                onPermissionResult = task::onPermissionResult,
+                onSettingsResolutionResult = task::onSettingsResolutionResult,
+                onReturnedFromSettings = task::onReturnedFromSettings,
+                onRetryRecordClicked = {
+                    if (isCurrentGameplayEntry(entry, screenRunId)) task.retryRecord()
+                },
+                onBackClicked = {
+                    if (isCurrentGameplayEntry(entry, screenRunId)) returnHome()
+                },
+            )
+        }
+
+        composable(Routes.TASK_WEATHER) { entry ->
+            if (repository == null || ready == null || !viewModel.isCurrent(ready)) return@composable
+            val screenRunId = rememberSaveable { runId.orEmpty() }
+            val sink = rememberOptionalTaskSink(saves, ready, entry, screenRunId, OptionalRunTask.WEATHER)
+                ?: return@composable
+            val application = LocalContext.current.applicationContext as android.app.Application
+            val taskViewModel: WeatherTaskViewModel = viewModel(
+                factory = WeatherTaskViewModel.factory(application, repository, screenRunId, sink)
+            )
+            val state by taskViewModel.state.collectAsState()
+            val task = taskViewModel.stateHolder
+
+            WeatherTaskScreen(
+                state = state,
+                onCheckClicked = {
+                    if (isCurrentGameplayEntry(entry, screenRunId)) task.check()
+                },
+                onRetryRecordClicked = {
+                    if (isCurrentGameplayEntry(entry, screenRunId)) task.retryRecord()
+                },
+                onBackClicked = {
+                    if (isCurrentGameplayEntry(entry, screenRunId)) returnHome()
+                },
+            )
         }
 
         composable(Routes.FINAL_CHOICE) { entry ->

@@ -23,6 +23,8 @@
 | `recorder_detail/{recordingId}` | 녹음 파일 상세/재생 화면 (`RecorderDetailScreen`) | `recordingId` (String) | 예: `rec_01` |
 | `gallery` | 갤러리 앱 목록 화면 (`GalleryListScreen`) | 없음 | 가상 OS 갤러리 추억 회상 (P3 연동) |
 | `gallery_detail/{photoId}` | 사진 상세 화면 (`GalleryDetailScreen`) | `photoId` (String) | 예: `photo_01` |
+| `task/location` | 위치 과제 화면 (`LocationTaskScreen`) | 없음 | 진입점은 B군과 협의 예정 |
+| `task/weather` | 날씨 과제 화면 (`WeatherTaskScreen`) | 없음 | 진입점은 홈 날씨 카드이며, 화면 진입 시 보관한 `runId` 기준으로 판정 결과 전달 |
 | `record_detail/{recordId}` | 해금 기록 상세 화면 | `recordId` (String) | 예: `CR-9092-B` |
 | `final_choice` | 최종 선택 화면 (`FinalChoiceScreen`) | 없음 | 현재 계정과 활성 회차의 필수 진행이 확정된 경우 RESET / RELEASE / SEAL 선택 제공 |
 | `final_operation` | 최종 기기 조작 안내 (`FinalOperationScreen`) | 없음 | 화면 흐름이 보관한 `FinalOperationRequest` 사용. 실제 판정 생산자 미연결 |
@@ -31,7 +33,7 @@
 | `ending_detail/{endingId}` | 엔딩 상세 (`EndingDetailScreen`) | `endingId` (String, 예: `"CLEAN_SLATE"`) | 발견한 엔딩의 아트·서사와 읽기 전용 Replay Ending |
 
 - 경로 생성 헬퍼는 `Routes.messagesDetail(conversationId)`, `recorderDetail(recordingId)`, `galleryDetail(photoId)`, `recordDetail(recordId)`, `endingResult(runId)`, `endingDetail(endingId)`다. 결과 헬퍼는 run ID를 URI 인코딩한다. 작전의 방향은 요청 객체에 있다.
-- P4와 QR 스캔, 위치 과제의 예정 경로 `task/location`은 현재 Navigation에 등록되지 않았다. 위치 화면 진입 위치와 해금 조건은 B·C군 협의 후 확정한다.
+- P4와 QR 스캔 경로는 현재 Navigation에 등록되지 않았다. 위치 화면 진입 위치와 해금 조건은 B·C군 협의 후 확정한다.
 
 ### 1.2 뒤로가기, 진입 목적 구분 및 게임 속 홈 이동 규칙 (Backstack & App Entry Rules)
 - **메시지 앱 진입 목적 및 경로 구분**:
@@ -466,11 +468,9 @@ val saved = repository.isWipEventSaved(screenRunId, event)
 - A군 홍민지(callmeminji)는 계정별 게임 저장 귀속, 로컬 저장 선택, 서버 백업, 실패 재시도와 중복 방지를 맡는다. 로그인만으로 로컬 저장을 귀속하지 않으며 로컬 소유자 ID는 인증 UID와 별도로 유지한다.
 
 ### 결과와 요청 문맥
-- `OptionalTaskEvent`의 결과 타입은 `LocationClueCompleted`, `WeatherClueUnlocked`, `ExternalRecordLinked(otherUid: String)`이다. 현재 계정·회차 저장 API는 13절을 따른다. 아래 계정 영구 원장과 공개 조회는 후속 설계다.
-- `LocationClueCompleted`는 요청 시작 당시의 `runId`에 귀속한다. 수신 시 그 회차가 여전히 활성인지 확인한다. 계정에 귀속된 작업은 시작 때 캡처한 UID와 인증 세션까지 대조한다. 계정 전환 또는 재로그인 뒤 도착한 이전 세션의 결과는 현재 계정에 적용하지 않는다.
-- `WeatherClueUnlocked`와 `ExternalRecordLinked`는 요청 시작 당시 UID의 계정 영구 원장에 검증 근거와 함께 보존한다. 수신 시 같은 UID와 세션을 확인한다. `otherUid`는 검증된 상대 식별자이며 요청 계정 UID와 구분한다. 회차 `evidence`는 해당 회차에 채택한 근거이며 계정 원장으로 자동 승격하지 않는다.
-- 동일 결과 재전달과 저장 재시도의 멱등성은 A군 저장 수신부가 보장한다. 위치는 회차와 단서, 날씨는 소유 UID와 단서, 타인 연결은 소유 UID와 검증된 상대 식별자를 기준으로 중복을 확인한다. 최종 이벤트 형식과 검증 근거는 연결 PR에서 확정한다.
-- 통합 앱에서 실제 선택 과제 이벤트를 계정별 저장 API에 연결하는 작업은 15절을 따른다. 개발용 입력은 실제 기록에 반영하지 않는다.
+- `OptionalTaskEvent`의 결과 타입은 `LocationClueCompleted`, `WeatherClueUnlocked`, `ExternalRecordLinked(otherUid: String)`이다. 위치와 날씨는 화면 진입 시 보관한 run ID와 계정 세션을 사용해 13절의 `AccountOptionalTaskEventSink`로 전달한다.
+- 위치와 날씨의 검증 성공은 현재 회차의 `RunEvidence`에 `LOCATION_TASK` 또는 `WEATHER_CLUE`로 확정한다. 동일 회차와 단서의 재전달·재시도는 멱등 처리한다. 이전 계정 세션이나 이전 회차의 결과는 현재 저장에 적용하지 않는다.
+- 계정 영구 단서 원장과 QR 저장 연결은 후속 범위다. 향후 원장 연결 시 요청 UID와 검증된 상대 UID를 구분하며, 회차 근거를 원장으로 자동 승격하지 않는다. 개발용 입력은 실제 기록에 반영하지 않는다.
 
 ### 공개 QR 조회
 - 타인 계정 확인에는 공개용 필드만 반환하는 별도 조회 계약을 둔다. 비공개 `users/{uid}` 원본, 게임 저장, 엔딩 이력 원본, 영구 사실·검증 근거에는 타인 읽기 권한을 부여하지 않는다. 공개 엔딩 수집 정보의 포함 여부와 공개 필드·권한은 후속 리뷰에서 확정한다.
@@ -521,8 +521,8 @@ A군 Repository는 PR #33의 `2a87cce` 규칙을 사용한다. 아래 조건은 
 ## 15. 통합 후속 작업과 검증 범위
 
 - 최종 작전의 요청·저장·결과 수신 계약은 구현돼 있다. 운영 `AppNavigation`의 observer는 `null`이고 실제 C군 판정 생산자는 미연결이다. RESET·RELEASE의 실제 판정 구현이 필요하며 기존 DEC-05 조건을 유지한다. SEAL 조작 방식은 미확정이다.
-- PR #46 HOME 날씨 카드와 PR #47 위치 과제 구현은 통합돼 있다. 위치·날씨 계정별 저장 어댑터는 단위 테스트 경로로 연결했다. 위치 화면의 `LocationTaskViewModel.factory`는 기존 직접 저장 sink를 사용하고, 운영 `task/location`은 미등록이다. B·C군 진입 위치·해금 조건이 확정되면 현재 화면의 Ready·run ID로 어댑터를 발급하고 기존 직접 저장 sink 대신 주입해야 한다. 기존 권한·판정·저장 재시도 흐름은 유지한다.
+- PR #47 위치 화면과 Settings 복귀 처리, PR #48 날씨 화면과 홈 카드 진입을 사용한다. 두 화면의 결과는 현재 Ready 계정과 활성 회차에 귀속된 어댑터로 전달한다. 위치 화면의 사용자 진입점과 해금 조건은 후속 협의 범위다.
 - A군 후속 메시지 ACK의 워커는 계정·회차를 검사하고, 확정 ACK API는 화면 토큰도 검사한다. 같은 메시지의 미확정 후보만 재시도하며 다른 메시지·진행 후보는 `PENDING_SAVE`로 거절한다. `Committed` 이전의 낙관적 큐 제거는 저장 성공이 아니다. B군 `MessageDisplayStateHolder`의 확정 ACK API 및 화면 토큰 연결은 남아 있다. 도감의 로딩·저장 오류 안내도 미해결이다.
 - 결과 애니메이션 상태는 현재 엔딩 ID와 재열람 여부를 키로 사용한다. 같은 엔딩의 서로 다른 회차에서 애니메이션 상태가 독립적인지는 미검증이다.
-- 날씨 과제의 오늘 목표 기온, 사용자 확인, 일치 판정은 TASK-C5-03과 DEC-10을 따른다. 실제 과제 화면·진입점, 관측 위치·시각의 적용 기준, API 응답과 판정기의 운영 연결은 후속 범위다. HOME 날씨 카드의 조회·새로고침은 과제 저장을 호출하지 않는다. GPS·위치 권한·날씨 API의 실기기 동작은 미검증이다. QR·외부 기록의 실제 검증 구현은 미확인이다.
+- 날씨 과제의 오늘 목표 기온, 사용자 확인과 일치 판정은 TASK-C5-03과 DEC-10을 따른다. HOME 날씨 카드의 조회·새로고침은 과제 저장을 호출하지 않는다. GPS·위치 권한·날씨 API의 실기기 검증은 남아 있다. QR·외부 기록의 실제 검증 구현은 미확인이다.
 - Android 전체 사용자 통계는 미연결이다. `EndingNavigationTest`에는 변경된 작전 및 결과 경로 계약을 반영해야 한다. 이 통합 상태의 전체 빌드·테스트·실기기 검증은 수행되지 않았다. 이전 버전 검증은 [검증 기록](../verification.md)의 해당 날짜와 커밋을 기준으로 읽는다.

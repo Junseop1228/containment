@@ -2,14 +2,15 @@ package com.example.containment.ui.screens.tasks
 
 import android.Manifest
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.location.LocationManager
 import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -24,16 +25,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -42,8 +42,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.core.location.LocationManagerCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.containment.BuildConfig
-import com.example.containment.R
 import com.example.containment.judge.JudgeConfig
 
 private val ScreenBackground = Color(0xFF08080A)
@@ -59,11 +62,40 @@ fun LocationTaskScreen(
     onCheckClicked: () -> Unit,
     onPermissionResult: (fineGranted: Boolean, coarseGranted: Boolean, shouldShowRationale: Boolean) -> Unit,
     onSettingsResolutionResult: (ok: Boolean) -> Unit,
+    onReturnedFromSettings: (fineGranted: Boolean, coarseGranted: Boolean, locationEnabled: Boolean) -> Unit,
     onRetryRecordClicked: () -> Unit,
     onBackClicked: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                val fineGranted = ContextCompat.checkSelfPermission(
+                    context, Manifest.permission.ACCESS_FINE_LOCATION
+                ) == PackageManager.PERMISSION_GRANTED
+
+                val coarseGranted = ContextCompat.checkSelfPermission(
+                    context, Manifest.permission.ACCESS_COARSE_LOCATION
+                ) == PackageManager.PERMISSION_GRANTED
+
+                val locationManager = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
+                val locationEnabled = if (locationManager != null) {
+                    LocationManagerCompat.isLocationEnabled(locationManager)
+                } else {
+                    false
+                }
+
+                onReturnedFromSettings(fineGranted, coarseGranted, locationEnabled)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
@@ -312,6 +344,7 @@ private fun LocationTaskScreenIdlePreview() {
         onCheckClicked = {},
         onPermissionResult = { _, _, _ -> },
         onSettingsResolutionResult = {},
+        onReturnedFromSettings = { _, _, _ -> },
         onRetryRecordClicked = {},
         onBackClicked = {}
     )
@@ -325,6 +358,7 @@ private fun LocationTaskScreenCheckingPreview() {
         onCheckClicked = {},
         onPermissionResult = { _, _, _ -> },
         onSettingsResolutionResult = {},
+        onReturnedFromSettings = { _, _, _ -> },
         onRetryRecordClicked = {},
         onBackClicked = {}
     )
@@ -338,6 +372,7 @@ private fun LocationTaskScreenOutsidePreview() {
         onCheckClicked = {},
         onPermissionResult = { _, _, _ -> },
         onSettingsResolutionResult = {},
+        onReturnedFromSettings = { _, _, _ -> },
         onRetryRecordClicked = {},
         onBackClicked = {}
     )
@@ -351,6 +386,7 @@ private fun LocationTaskScreenPermissionDeniedPreview() {
         onCheckClicked = {},
         onPermissionResult = { _, _, _ -> },
         onSettingsResolutionResult = {},
+        onReturnedFromSettings = { _, _, _ -> },
         onRetryRecordClicked = {},
         onBackClicked = {}
     )
@@ -364,6 +400,7 @@ private fun LocationTaskScreenCompletedPreview() {
         onCheckClicked = {},
         onPermissionResult = { _, _, _ -> },
         onSettingsResolutionResult = {},
+        onReturnedFromSettings = { _, _, _ -> },
         onRetryRecordClicked = {},
         onBackClicked = {}
     )

@@ -59,6 +59,7 @@ fun FirstContactScreen(
     onOpenGallery: () -> Unit,
     onOpenP1Puzzle: () -> Unit,
     onOpenFinalChoice: (() -> Unit)? = null,
+    onOpenWeatherTask: (() -> Unit)? = null,
 ) {
     BackHandler(enabled = showNotification, onBack = onDismissNotification)
 
@@ -72,6 +73,7 @@ fun FirstContactScreen(
             p3Completed = p3Completed,
             weatherState = weatherState,
             onRefreshWeather = onRefreshWeather,
+            onOpenWeatherTask = onOpenWeatherTask,
             onOpenMessages = onOpenMessages,
             onOpenRecorder = onOpenRecorder,
             onOpenGallery = onOpenGallery,
