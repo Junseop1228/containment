@@ -70,6 +70,8 @@ import com.example.containment.ui.screens.apps.RecorderListScreen
 import com.example.containment.ui.screens.puzzles.P1PuzzleScreen
 import com.example.containment.ui.screens.puzzles.P2PuzzleScreen
 import com.example.containment.ui.screens.puzzles.P3PuzzleScreen
+import com.example.containment.ui.screens.tasks.LocationTaskScreen
+import com.example.containment.ui.screens.tasks.LocationTaskViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -115,6 +117,7 @@ object Routes {
     const val GALLERY = "gallery"
     const val GALLERY_DETAIL = "gallery_detail/{photoId}"
     const val RECORD_DETAIL = "record_detail/{recordId}"
+    const val TASK_LOCATION = "task/location"
     const val FINAL_CHOICE = "final_choice"
     const val FINAL_OPERATION = "final_operation/{choice}"
     const val ENDING_RESULT = "ending_result"
@@ -720,6 +723,37 @@ private fun ActualNavHost(
                     navController.popBackStack(Routes.HOME, inclusive = false)
                 }
             }
+        }
+
+        composable(Routes.TASK_LOCATION) {
+            val screenRunId = rememberSaveable { runId.orEmpty() }
+            val application = LocalContext.current.applicationContext as android.app.Application
+            val viewModel: LocationTaskViewModel = viewModel(
+                factory = LocationTaskViewModel.factory(application, repository, screenRunId)
+            )
+            val state by viewModel.state.collectAsState()
+
+            LocationTaskScreen(
+                state = state,
+                onCheckClicked = { viewModel.stateHolder.check() },
+                onPermissionResult = { fineGranted, coarseGranted, shouldShowRationale ->
+                    viewModel.stateHolder.onPermissionResult(fineGranted, coarseGranted, shouldShowRationale)
+                },
+                onSettingsResolutionResult = { ok ->
+                    viewModel.stateHolder.onSettingsResolutionResult(ok)
+                },
+                onReturnedFromSettings = { fineGranted, coarseGranted, locationEnabled ->
+                    viewModel.stateHolder.onReturnedFromSettings(fineGranted, coarseGranted, locationEnabled)
+                },
+                onRetryRecordClicked = { viewModel.stateHolder.retryRecord() },
+                onBackClicked = {
+                    safeNavigate {
+                        if (!navController.popBackStack()) {
+                            navController.navigate(Routes.HOME) { launchSingleTop = true }
+                        }
+                    }
+                }
+            )
         }
 
         composable(Routes.FINAL_CHOICE) {
