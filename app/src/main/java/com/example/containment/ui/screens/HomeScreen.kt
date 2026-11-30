@@ -52,12 +52,12 @@ fun HomeScreen(
     p3Completed: Boolean = false,
     weatherState: HomeWeatherUiState = HomeWeatherUiState.Initial,
     onRefreshWeather: () -> Unit = {},
-    onOpenWeatherTask: (() -> Unit)? = null,
     onOpenMessages: () -> Unit,
     onOpenRecorder: () -> Unit,
     onOpenGallery: () -> Unit,
     onOpenP1Puzzle: () -> Unit,
-    onOpenFinalChoice: (() -> Unit)? = null
+    onOpenFinalChoice: (() -> Unit)? = null,
+    onOpenWeatherTask: (() -> Unit)? = null
 ) {
     Column(
         modifier = Modifier
