@@ -26,28 +26,39 @@ class RunProgressOptionalTaskSink(
                     expectedRunId = runId,
                     condition = VerifiedRunCondition.LOCATION_TASK
                 )
-                when (val result = execute(command)) {
-                    is RunCommandResult.Committed -> {
-                        OptionalTaskDelivery.Delivered(duplicate = result.duplicate)
-                    }
-                    is RunCommandResult.Rejected -> {
-                        if (result.reason == RunCommandRejection.PENDING_SAVE ||
-                            result.reason == RunCommandRejection.NOT_INITIALIZED
-                        ) {
-                            OptionalTaskDelivery.Failed(result.reason.name)
-                        } else {
-                            OptionalTaskDelivery.Rejected(result.reason.name)
-                        }
-                    }
-                    is RunCommandResult.SaveFailed -> {
-                        OptionalTaskDelivery.Failed(result.cause.localizedMessage ?: "Save failed")
-                    }
-                    is RunCommandResult.ValidationFailed -> {
-                        OptionalTaskDelivery.Failed(result.cause.localizedMessage ?: "Validation failed")
-                    }
-                }
+                mapResultToDelivery(execute(command))
+            }
+            is OptionalTaskEvent.WeatherClueUnlocked -> {
+                val command = RunCommand.ConfirmCondition(
+                    expectedRunId = runId,
+                    condition = VerifiedRunCondition.WEATHER_CLUE
+                )
+                mapResultToDelivery(execute(command))
             }
             else -> OptionalTaskDelivery.NotConnected
+        }
+    }
+
+    private fun mapResultToDelivery(result: RunCommandResult): OptionalTaskDelivery {
+        return when (result) {
+            is RunCommandResult.Committed -> {
+                OptionalTaskDelivery.Delivered(duplicate = result.duplicate)
+            }
+            is RunCommandResult.Rejected -> {
+                if (result.reason == RunCommandRejection.PENDING_SAVE ||
+                    result.reason == RunCommandRejection.NOT_INITIALIZED
+                ) {
+                    OptionalTaskDelivery.Failed(result.reason.name)
+                } else {
+                    OptionalTaskDelivery.Rejected(result.reason.name)
+                }
+            }
+            is RunCommandResult.SaveFailed -> {
+                OptionalTaskDelivery.Failed(result.cause.localizedMessage ?: "Save failed")
+            }
+            is RunCommandResult.ValidationFailed -> {
+                OptionalTaskDelivery.Failed(result.cause.localizedMessage ?: "Validation failed")
+            }
         }
     }
 }

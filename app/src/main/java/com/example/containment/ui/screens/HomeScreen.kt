@@ -52,6 +52,7 @@ fun HomeScreen(
     p3Completed: Boolean = false,
     weatherState: HomeWeatherUiState = HomeWeatherUiState.Initial,
     onRefreshWeather: () -> Unit = {},
+    onOpenWeatherTask: (() -> Unit)? = null,
     onOpenMessages: () -> Unit,
     onOpenRecorder: () -> Unit,
     onOpenGallery: () -> Unit,
@@ -95,7 +96,8 @@ fun HomeScreen(
         // Home Weather Card
         HomeWeatherCard(
             state = weatherState,
-            onRefresh = onRefreshWeather
+            onRefresh = onRefreshWeather,
+            onOpenWeatherTask = onOpenWeatherTask
         )
 
         Spacer(modifier = Modifier.height(24.dp))

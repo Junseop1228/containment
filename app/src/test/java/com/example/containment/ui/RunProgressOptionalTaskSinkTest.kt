@@ -117,10 +117,36 @@ class RunProgressOptionalTaskSinkTest {
     }
 
     /**
-     * Requirement: Non-location events return NotConnected without calling execute.
+     * Requirement: WeatherClueUnlocked maps Committed to Delivered(duplicate).
      */
     @Test
-    fun nonLocationEvents_returnNotConnectedWithoutExecuting() = runBlocking {
+    fun weatherClueUnlocked_committedMapsToDelivered() = runBlocking {
+        var executedCommand: RunCommand? = null
+        val dummyProgress = createDummyRunProgress("test_run")
+
+        val sink = RunProgressOptionalTaskSink(
+            execute = { cmd ->
+                executedCommand = cmd
+                RunCommandResult.Committed(dummyProgress, duplicate = false)
+            },
+            runId = "test_run"
+        )
+
+        val result = sink.deliver(OptionalTaskEvent.WeatherClueUnlocked)
+
+        assertTrue(result is OptionalTaskDelivery.Delivered)
+        assertFalse((result as OptionalTaskDelivery.Delivered).duplicate)
+        assertTrue(executedCommand is RunCommand.ConfirmCondition)
+        val confirmCmd = executedCommand as RunCommand.ConfirmCondition
+        assertEquals("test_run", confirmCmd.expectedRunId)
+        assertEquals(VerifiedRunCondition.WEATHER_CLUE, confirmCmd.condition)
+    }
+
+    /**
+     * Requirement: Unconnected QR event returns NotConnected without calling execute.
+     */
+    @Test
+    fun unconnectedEvents_returnNotConnectedWithoutExecuting() = runBlocking {
         var called = false
         val sink = RunProgressOptionalTaskSink(
             execute = {
@@ -129,10 +155,6 @@ class RunProgressOptionalTaskSinkTest {
             },
             runId = "test_run"
         )
-
-        val resWeather = sink.deliver(OptionalTaskEvent.WeatherClueUnlocked)
-        assertEquals(OptionalTaskDelivery.NotConnected, resWeather)
-        assertFalse(called)
 
         val resQR = sink.deliver(OptionalTaskEvent.ExternalRecordLinked("other_uid"))
         assertEquals(OptionalTaskDelivery.NotConnected, resQR)
