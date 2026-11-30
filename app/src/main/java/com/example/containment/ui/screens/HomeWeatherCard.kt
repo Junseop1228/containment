@@ -46,8 +46,8 @@ import java.util.Locale
 fun HomeWeatherCard(
     state: HomeWeatherUiState,
     onRefresh: () -> Unit,
-    onOpenWeatherTask: (() -> Unit)? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onOpenWeatherTask: (() -> Unit)? = null
 ) {
     val cardModifier = if (onOpenWeatherTask != null) {
         modifier

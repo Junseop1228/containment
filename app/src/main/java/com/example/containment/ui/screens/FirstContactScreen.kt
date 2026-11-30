@@ -52,14 +52,14 @@ fun FirstContactScreen(
     p3Completed: Boolean = false,
     weatherState: HomeWeatherUiState = HomeWeatherUiState.Initial,
     onRefreshWeather: () -> Unit = {},
-    onOpenWeatherTask: (() -> Unit)? = null,
     onDismissNotification: () -> Unit,
     onOpenNotification: () -> Unit,
     onOpenMessages: () -> Unit,
     onOpenRecorder: () -> Unit,
     onOpenGallery: () -> Unit,
     onOpenP1Puzzle: () -> Unit,
-    onOpenFinalChoice: (() -> Unit)? = null
+    onOpenFinalChoice: (() -> Unit)? = null,
+    onOpenWeatherTask: (() -> Unit)? = null
 ) {
     BackHandler(enabled = showNotification, onBack = onDismissNotification)
 
