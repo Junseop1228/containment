@@ -37,24 +37,16 @@ class RunStorageIntegrationTest {
         val next = RunCommand.Start("stable-request", "placeholder", "next-run")
         var start = next
         var expected: ByteArray? = null
-        withStore(file) { store, storage ->
-            // Restore pre-policy choices instead of bypassing current D3-D5 locks.
-            store.edit {
-                it[DataStoreProgressStorage.KEY_VERSION] = 3
-                it[DataStoreProgressStorage.KEY_PAYLOAD] = HistoricalRunFixtures.v3(HistoricalRunFixtures.active())
-            }
+        withStore(file) { _, storage ->
             val repository = ProgressRepository(storage)
             try {
-                repository.loadInitialData()
+                assertTrue(repository.loadInitialData() is InitializationState.Ready)
                 completedId = repository.runProgress.value!!.currentFacts.runId
-                repository.dispatch(completedId, ProgressEvent.TutorialCompleted)
-                repository.dispatch(completedId, ProgressEvent.PuzzleSucceeded(PuzzleId.P1_TILT))
-                repository.dispatch(completedId, ProgressEvent.RecordViewed(RecordId.FIRST_WORKSHOP_RECORD))
-                DialogueId.entries.forEach {
-                    repository.execute(RunCommand.Choose(completedId, it, ChoiceId.A))
-                }
-                repository.execute(RunCommand.ConfirmCondition(completedId, VerifiedRunCondition.REQUIRED_PROGRESS))
-                repository.execute(RunCommand.SelectFinal(completedId, FinalChoice.RESET))
+                repository.playThroughRequiredRecordsAndChoices(completedId)
+                assertTrue(repository.execute(RunCommand.ConfirmCondition(completedId, VerifiedRunCondition.REQUIRED_PROGRESS))
+                    is RunCommandResult.Committed)
+                assertTrue(repository.execute(RunCommand.SelectFinal(completedId, FinalChoice.RESET))
+                    is RunCommandResult.Committed)
                 assertTrue(repository.execute(RunCommand.Complete(completedId, FinalChoice.RESET, 42))
                     is RunCommandResult.Committed)
                 start = next.copy(expectedRunId = completedId)
@@ -102,6 +94,32 @@ class RunStorageIntegrationTest {
                 assertEquals(DialogueAccess.Confirmed(ChoiceId.B), DialogueAccessRules.status(run, DialogueId.D1))
                 assertEquals(DialogueAccess.Available, DialogueAccessRules.status(run, DialogueId.D2))
                 assertEquals(listOf(MessageId.FIRST_UNKNOWN_MESSAGE), repository.snapshot.value.pendingMessages)
+                assertTrue(repository.execute(RunCommand.Choose(runId, DialogueId.D2, ChoiceId.C))
+                    is RunCommandResult.Committed)
+                val events = listOf(
+                    ProgressEvent.PuzzleSucceeded(PuzzleId.P2_MORSE),
+                    ProgressEvent.RecordViewed(RecordId.SECOND_WORKSHOP_RECORD),
+                    ProgressEvent.PuzzleSucceeded(PuzzleId.P3_DARKROOM),
+                    ProgressEvent.RecordViewed(RecordId.THIRD_WORKSHOP_RECORD),
+                )
+                for (event in events) {
+                    assertEquals(ProgressEventResult.Applied, repository.dispatch(runId, event))
+                    assertTrue(repository.isWipEventSaved(runId, event))
+                }
+            } finally { repository.close() }
+        }
+        withStore(file) { _, storage ->
+            val repository = ProgressRepository(storage)
+            try {
+                assertTrue(repository.loadInitialData() is InitializationState.Ready)
+                val run = repository.runProgress.value!!
+                assertEquals(runId, run.currentFacts.runId)
+                assertEquals(DialogueAccess.Confirmed(ChoiceId.C), DialogueAccessRules.status(run, DialogueId.D2))
+                assertTrue(run.currentFacts.wip.progress.thirdRecordViewed)
+                assertEquals(MessageId.entries.toList(), run.currentFacts.wip.pendingMessages)
+                assertEquals(DialogueAccess.Available, DialogueAccessRules.status(run, DialogueId.D3))
+                assertTrue(repository.execute(RunCommand.Choose(runId, DialogueId.D3, ChoiceId.A))
+                    is RunCommandResult.Committed)
             } finally { repository.close() }
         }
     }

@@ -2,7 +2,15 @@ package com.example.containment.ui.screens
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.containment.navigation.Routes
+import com.example.containment.save.AccountLocalSaves
+import com.example.containment.save.AccountSaveState
+import com.example.containment.save.SaveSession
+import com.example.containment.story.CurrentRun
 import com.example.containment.story.ProgressRepository
+import com.example.containment.story.ProgressResetResult
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import com.example.containment.ui.auth.GoogleAuthSession
 import com.example.containment.ui.auth.GoogleTokenResult
 import com.example.containment.ui.auth.UserProfileStore
@@ -23,6 +31,103 @@ class TitleLobbyViewModel(
 
     private val scope: CoroutineScope
         get() = externalScope ?: viewModelScope
+
+    private var localSaves: AccountLocalSaves? = null
+    private var authSession: GoogleAuthSession? = null
+    private var navigationSave: Pair<AccountSaveState.Ready, String>? = null
+
+    private fun selectedSession(): SaveSession? = state.value.authUser?.let {
+        SaveSession(it.uid, state.value.isDevelopmentSession)
+    }
+
+    fun connectLocalSaves(saves: AccountLocalSaves, auth: GoogleAuthSession) {
+        if (localSaves != null) return
+        localSaves = saves
+        authSession = auth
+        scope.launch {
+            state.map { it.authUser?.let { user -> SaveSession(user.uid, it.isDevelopmentSession) } }
+                .distinctUntilChanged().collect { session ->
+                    if (session == selectedSession()) saves.select(session)
+                }
+        }
+        scope.launch {
+            saves.state.collect {
+                val ready = it as? AccountSaveState.Ready
+                stateHolder.updateReadySaveUid(ready?.takeIf(::isCurrent)?.session?.uid)
+            }
+        }
+    }
+
+    fun prepareLocalSave(expected: AccountSaveState, consent: Boolean = false) {
+        val saves = localSaves ?: return
+        val session = selectedSession() ?: return
+        scope.launch {
+            if (saves.state.value === expected && selectedSession() == session &&
+                (session.development || authSession?.currentUser()?.uid == session.uid)
+            ) {
+                if (consent) {
+                    val request = expected as? AccountSaveState.ConsentRequired ?: return@launch
+                    saves.select(session, request)
+                } else {
+                    saves.select(session)
+                }
+            }
+        }
+    }
+
+    fun isCurrent(ready: AccountSaveState.Ready): Boolean =
+        localSaves?.state?.value === ready && selectedSession() == ready.session &&
+            (ready.session.development || authSession?.currentUser()?.uid == ready.session.uid)
+
+    fun startLocalGame(ready: AccountSaveState.Ready, overwriting: Boolean) {
+        val runId = ready.repository.runProgress.value?.currentFacts?.runId ?: return
+        scope.launch {
+            val result = stateHolder.performNewGameReset(ready.repository, overwriting, runId) { isCurrent(ready) }
+            if (result is ProgressResetResult.Success && isCurrent(ready)) {
+                val newRun = ready.repository.runProgress.value ?: return@launch
+                navigationSave = ready to newRun.currentFacts.runId
+            }
+        }
+    }
+
+    fun continueLocalGame(ready: AccountSaveState.Ready) {
+        if (!isCurrent(ready) || !state.value.canContinue) return
+        val currentRun = ready.repository.runProgress.value?.current
+        if (currentRun is CurrentRun.Completed) {
+            stateHolder.performContinueRestore { _, failure ->
+                failure("The current run is already completed. Select New Game to start a new run.")
+            }
+            return
+        }
+        val expected = ready.repository.runProgress.value?.currentFacts?.runId ?: return
+        stateHolder.performContinueRestore { success, failure ->
+            scope.launch {
+                try {
+                    val run = ready.repository.restoreCommittedRun()
+                    if (!isCurrent(ready) || run.currentFacts.runId != expected ||
+                        ready.repository.runProgress.value?.currentFacts?.runId != expected
+                    ) {
+                        failure("The current save changed. Try again.")
+                        return@launch
+                    }
+                    if (run.current is CurrentRun.Completed) {
+                        failure("The current run is already completed. Select New Game to start a new run.")
+                        return@launch
+                    }
+                    navigationSave = ready to expected
+                    success(
+                        if (run.currentFacts.wip.progress.tutorialCompleted) {
+                            Routes.HOME
+                        } else Routes.INTRO
+                    )
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    failure("Could not verify the local save.")
+                }
+            }
+        }
+    }
 
     private var sessionRestoreAttempted = false
     private val userProfiles by lazy { UserProfileSync(scope) }
@@ -156,7 +261,16 @@ class TitleLobbyViewModel(
     }
 
     fun consumePendingNavigation(navigator: (String) -> Boolean): Boolean {
-        return stateHolder.consumePendingNavigation(navigator)
+        return stateHolder.consumePendingNavigation navigate@{ route ->
+            if (localSaves != null && route != Routes.LOBBY && route != Routes.TITLE_SIGN_IN) {
+                val (ready, runId) = navigationSave ?: return@navigate true
+                if (!isCurrent(ready) || ready.repository.runProgress.value?.currentFacts?.runId != runId) {
+                    navigationSave = null
+                    return@navigate true
+                }
+            }
+            navigator(route).also { if (it) navigationSave = null }
+        }
     }
 
     fun consumePendingSessionReset(): Boolean {

@@ -81,6 +81,14 @@ class TitleLobbyStateHolderTest {
     }
 
     @Test
+    fun testCompletedRun_OnNewGameClicked_ShowsOverwriteDialog() = runBlocking {
+        stateHolder.updateSaveCheckStatus(SaveCheckStatus.Completed)
+        stateHolder.onNewGameClicked()
+
+        assertTrue(stateHolder.state.value.showOverwriteDialog)
+    }
+
+    @Test
     fun testBeforeResetSuccess_NoPendingNavigation() {
         assertNull(stateHolder.pendingNavigationRoute)
         assertEquals(LobbyActionStatus.Idle, stateHolder.lobbyActionStatus)

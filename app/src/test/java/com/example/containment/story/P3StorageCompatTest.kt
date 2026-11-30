@@ -155,6 +155,43 @@ class P3StorageCompatTest {
         }
     }
 
+    @Test fun legacyPrematureP3MessageRejectsMigrationAndPreservesOriginalFile() = runBlocking {
+        val file = folder.newFile("legacy-early-p3-message.preferences_pb")
+        lateinit var original: Preferences
+        withStore(file) { store, storage ->
+            store.edit {
+                it[DataStoreProgressStorage.KEY_TUTORIAL_COMPLETED] = true
+                it[DataStoreProgressStorage.KEY_P1_COMPLETED] = true
+                it[DataStoreProgressStorage.KEY_FIRST_RECORD_VIEWED] = true
+                it[DataStoreProgressStorage.KEY_P2_COMPLETED] = true
+                it[DataStoreProgressStorage.KEY_SECOND_RECORD_VIEWED] = true
+                it[DataStoreProgressStorage.KEY_VERSION] = 1
+                it[booleanPreferencesKey("p3_completed")] = true
+                it[booleanPreferencesKey("third_record_viewed")] = false
+                it[DataStoreProgressStorage.KEY_PENDING_MESSAGES] =
+                    "FIRST_UNKNOWN_MESSAGE,SECOND_UNKNOWN_MESSAGE,THIRD_UNKNOWN_MESSAGE"
+            }
+            original = store.data.first()
+            val repository = ProgressRepository(storage)
+            try {
+                val state = repository.loadInitialData()
+                assertTrue(state is InitializationState.Error)
+                assertTrue((state as InitializationState.Error).cause is InvalidRunDataException)
+                assertNull(repository.runProgress.value)
+                assertEquals(ProgressResetResult.NotInitialized, repository.resetNewGame())
+                assertEquals(original, store.data.first())
+            } finally { repository.close() }
+        }
+        withStore(file) { store, storage ->
+            val repository = ProgressRepository(storage)
+            try {
+                assertTrue(repository.loadInitialData() is InitializationState.Error)
+                assertNull(repository.runProgress.value)
+                assertEquals(original, store.data.first())
+            } finally { repository.close() }
+        }
+    }
+
     @Test fun p3DispatchAndSaveConfirmationWorkEndToEnd() = runBlocking {
         val file = folder.newFile("p3-dispatch.preferences_pb")
         var runId = ""

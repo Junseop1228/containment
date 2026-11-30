@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.containment.judge.LocationTaskJudge
+import com.example.containment.judge.OptionalTaskEventSink
 import com.example.containment.location.AndroidLocationPermissionChecker
 import com.example.containment.location.AndroidLocationSettingsChecker
 import com.example.containment.location.AndroidLocationSource
@@ -19,7 +20,8 @@ import com.example.containment.story.ProgressRepository
 class LocationTaskViewModel(
     application: Application,
     repository: ProgressRepository,
-    runId: String
+    runId: String,
+    sink: OptionalTaskEventSink,
 ) : AndroidViewModel(application) {
 
     private val fetcher = LocationFetcher(
@@ -30,7 +32,6 @@ class LocationTaskViewModel(
     )
 
     private val judge = LocationTaskJudge()
-    private val sink = RunProgressOptionalTaskSink(repository::execute, runId)
 
     private val currentRunProgress = repository.runProgress.value
     private val alreadyCompleted = currentRunProgress?.currentFacts?.runId == runId &&
@@ -50,11 +51,12 @@ class LocationTaskViewModel(
         fun factory(
             application: Application,
             repository: ProgressRepository,
-            runId: String
+            runId: String,
+            sink: OptionalTaskEventSink,
         ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
-                return LocationTaskViewModel(application, repository, runId) as T
+                return LocationTaskViewModel(application, repository, runId, sink) as T
             }
         }
     }

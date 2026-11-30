@@ -1,64 +1,64 @@
 # 군 간 연결 규약
 
 이 파일의 형식을 바꾸는 변경은 같은 PR에서 이 파일을 함께 고치고, 영향 받는 군 담당자의 리뷰를 받는다.
-상태: 2절은 A군 WIP 연결 제안(B·C군 리뷰 전), 3·4절은 C군 제안(확정 대기), 11절은 비필수 과제의 후속 연결 계약(A·B·C 세부 리뷰 대기), 1절은 담당 군 작성 대기.
+상태: 1절과 12~15절은 통합 워크트리의 계약과 구현 상태를 기록한다. 2절은 A군의 초기 WIP 연결 제안, 3·4절은 C군 제안, 11절은 비필수 과제의 후속 설계 계약이다.
 
 ## 1. 화면 경로 및 이동 규약 (B1-02, 담당 B)
 
 ### 1.1 경로 목록 (Route Definitions)
 | 경로 이름 (Route) | 화면 설명 | 전달 인수 | 비고 |
 | :--- | :--- | :--- | :--- |
-| `title_sign_in` | 타이틀·Google 로그인 화면 (`TitleSignInScreen`) | 없음 | 게임 밖 진입 화면, Google Sign-In 연동 대기 |
+| `title_sign_in` | 타이틀·Google 로그인 화면 (`TitleSignInScreen`) | 없음 | 게임 밖 진입 화면, Google Sign-In 및 Firebase 세션 복원 |
 | `lobby` | 로그인 후 로비 화면 (`LobbyScreen`) | 없음 | 게임 밖 로비 (New Game / Continue / Sign Out) |
 | `intro` | 도입 (중고폰 구매 스토리 & 초기화 진행) | 없음 | 시작 화면 |
 | `reset_error` | 초기화 오류 화면 (`S02 Reset Error`) | 없음 | 오류 코드 `07-114-C` 표시 |
-| `tutorial` | 센서 진단 튜토리얼 (`S03 Recovery Diagnostic`) | 없음 | 센서 정렬 상호작용 연습, `BuildConfig.DEBUG` 전용 수동 진행 지원 (release는 C군 흔들기 판정 연동 전까지 진행 차단) |
-| `first_contact` | 첫 접속 신호 감지 (`S04 First Contact`) | 없음 | UNKNOWN 첫 메시지 도착 |
+| `tutorial` | 센서 진단 튜토리얼 (`S03 Recovery Diagnostic`) | 없음 | C군 흔들기 진단, 완료 저장 후 HOME 이동 |
 | `messages` | 메시지 대화 목록 (`MessagesScreen`) | 없음 | 홈 메시지 앱 아이콘 진입 기본 경로 (대화 목록 표출) |
-| `messages?conversationId={conversationId}` | 메시지 특정 대화 상세 (`MessagesScreen`) | `conversationId` (선택, 예: `"UNKNOWN"`) | 푸시 알림 타격 시 직접 진입 경로 |
-| `home` | 가상 OS 홈 화면 (`HomeScreen`) | 없음 | 앱 그리드 (Messages, Files, Device, Settings, Archive, Containment) |
+| `messages?conversationId={conversationId}` | 메시지 특정 대화 상세 (`MessagesScreen`) | `conversationId` (선택, 예: `"UNKNOWN"`) | 앱 내 UNKNOWN 배너 탭 시 직접 진입 |
+| `home` | 가상 OS 홈 화면 (`FirstContactScreen` → `HomeScreen`) | 없음 | 앱 그리드와 첫 UNKNOWN 배너 |
 | `puzzle/p1` | P1 기울기 퍼즐 (`P1PuzzleScreen`) | 없음 | P1 신호 정렬 퍼즐 |
 | `puzzle/p2` | P2 모스부호 디코더 퍼즐 (`P2PuzzleScreen`) | 없음 | P2 3단계 키워드 모스부호 해독 퍼즐 (진동/시각 신호, 수신기 복구, 종이 매뉴얼, 디버그/릴리즈 구분) |
 | `puzzle/p3` | P3 암실 조도 퍼즐 (`P3PuzzleScreen`, `docs/spec/p3-light-puzzle.md`) | 없음 | P3 갤러리 연동 밝기별 글자 발견 및 조합 퍼즐 |
-| `puzzle/p4` | P4 터치 분류 퍼즐 (예정) | 없음 | P4 기록 분류 퍼즐 |
 | `recorder` | 녹음기 앱 목록 화면 (`RecorderListScreen`) | 없음 | 가상 OS 녹음기 (P2 연동) |
 | `recorder_detail/{recordingId}` | 녹음 파일 상세/재생 화면 (`RecorderDetailScreen`) | `recordingId` (String) | 예: `rec_01` |
 | `gallery` | 갤러리 앱 목록 화면 (`GalleryListScreen`) | 없음 | 가상 OS 갤러리 추억 회상 (P3 연동) |
 | `gallery_detail/{photoId}` | 사진 상세 화면 (`GalleryDetailScreen`) | `photoId` (String) | 예: `photo_01` |
-| `qr_scan` | QR 코드 스캔 (예정) | 없음 | 카메라 QR 스캔 |
 | `task/location` | 위치 과제 화면 (`LocationTaskScreen`) | 없음 | 진입점은 B군과 협의 예정 |
 | `task/weather` | 날씨 과제 화면 (`WeatherTaskScreen`) | 없음 | 진입점은 홈 날씨 카드이며, 화면 진입 시 보관한 `runId` 기준으로 판정 결과 전달 |
 | `record_detail/{recordId}` | 해금 기록 상세 화면 | `recordId` (String) | 예: `CR-9092-B` |
-| `final_choice` | 최종 선택 화면 (`FinalChoiceScreen`) | 없음 | RESET / RELEASE / SEAL 3개 방향 결단 |
-| `final_operation/{choice}` | 최종 기기 조작 안내 화면 (`FinalOperationScreen`) | `choice` ("RESET" \| "RELEASE" \| "SEAL") | 선택한 방향의 물리 조작 안내 및 완료 트리거 |
-| `ending_result` | 엔딩 결과 화면 (`EndingResultScreen`) | 없음 | 완료 회차 결과, 추상 아트 연출, 문단별 서사 페이드인, 통계, View My Endings / Back to Lobby |
-| `ending_collection` | 엔딩 도감 목록 화면 (`EndingCollectionScreen`) | 없음 | 로비/홈 진입, RESET/RELEASE/SEAL 계열별 세로 목록, 발견 수, ??? 잠금 카드, debug 9개 엔딩 미리보기 지원 |
-| `ending_detail/{endingId}` | 엔딩 도감 상세 화면 (`EndingDetailScreen`) | `endingId` (String, 예: `"CLEAN_SLATE"`) | 발견한 엔딩 상세, 대표 아트, 서사, 통계, Replay Ending |
+| `final_choice` | 최종 선택 화면 (`FinalChoiceScreen`) | 없음 | 현재 계정과 활성 회차의 필수 진행이 확정된 경우 RESET / RELEASE / SEAL 선택 제공 |
+| `final_operation` | 최종 기기 조작 안내 (`FinalOperationScreen`) | 없음 | 화면 흐름이 보관한 `FinalOperationRequest` 사용. 실제 판정 생산자 미연결 |
+| `ending_result/{runId}` | 엔딩 결과 (`EndingResultScreen`) | `runId` (String) | 현재 결과 회차와 일치하는 확정 `CompletedRun` 표시 |
+| `ending_collection` | 엔딩 도감 (`EndingCollectionScreen`) | 없음 | 로비 또는 결과 화면에서 진입. 방향별 목록, 발견 수, `???` 잠금 카드 |
+| `ending_detail/{endingId}` | 엔딩 상세 (`EndingDetailScreen`) | `endingId` (String, 예: `"CLEAN_SLATE"`) | 발견한 엔딩의 아트·서사와 읽기 전용 Replay Ending |
+
+- 경로 생성 헬퍼는 `Routes.messagesDetail(conversationId)`, `recorderDetail(recordingId)`, `galleryDetail(photoId)`, `recordDetail(recordId)`, `endingResult(runId)`, `endingDetail(endingId)`다. 결과 헬퍼는 run ID를 URI 인코딩한다. 작전의 방향은 요청 객체에 있다.
+- P4와 QR 스캔 경로는 현재 Navigation에 등록되지 않았다. 위치 화면 진입 위치와 해금 조건은 B·C군 협의 후 확정한다.
 
 ### 1.2 뒤로가기, 진입 목적 구분 및 게임 속 홈 이동 규칙 (Backstack & App Entry Rules)
 - **메시지 앱 진입 목적 및 경로 구분**:
   - **게임 홈 메시지 앱 아이콘 탭**: 항상 메시지 대화 목록(`messages`)을 먼저 표출함. 이전에 열었던 대화가 있거나 읽지 않은 메시지가 있어도 목록 진입을 보장하며, 자동 대화 진입을 금지함.
-  - **UNKNOWN 메시지 푸시 알림 탭**: UNKNOWN 대화 상세 화면(`messages?conversationId=UNKNOWN`)으로 직접 진입함.
+  - **홈의 UNKNOWN 배너 탭**: UNKNOWN 대화 상세 화면(`messages?conversationId=UNKNOWN`)으로 직접 진입함.
 - **읽음 처리 및 해금 이벤트 조건**:
   - 메시지 대화 목록 진입만으로는 개별 메시지 읽음 처리나 P1 해금 이벤트가 발생하지 않음.
-  - 사용자가 UNKNOWN 대화 상세를 직접 열어 메시지를 확인한 시점에만 읽음 처리 및 스토리 해금 이벤트를 발송함.
+  - UNKNOWN 대화 상세에서 본문이 실제 가시 영역에 배치되고 프레임을 지난 뒤 RESUMED 상태일 때 표시 확인을 요청한다. 읽음·P1 해금·후속 메시지 소비는 저장 확정 사실을 사용한다.
 - **메시지 내비게이션 복귀 경로**:
   - 대화 상세 좌측 뒤로가기(`←`) → 대화 목록
   - 시스템 뒤로가기: 대화 상세 → 대화 목록 → 게임 속 홈 (`home`)
-  - 대화 상세/목록 상단 홈 버튼(`⌂`) → 게임 속 홈 (`home`)으로 바로 복귀하며 백스택 정리 (`popUpTo(Routes.HOME)`).
+  - 대화 상세/목록 상단 홈 버튼(`⌂`) → 게임 속 홈 (`home`)으로 바로 복귀하며 백스택 정리 (`popBackStack(Routes.HOME, inclusive = false)`).
   - 알림 탭으로 대화 상세 직접 진입 후 뒤로가기(`←`) 시에도 동일하게 `대화 상세 → 대화 목록 → 홈` 복귀 경로 보장.
 - **도입부 백스택 정리**: `intro` → `reset_error` → `tutorial` → `home` 진입 시 완료한 도입 화면을 제거한다. 첫 알림은 별도 경로가 아니라 홈 위 배너로 표시한다.
 - **첫 알림 상태**: 홈이 RESUMED가 된 뒤 최초 1회 수신한다. 배너에서 뒤로가기 또는 Dismiss를 누르면 홈을 유지하고 배너만 닫는다. 닫기 및 메시지 앱 진입 후에는 홈 복귀로 알림을 반복하지 않는다. 읽지 않은 메시지는 배지로 남는다.
-- **B군 임시 표시 상태**: 수신 시각·배너 닫힘·읽음은 rememberSaveable로 화면 재생성 시 복원한다. Containment 해금 표시는 읽음 상태에 따른 UI 프로토타입이며, 실제 게임 진행 이벤트 및 앱 완전 종료 후 영속 저장은 A2/story/save 연동 전까지 미구현이다.
+- **표시 상태와 저장 사실**: 배너 수신 시각과 닫힘은 회차별 UI 상태로 관리한다. 도입 읽음은 `RunFacts.introMessageRead`, 후속 메시지는 확정된 `pendingMessages`를 사용한다.
 - **퍼즐 중단 및 예외 규칙 (`puzzle/*`)**:
   - 퍼즐, 진단, 최종 선택 화면에는 게임 속 홈 버튼을 적용하지 않음 (기존 퍼즐 중단/취소 계약 유지).
   - 퍼즐 화면 활성화 시 C군 센서 리스너가 등록되며, 중단/이탈 시 즉시 해제됨.
   - 뒤로가기 또는 [중단] 버튼 탭 시 C군에 `Aborted` 이벤트를 전달하고 진행 중인 유지 타이머를 초기화한 후 이전 화면(`home`)으로 복귀.
   - 퍼즐 재진입 시 이전 진행 유지 타이머는 초기화되며 해당 퍼즐의 1구간부터 다시 시작.
 - **최종 선택 및 엔딩 화면 규칙 (`final_choice`, `final_operation`, `ending_*`)**:
-  - **최종 선택 (`final_choice`)**: RESET / RELEASE / SEAL 3개 방향을 제시한다. 방향 선택 시 `final_operation/{choice}`로 이동하며, 이 시점에는 `SelectFinal`을 저장하지 않는 잠정 UI 상태다. 뒤로가기/취소 시 `final_choice`로 복귀해 다른 방향을 고를 수 있다.
-  - **조작 안내 (`final_operation`)**: 구체적 기기 조작 안내 화면이다. 실제 조작 성공(또는 debug completion trigger) 시 `SelectFinal(choice)` 및 `Complete(choice, timestamp)`를 순차 확정하여 저장하고 `ending_result`로 이동한다 (`popUpTo(home)` 적용).
-  - **엔딩 결과 (`ending_result`)**: 저장이 확정된 `CompletedRun` 결과를 표시한다. 문단별 페이드인 서사 연출, Skip 지원, 통계, `View My Endings` / `Back to Lobby` 버튼을 제공한다. 신뢰·통제 점수는 노출하지 않으며 New Game 버튼은 두지 않는다. 시스템 뒤로가기 시 `lobby`로 이동한다.
+  - **최종 선택 (`final_choice`)**: 현재 Ready 계정, 활성 회차, 저장 확정 상태 및 `FinalProgressRules.status == FinalProgressAccess.Available`을 확인한다. 방향 확정과 요청 생성은 12절을 따른다.
+  - **조작 안내 (`final_operation`)**: 같은 요청의 실제 검증 성공만 완료 저장으로 연결한다. 현재 운영 진입의 observer는 미연결이며 화면은 판정 불가를 표시한다.
+  - **엔딩 결과 (`ending_result/{runId}`)**: 해당 계정의 현재 완료 회차와 경로 ID가 일치할 때 확정 `CompletedRun`을 표시한다. 문단별 페이드인, Skip, 저장된 Trust·Control 점수, `View My Endings` / `Back to Lobby`를 사용한다. 통계 상태는 14절을 따른다. 시스템 뒤로가기는 로비로 이동한다.
   - **View My Endings 탭 시**: `ending_collection` 이동 후 해당 `ending_detail/{endingId}`를 차례로 열어 상세에서 뒤로가기 시 전체 도감으로 복귀하는 경로를 구성한다.
   - **엔딩 도감 (`ending_collection` / `ending_detail`)**: 발견한 엔딩만 상세 열람과 `Replay Ending` 연출 재생을 허용한다. 미발견 항목은 `???` 잠금 카드로 표시하며 상세 진입을 차단한다. 도감 열람과 연출 재상영은 진행 저장이나 완료 이력을 변경하지 않는다.
 
@@ -76,35 +76,24 @@
 - **화면 역할 및 진입 연동**:
   - `title_sign_in` 및 `lobby`는 게임 안 가상 OS/홈 화면과 구분되는 게임 밖 진입 화면이다.
   - 로그인 성공 전에는 `title_sign_in`, 로그인 성공 후에는 `lobby`가 표출된다.
-- **저장 로드 및 복원 기능의 책임 구분 (Local Startup Load vs Continue Restore)**:
-  - **앱 시작 시 로컬 저장 로드**: `AppNavigation` 시작 시 `repository.loadInitialData()`가 자동으로 로컬 DataStore 저장을 로드하여 `SaveCheckStatus` (`HasSave` / `NoSave` / `Error`)를 결정함.
-  - **로비 Continue 이어하기 버튼**: 계정에 귀속된 로컬 저장 복원 요청에 사용한다(2026-11-22 결정). 복원 제공자가 전달한 검증된 목적지(`targetRoute`) 수신 시에만 이동하며 UI는 `HOME`/`INTRO`를 추측하지 않는다. 실제 계정은 계정별 저장 연결 전까지 버튼을 비활성화한다. 개발 세션에서 제공자 미연결 호출 시 `LobbyActionStatus.ActionFailed`로 로비에 머무른다.
-- **구현 사실 (UI/Navigation Layer)**:
-  - `TitleSignInScreen` 및 `LobbyScreen` Composable, `TitleLobbyState`, `TitleLobbyViewModel`, `SignInStatus`, `SaveCheckStatus`, `LobbyActionStatus` 불변 상태 모델 구현 완료.
-  - New Game 덮어쓰기 확인 대화상자, 로컬 저장 손상 시 복구 리셋 대화상자(Reset Save & Recover), 리셋 성공 토큰 기반 UI 상태 초기화 연동 구현 완료.
-  - `BuildConfig.DEBUG` 전용 개발용 우회 로그인 진입점 지원.
-- **A군 데이터 계약 요청 (Group A Contract Request)**:
-  - 현재 B군 UI 단에서는 첫 메시지 읽음·수신 시각을 `rememberSaveable` 메모리 상태로 보유함.
-  - 앱 완전히 종료 후 재실행 시 첫 메시지 읽음 상태가 유지되도록 A군의 `story/ProgressData` 및 `ProgressState`에 `firstMessageIsRead: Boolean` 및 `firstMessageArrivedAtMillis: Long?` 영속 저장을 요청함.
-- **연동 대기 사항 (External Integration Pending)**:
-  - **실제 Google Sign-In / Firebase Auth**: TASK-B1-06에서 Credential Manager → Firebase Auth → `SignInResult` 연결. 사용자 요청으로 앱에 Google Services 플러그인을 직접 적용하므로 빌드 전에 설정 파일이 필요하다. OAuth 설정이 부족한 실행 빌드는 안내 후 실패하며 인증을 우회하지 않는다. Firebase 세션을 앱 진입 시 한 번 복원하고, 로그아웃은 provider 상태 정리 후 Firebase 세션을 종료한다.
-  - **계정별 저장 / 서버 백업**: 사용자 결정(2026-11-22): 기존 비로그인 저장은 사용자 확인 후 최초 계정에 한 번 귀속한다. 서버의 기존 데이터가 있으면 자동 덮어쓰지 않는다. 서버는 우선 백업 전용이며 기기 간 이어하기는 제외한다. 실제 로컬 복원 제공자는 A군 연동 전까지 미연결이다.
+- **계정별 로컬 준비**: `AppContainer`는 `AccountLocalSaves`를 사용한다. 인증 세션에 해당하는 UID별 로컬 DataStore/Repository를 선택한다. 로비 저장 작업은 현재 `AccountSaveState.Ready` 객체, 세션, 초기화 상태와 작업에 해당하는 회차를 확인한다. 준비 중·동의 대기·오류는 별도 상태이며 인증 및 프로필 저장과 독립적이다.
+- **New Game**: 현재 계정에 활성 저장이나 완료 회차가 있으면 사용자 확인을 거친다. 회차 ID와 요청을 확인하고 저장이 성공한 뒤 INTRO로 이동한다. 새 run ID로 현재 진행을 초기화하며 기존 완료 이력은 보존한다.
+- **Continue**: 현재 계정의 확정 로컬 저장을 `restoreCommittedRun()`으로 검증한다. ViewModel은 튜토리얼 완료 여부로 HOME 또는 INTRO를 제공한다. 완료된 현재 회차의 Continue는 거절하며 새 플레이는 New Game에서 시작한다.
+- **Sign Out**: 실제 세션은 인증 공급자/Firebase 로그아웃과 계정별 저장 문맥 정리를 거친다. 개발 로그인과 로그아웃은 `BuildConfig.DEBUG` 경로를 사용한다. 개발 로그아웃은 Firebase 세션을 바꾸지 않는다.
+- **오류 처리**: 준비·검증 오류는 빈 저장으로 처리하지 않는다. 동일 Ready의 초기화 I/O 오류는 `select` 또는 `retryLocalSave(ready)`로 같은 Repository에서 다시 읽는다. 정상 Ready, 손상 및 충돌은 이 경로로 재초기화하지 않는다. `retryLocalSave` 호출부는 버튼을 표시한 Ready 객체를 그대로 전달한다.
 
 #### TASK-B1-06 인증과 저장 접근 경계
-- A군 계정별 저장 및 B군 로비 후속 연결 체크리스트: [로그인 이후 계정별 저장 연결 인수인계](account-save-handoff.md). 서버 백업은 로컬 계정 연결 뒤 별도 단계로 진행한다.
-- 인증 성공은 저장 귀속 완료를 의미하지 않는다. B군의 `AuthUser.uid`는 Firebase UID이고, A군의 `LocalRunOwner.id`는 기존 로컬 저장 ID다. 서로 덮어쓰거나 같은 값으로 간주하지 않는다.
-- 계정별 저장 연결 전에는 실제 계정으로 로비 사용자 표시·로그아웃만 제공한다. New Game, Continue, 복구 리셋은 비활성화하며 상태 처리에서도 차단한다. `BuildConfig.DEBUG` 전용 개발 세션만 기존 공용 로컬 개발 흐름을 사용한다. 개발 로그아웃은 Firebase 세션을 변경하지 않는다.
-- picker는 화면 coroutine에서 실행한다. 화면 재생성으로 취소되면 Canceled로 복귀한다. 토큰 교환은 ViewModel coroutine에서 실행하며 Activity를 보관하지 않는다. 인증 복원은 ViewModel 수명 동안 한 번만 시도한다.
-- A군 후속 변경 요청: 기존 `localOwnerId`와 전체 v6 스냅샷을 보존하는 일회 귀속, UID별 저장/Repository 전환, 실패·취소 시 원본 유지, 늦게 도착한 작업의 계정/회차 검사, 검증된 로컬 Continue 목적지 제공.
-- 백업은 소유 계정 확인 후 로컬의 확정 저장만 업로드한다. 로컬 `revision`은 여러 기기의 최신성 비교 번호로 사용하지 않는다. 서버 충돌 정책·영속 재시도·보안 규칙은 백업 작업에서 정의한다. 자동 서버 복원은 하지 않는다.
+- Google 로그인은 Credential Manager → Firebase Auth 경로를 사용한다. picker는 화면 수명에, 토큰 교환과 복원은 ViewModel 수명에 귀속된다. OAuth 설정이 부족한 실제 로그인의 실패는 인증 우회로 처리하지 않는다.
+- Firebase UID와 `LocalRunOwner.id`는 별도다. 기존 비로그인 저장 이전에는 명시적 동의가 필요하다. UI는 받은 `AccountSaveState.ConsentRequired`를 전달하고 A군은 동의 요청 객체와 세션이 여전히 일치하는지 확인한다. 이전 세션의 요청과 기존 저장 충돌은 자동 적용하지 않는다.
+- 계정별 저장의 확정 스냅샷은 실제 계정 세션에서 자동 서버 백업에 사용할 수 있다. 원격 경로는 `users/{uid}/game_saves/current`와 `users/{uid}/ending_history/{run}`이다. 백업은 요청 ID와 서버 버전을 확인하며 로컬 revision만으로 여러 기기의 최신성을 결정하지 않는다. Continue의 원본은 로컬 저장이다. 자동 다운로드, 서버 복원 및 기기 간 이어하기는 구현되지 않았다. [계정별 저장·백업 인수인계](account-save-handoff.md)
 
 #### TASK-B1-07 사용자 문서
 - 경로: `users/{Firebase UID}`. `user_id: String`은 문서 ID와 인증 UID에 일치하고 `display_name: String`은 선택 값이다. `permanent_facts: Map`은 후속 기능의 선택 필드로 예약하며 이번 클라이언트는 생성·수정하지 않는다. 이메일·토큰·게임 진행은 업로드하지 않는다.
 - 실제 Google 인증 성공 및 Firebase 기존 세션 복원 시 프로필을 merge 저장한다. 표시 이름이 없으면 필드를 생략해 기존 이름을 보존한다. 개발 로그인은 업로드하지 않는다.
 - 로그인 성공은 DB 저장 완료와 별개다. 로비는 Idle / Saving / Saved / Unconfirmed 상태를 표시한다. 서버 쓰기 Task 완료를 확인한 경우에만 Saved가 된다. 15초 내 확인하지 못하거나 오류가 나면 로그인은 유지하고 재시도한다. SDK에 대기 중인 쓰기는 타임아웃 이후에도 해당 사용자 문서에 도착할 수 있다.
 - 로그아웃·계정 변경 시 이전 프로필 상태 관찰을 취소하고 세대 번호로 늦은 결과를 무시한다. 진행 중 재시도는 중복 전송하지 않는다. 인증 요청과 프로필 저장은 ViewModel에 귀속되어 화면 재생성으로 새 요청이 생기지 않는다.
-- 이번 변경은 `game_saves` / `ending_history` 컬렉션을 만들지 않고 기존 `RunProgress`와 DataStore를 변경하지 않는다. 계정 프로필이 생겨도 공용 로컬 저장의 계정 귀속은 확정되지 않는다.
-- `firestore.rules`는 본인 문서 단건 조회와 `user_id`·`display_name` 생성/수정만 허용한다. 목록 조회·삭제·타인 문서·영구 조건 변경·하위 컬렉션은 거절한다. 신뢰된 서버가 미리 저장한 `permanent_facts`는 프로필 merge 시 유지된다.
+- 프로필 저장 자체는 게임 저장 귀속을 확정하거나 게임 이력을 쓰지 않는다. 자동 백업의 하위 경로는 1.5절의 별도 저장 경계를 따른다.
+- `firestore.rules`에서 프로필은 본인 단건 조회와 허용 필드 생성·수정으로 제한한다. 백업 하위 경로에는 별도 소유자 규칙이 적용된다. 공개 프로필이나 전체 사용자 통계 읽기 계약은 후속 범위다.
 - 사용자 준비: 같은 Firebase 프로젝트에서 Cloud Firestore 데이터베이스를 생성한다. 콘솔 Rules에 저장소의 `firestore.rules`를 적용한 뒤 실제 Google 로그인한다. `users` 컬렉션은 첫 성공 쓰기에서 자동 생성되므로 수동으로 사용자 행을 추가하지 않는다. 기존 규칙이 있다면 영향을 검토하고 통합한다.
 - 로컬 규칙 검증: `firebase emulators:exec --only auth,firestore --project demo-containment-users "node scripts/test-user-profile-rules.mjs"`. 테스트는 localhost의 demo 프로젝트만 허용하며 실제 프로젝트에 배포하거나 데이터를 쓰지 않는다. 실제 서버 게시·실기기 검증은 별도다.
 
@@ -272,7 +261,7 @@ A2가 받는 것: 2절의 성공 이벤트만. 상태 값으로 진행을 바꾸
 - 신규 회차 ID, 시작 당시 발견 이력, 선택·조건 근거·최종 확정, 완료 이력, 계정 누적은 후속 저장 설계다. 새 게임은 현재 회차만 초기화하고 이력·계정은 보존해야 한다.
 - 동일 runId 완료 재시도로 횟수가 증가하지 않도록 고유 완료 이력/원자적 갱신을 설계한다. v1 WIP 저장 사실·대기열을 보존하는 마이그레이션을 먼저 정하고, 과거 선택·엔딩은 생성하지 않는다. 이번 모델 규칙 버전 1은 저장 schema_version과 별개다.
 - 도감·공유·Google 로그인/Firebase Authentication·외부 조건 연결은 별도 담당과 합의한다. A는 검증된 날씨/타인 연결 계정 사실과 회차 귀속 위치 완료를 받으며, UI가 임의 점수나 QR 원문만으로 조건을 확정하지 않는다.
-- 진행 중 회차의 기기 간 이어하기는 첫 범위에서 제외한다. 로그인 전/계정 전환 귀속 및 공개 프로필 범위는 미정이다.
+- 당시 후속 사항 중 계정 귀속과 계정 전환은 현재 1.5절을 따른다. 공개 프로필과 기기 간 이어하기는 후속 범위다.
 - RecoveredFromCorruption 복구 경로 부재는 기존 별도 이슈이며 이번 모델에서 수정하지 않는다.
 
 ## 7. 회차 저장 준비 모델 / Task ID 미정
@@ -351,12 +340,14 @@ A2가 받는 것: 2절의 성공 이벤트만. 상태 값으로 진행을 바꾸
 ### 외부·UI 경계와 남은 일
 - RunEvidence는 회차 판단 근거다. 기존 EndingConditions 어댑터를 사용할 뿐 실제 계정 원장이 아니다. ConfirmCondition은 외부 담당자가 검증한 사실만 받는 최소 계약이며 Firebase/로그인/날씨/QR/위치 API는 구현하지 않는다.
 - 영구 단서의 회차 간 보존은 외부 원장 연결 전까지 미완료다. 새 회차에 날씨/타인 연결/위치 근거를 복사하지 않으며 로컬 이력을 실제 계정에 자동 귀속하지 않는다.
-- 기존 튜토리얼/P1/기록/큐 연결은 유지한다. 신규 선택·특별 조건·최종 선택·최종 조작·명시적 Start는 UI 미연결이다. 새 Android UI 컴포넌트·대사·센서 판정은 추가하지 않았다.
+- 이 절의 UI 미연결 범위는 도입 당시 기록이다. 현재 진행과 회차 저장은 10절, 대화와 최종 선택은 12절, 선택 과제는 13절과 15절을 따른다.
 - 실기기에서는 기존 튜토리얼→P1→기록 확인 후 앱 강제 종료/재실행하여 사실과 대기열 복원, 표시 확인 후 재실행하여 큐 제거 유지, 새 게임 실패 시 기존 화면 진행 유지와 재시도를 확인해야 한다. 신규 명령은 담당 화면 연결 후 동일 절차를 추가 검증한다.
 
 ## 9. 핵심 대화 접근 규칙 / Task ID 미정
+
+이 절은 도입 당시 정책을 기록한다. 이 절의 D3~D5 잠금·미연결 설명은 도입 당시 상태다. 현재 D1~D5의 해금과 호출 경로, 최종 진입은 12절을 따른다.
 - PR #21(https://github.com/Junseop1228/containment/pull/21)에 의존한다. 기준 HEAD 1c07ed98ac73029b404c61caa8f682027df1dc87에서 feature/dialogue-access-rules로 분기했다. 원격 머지 상태는 조회하지 않았다.
-- A군 story 범위의 구현이다. B군 UI/Navigation·본문·대사·센서·배점·엔딩 규칙은 변경하지 않는다. 이번 명령은 아직 UI에서 호출하지 않는다.
+- 이 절은 A군 story 도입 시점의 기록이다. 현재 B군 호출 계약은 12절을 따른다.
 
 ### 조회와 승인
 - B군은 repository.runProgress를 관찰하고 같은 스냅샷에 DialogueAccessRules.status(run, dialogueId)를 적용한다. Loading/Error에서는 입력하지 않는다.
@@ -467,7 +458,7 @@ val saved = repository.isWipEventSaved(screenRunId, event)
 - UNKNOWN 메시지 목록 진입은 대기열을 소비하지 않는다. 대화 상세에서 실제 LazyColumn 가시 영역에 해당 본문이 배치되고 프레임을 지난 뒤, RESUMED 상태에서만 표시 확인을 요청한다. 도입 본문은 ConfirmIntroMessageRead, 기록 이후 본문은 실제 표시된 큐의 첫 ID로 acknowledgeMessage를 호출한다. 두 요청은 독립적이며 실패 시 같은 요청을 명시적으로 재시도한다.
 - 도입 읽음·홈의 첫 퍼즐 해금은 RunFacts.introMessageRead를 기준으로 하고, 배너 수신 시각·닫힘은 회차별 UI 표시 상태로 관리한다. 기존 rememberSaveable 읽음 값을 저장 사실로 승격하지 않는다.
 - 로비 새 게임은 PR #28의 원본 보존 및 reset 결과를 따른다. NotInitialized/Rejected/저장 실패는 오류로 표시하고 이동하지 않는다. 읽기 실패 상태에서 원본을 초기화하는 복구는 제공하지 않는다.
-- 이 연결로 신규 채팅 선택 UI나 PR #33의 D3~D5 해금 규칙을 추가하지 않는다. PR #28의 잠금 정책을 유지한다. 구버전 P3 조기 메시지 데이터의 변환 실패는 별도 미해결 사항이며, 데이터 삭제나 기록 확인 추론으로 우회하지 않는다. 위의 미연결 설명은 각 PR 작성 당시 이력이며, 현재 UI 연결 범위는 이 절을 따른다.
+- 이 연결로 신규 채팅 선택 UI나 PR #33의 D3~D5 해금 규칙을 추가하지 않는다. 이 설명은 PR #28 통합 시점에 해당한다. 현재 해금은 12절을 따른다. 구버전 P3 조기 메시지 데이터의 변환 실패는 별도 미해결 사항이며, 데이터 삭제나 기록 확인 추론으로 우회하지 않는다. 위의 미연결 설명은 각 PR 작성 당시 이력이다. 현재 계정별 저장·대화 연결은 1.5절과 12절을 따른다.
 
 ## 11. 비필수 과제 결과 이벤트 (C → A) / 후속 연결 계약
 
@@ -477,12 +468,61 @@ val saved = repository.isWipEventSaved(screenRunId, event)
 - A군 홍민지(callmeminji)는 계정별 게임 저장 귀속, 로컬 저장 선택, 서버 백업, 실패 재시도와 중복 방지를 맡는다. 로그인만으로 로컬 저장을 귀속하지 않으며 로컬 소유자 ID는 인증 UID와 별도로 유지한다.
 
 ### 결과와 요청 문맥
-- 제안된 `OptionalTaskEvent`(sealed type, `judge/`)의 결과 종류는 `LocationClueCompleted`, `WeatherClueUnlocked`, `ExternalRecordLinked(otherUid: String)`이다. 아래 식별자와 수신 검사는 후속 연결 요구사항이다. 이 문서 변경은 이벤트 타입이나 저장 경로를 추가하지 않는다.
-- `LocationClueCompleted`는 화면 진입 시 보관한 `runId` 기준 `RunCommand.ConfirmCondition(runId, LOCATION_TASK)` 명령으로, `WeatherClueUnlocked`는 화면 진입 시 보관한 `runId` 기준 `RunCommand.ConfirmCondition(expectedRunId, WEATHER_CLUE)` 명령으로 진행 저장소에 전달되어 현재 회차의 `RunEvidence`에 보존된다. 저장 실패 시 동일 결과를 재전달하며, 저장 수신부에서 멱등성을 보장한다. QR 결과(`ExternalRecordLinked`)는 아직 회차 저장에 연결되지 않았다.
-- `LocationClueCompleted`와 `WeatherClueUnlocked`는 요청 시작 당시의 `runId`에 귀속한다. 수신 시 그 회차가 여전히 활성인지 확인한다. 계정에 귀속된 작업은 시작 때 캡처한 UID와 인증 세션까지 대조한다. 계정 전환 또는 재로그인 뒤 도착한 이전 세션의 결과는 현재 계정에 적용하지 않는다.
-- 계정 영구 단서 저장은 아직 구현되지 않았으며, 현재는 회차별 `RunEvidence` 저장(현재 회차의 날씨 단서 완료 사실)만 연결되어 있다. 향후 계정 영구 저장 연결 시 `WeatherClueUnlocked`와 `ExternalRecordLinked`를 요청 시작 당시 UID의 계정 영구 원장에 검증 근거와 함께 보존하고 수신 시 같은 UID와 세션을 확인한다. `otherUid`는 검증된 상대 식별자이며 요청 계정 UID와 구분한다. 회차 `evidence`는 해당 회차에 채택한 근거이며 계정 원장으로 자동 승격하지 않는다.
-- 동일 결과 재전달과 저장 재시도의 멱등성은 A군 저장 수신부가 보장한다. 회차 저장이 연결된 위치와 날씨 과제는 회차 ID(expectedRunId)와 해당 단서(LOCATION_TASK, WEATHER_CLUE)를 기준으로 중복을 확인한다. 향후 계정 영구 저장 연결 시 날씨 단서는 소유 UID와 단서, 타인 연결은 소유 UID와 검증된 상대 식별자를 기준으로 중복을 확인한다. 최종 이벤트 형식과 검증 근거는 연결 PR에서 확정한다.
-- 위치와 날씨 과제는 실제 회차 저장(RunProgress)과 연결 완료되었으며, QR 등 아직 회차·계정 저장이 연결되지 않은 과제는 C군 임시 싱크를 사용한다. 디버그 입력은 실제 결과와 구분하고 실제 기록에 반영하지 않는다. 식별 방식은 A·C군이 연결 전에 합의한다.
+- `OptionalTaskEvent`의 결과 타입은 `LocationClueCompleted`, `WeatherClueUnlocked`, `ExternalRecordLinked(otherUid: String)`이다. 위치와 날씨는 화면 진입 시 보관한 run ID와 계정 세션을 사용해 13절의 `AccountOptionalTaskEventSink`로 전달한다.
+- 위치와 날씨의 검증 성공은 현재 회차의 `RunEvidence`에 `LOCATION_TASK` 또는 `WEATHER_CLUE`로 확정한다. 동일 회차와 단서의 재전달·재시도는 멱등 처리한다. 이전 계정 세션이나 이전 회차의 결과는 현재 저장에 적용하지 않는다.
+- 계정 영구 단서 원장과 QR 저장 연결은 후속 범위다. 향후 원장 연결 시 요청 UID와 검증된 상대 UID를 구분하며, 회차 근거를 원장으로 자동 승격하지 않는다. 개발용 입력은 실제 기록에 반영하지 않는다.
 
 ### 공개 QR 조회
 - 타인 계정 확인에는 공개용 필드만 반환하는 별도 조회 계약을 둔다. 비공개 `users/{uid}` 원본, 게임 저장, 엔딩 이력 원본, 영구 사실·검증 근거에는 타인 읽기 권한을 부여하지 않는다. 공개 엔딩 수집 정보의 포함 여부와 공개 필드·권한은 후속 리뷰에서 확정한다.
+
+이번 연결 작업에서 저장하는 범위는 13절의 현재 회차 증거다. 위 계정 영구 원장과 공개 조회는 후속 범위다.
+
+## 12. 핵심 대화 해금과 최종 선택 진입 (TASK-A2-05)
+
+A군 Repository는 PR #33의 `2a87cce` 규칙을 사용한다. 아래 조건은 새로운 선택 제출에 적용한다. 이미 확정된 과거 선택과 완료 결과는 보존한다.
+
+| 대화 | 해금 조건 |
+| --- | --- |
+| D1 | 튜토리얼 완료, 도입 본문 열람 확인 |
+| D2 | D1 선택 확정, P1 완료, 첫 기록 `CR-9092-B` 확인 |
+| D3 | D2 선택 확정, P2 완료, 두 번째 기록 `rec_01` 확인 |
+| D4 | D3 선택 확정, P3 완료, 세 번째 기록 `CR-9093-C` 확인 |
+| D5 | D4 선택 확정 |
+
+- B군은 확정 진행을 `DialogueAccessRules.status`로 표시한다. 운영 선택은 `MessagesScreen` → `ChatChoiceStateHolder.selectChoice` → `AccountLocalSaves.dialogueStatus` / `submitDialogueChoice(ready, RunCommand.Choose(runId, dialogueId, choiceId))`를 사용한다. 저장소는 현재 계정의 활성 회차, 선행 조건, 확정된 선택을 재검사한다. 동일 선택은 중복으로 처리하고 다른 선택으로 변경할 수 없다. 실패한 선택은 동일 명령으로 재시도한다. 확정된 선택과 후속 응답은 확정 저장에서 표시하며 Trust·Control은 `ChatChoiceRecord`와 `ChatScoreRules`에서 산출한다.
+- 튜토리얼 완료 저장 후 HOME으로 이동한다. 도입 UNKNOWN 읽음이 확정되면 P1을 열 수 있다. P1 성공은 `CR-9092-B` 상세로 이어지고 명시적 확인 저장이 P2 접근을 연다. P2 성공 후 Recorder의 `rec_01` 명시적 확인이 두 번째 기록을 저장해 P3 접근을 연다. P3 성공 후 `CR-9093-C` 명시적 확인이 세 번째 기록과 후속 UNKNOWN을 확정한다.
+- 도입 본문 표시 확인은 `ConfirmIntroMessageRead`를 사용한다. 후속 본문 확인의 기존 `acknowledgeMessage`는 워커에서 현재 Ready 계정을 검사한다. 확정 ACK 호출부는 원래 Ready·run ID·표시한 큐 첫 메시지 ID를 `AccountLocalSaves.confirmDisplayedMessage(ready, runId, messageId, entryActive)`에 전달한다. `entryActive`는 UI가 갱신하는 `StateFlow<Boolean>`이며, 화면 이탈·일시정지 시 해당 표시 세대 값을 false로 무효화한다. 재진입 시 이전 토큰을 다시 활성화하지 않는다. 워커에서는 Navigation·Compose 상태를 직접 읽지 않는다.
+- `FinalProgressRules.status`는 활성 회차 스냅샷의 튜토리얼, P1~P3와 각 기록 확인, D1~D5 선택을 평가한다. HOME 및 최종 선택 화면은 현재 계정·회차의 확정 저장을 확인한 뒤 `Available`을 요구한다. P4와 QR은 진입 조건에 포함되지 않는다.
+- `FinalOperationFlow.prepare(choice)`가 필요한 `ConfirmCondition(REQUIRED_PROGRESS)`와 `SelectFinal`을 저장한 뒤 `AccountLocalSaves.beginFinalOperation(ready, runId, choice)`로 요청을 발급받는다. 이미 확정된 방향은 유지한다. 준비 실패, 요청 발급 실패, 검증 실패, 검증 성공 뒤 저장 실패는 서로 다른 단계다.
+- 실제 C군 생산자는 같은 요청의 검증 성공을 `FinalOperationObserver`에 전달하는 계약이다. 수신부는 현재 계정·회차·화면과 요청을 확인한 뒤 `AccountLocalSaves.confirmFinalOperation(request, completedAtMillis)`를 호출한다. 저장 재시도에는 검증 성공 당시의 동일 요청과 첫 완료 timestamp를 사용한다. 선택 확정이나 요청 생성만으로는 `Complete`를 호출하지 않는다.
+- `Complete`는 기존 `EndingRules`로 판정해 `CurrentRun.Completed`와 완료 이력을 같은 저장에서 확정한다. `FinalOperationFlow.deliver`는 같은 세션·회차의 `Committed`에 포함된 `CompletedRun`을 한 번 전달한다. 결과는 run ID, 엔딩, 점수, 완료 시각을 확정 기록에서 읽는다. 해당 결과가 없으면 기본 엔딩으로 대체하지 않는다. 도감과 재열람은 현재 계정의 확정 발견 이력만 읽는다.
+
+## 13. 위치·날씨·타인 기록 검증 성공의 회차 저장
+
+- 과제를 시작할 때 호출부는 현재 화면의 `AccountSaveState.Ready`와 과제 종류로 `AccountLocalSaves.beginOptionalTask(ready, task)`를 호출하고 반환된 요청을 해당 판정에 보관한다. 준비된 활성 회차가 없거나 세션이 바뀌었으면 요청이 반환되지 않는다.
+- C군의 `LocationTaskEvaluation.event == OptionalTaskEvent.LocationClueCompleted`에는 `OptionalRunTask.LOCATION` 요청을, `WeatherTaskEvaluation.event == OptionalTaskEvent.WeatherClueUnlocked`에는 `OptionalRunTask.WEATHER` 요청을 사용한다. 성공 이벤트를 받은 뒤에만 보관한 요청으로 `AccountLocalSaves.confirmOptionalTask(request)`를 호출한다. 원시 위치·날씨 값은 저장 호출에 전달하지 않는다.
+- 타인 기록 연결을 시작하기 전에 `OptionalRunTask.EXTERNAL_RECORD` 요청을 보관한다. 검증 담당 기능이 실제 연결을 확인해 `OptionalTaskEvent.ExternalRecordLinked(otherUid)`를 전달한 경우에만 `confirmOptionalTask(request)`를 호출한다. 상대 UID는 이 회차 저장에 전달하거나 기록하지 않는다.
+- 같은 Ready 인스턴스와 현재 회차가 유효할 때 기존 `RunCommand.ConfirmCondition`이 v6의 `locationTaskCompleted`, `weatherClue`, `otherRecordLinked` 중 해당 사실을 확정한다. `LEAVE_EXTERNAL_EVIDENCE`에는 연결 근거와 신뢰·통제 각각 7점 이상이 필요하다. `SaveFailed`는 같은 요청으로 재시도하고 `Committed`는 확정으로 처리한다. 완료·중복·오래된 회차 응답은 기존 명령 규약을 따른다. 중복 성공은 새 메시지나 revision을 만들지 않는다.
+- A군 `AccountOptionalTaskEventSink.begin(saves, ready, runId, task, isEntryCurrent): AccountOptionalTaskEventSink?`는 위치·날씨 전용 어댑터다. 화면이 보관한 run ID와 현재 Ready·활성 회차·확정 저장을 확인한 뒤 `beginOptionalTask` 요청을 한 번 발급받아 sink에 보관한다. 호출부는 화면 이탈·일시정지 시 false가 되는, 저장 워커에서도 안전하게 읽을 수 있는 entry 가드를 넘긴다.
+- 판정기가 실제로 방출한 일치 이벤트만 `deliver(event): OptionalTaskDelivery`로 전달한다. 이벤트 종류가 다르면 저장 없이 거절하며, 외부 기록은 이 어댑터에서 미연결이다. 계정·회차·entry 가드를 저장소 직렬 큐와 응답 전달 전에 확인한다. 이미 시작된 쓰기의 완료와 화면에 응답을 전달할 수 있는지는 별도다.
+- `Committed`를 받은 경우에만 `Delivered(duplicate)`를 반환한다. 실패 시 화면은 검증 성공 이벤트와 동일 sink를 유지해 재시도한다. 이 경로는 판정을 다시 실행하거나 점수를 직접 변경하지 않는다. 중복은 기존 저장소가 처리한다. 테스트에서는 실제 판정기에 fixture를 주입해 저장 계약을 검증한다.
+- 모두 선택 과제다. 기본 완주의 조건과 메시지 큐는 그대로 유지한다. 이 연결은 현재 회차의 v6 증거를 저장하며 계정 영구 단서 저장을 추가하지 않는다.
+
+## 14. 관리자 보고서와 Android 엔딩 통계
+
+- `scripts/play-stats-prod.mjs`와 `scripts/play-stats-report.mjs`는 관리자 인증을 사용하는 CLI 보고 경로다. `completed_runs_by_ending`은 엔딩별 완료 **회차 수**로, 한 사용자의 동일 엔딩 반복 완료를 포함할 수 있다.
+- `--aggregate`는 계정별 행을 제외한 스키마 v1을 생성한다. `registered_users`는 Firestore `users` 목록의 고유 계정 경로 수다. `showMissing`으로 얻는 하위 문서만 있는 경로도 포함한다. Firebase Authentication의 전체 가입자 수는 별도 지표다. 중복 계정 ID가 포함된 페이지 응답은 집계 오류로 처리한다.
+- `users_with_confirmed_save`는 유효한 현재 백업이 있는 계정 수다. `ending_player_counts`와 `total_ending_discoveries`는 현재 백업 유무와 무관하게 유효한 이력을 집계한다. 저장 확인 사용자 기준 비율은 `confirmed_save_ending_player_counts[endingId] / users_with_confirmed_save`를 사용한다. 등록 계정 경로 기준은 `ending_player_counts[endingId] / registered_users`, 완료 회차 기준은 `completed_runs_by_ending[endingId] / total_completed_runs`다. 분모가 0이면 해당 비율의 데이터가 없다.
+- Android 소비 어댑터는 `schema_version == 1`, 파싱 가능한 UTC `generated_at`, 세 엔딩 맵 각각에 정확히 아홉 개의 `EndingId` 키, 모든 카운트에 음이 아닌 정수와 안전한 합산을 요구한다. 저장 확인·미확인 합은 등록 계정 경로 수와 일치해야 하며, 완료 사용자는 등록 계정 수, 총 회차 수, 총 발견 건수를 넘을 수 없다. 회차·발견 맵의 합은 각각 `total_completed_runs`·`total_ending_discoveries`와 일치해야 한다. 엔딩별 고유 발견 수는 완료 사용자 수와 해당 엔딩 회차 수 이하이고 해당 회차 수가 0일 때만 0이다. 저장 확인 발견 수는 전체 발견 수와 저장 확인 사용자 수 이하이고, 그 차이는 저장 미확인 사용자 수 이하이다.
+- Android 운영 공급자는 검증된 `ending_player_counts`를 `Map<EndingId, Long>`으로 변환해 `EndingStatsCalculator.calculateStats(countsByEnding, targetEnding)`에 전달한다. `total_ending_discoveries == 0`이면 공급자가 데이터 없음으로 처리하고 `Success`를 만들지 않는다. 잘못된 응답은 기존 `EndingStatsState.Error`로 처리할 수 있다. 집계는 공급자 경계에서 읽으며 일반 앱에 타 계정의 비공개 문서 접근을 부여하지 않는다.
+- Android 결과·상세·재열람의 `EndingStatsState`가 표현하는 지표는 엔딩별 **고유 플레이어 수**와 전체 엔딩 발견 수 대비 비율이다. 엔딩별 고유 플레이어 수를 분모 집계에 사용하며 완료 회차 수를 대입하지 않는다.
+- A군 `story.EndingStatsAggregate.parse(json)`는 공급받은 JSON을 검증하고 불변 집계와 `hasDiscoveries`를 반환한다. 잘못된 입력은 원문을 포함하지 않는 `EndingStatsAggregate.ValidationException`을 발생시킨다. 공급자가 없으면 `EndingStatsState.Unconnected`, 조회 중이면 `Loading`, 조회·검증 실패는 사용자에게 표시 가능한 고정 메시지로 `Error`를 사용한다. 유효한 집계에 발견 건수가 있으면 `endingPlayerCounts`를 기존 계산기에 전달해 `Success`를 만든다. 현재 UI 상태에는 전용 데이터 없음 타입이 없다. 공급자 연결 시 빈 집계는 통계 수치 없이 표시해야 한다.\n- 운영 통계 공급자는 미연결이며 운영 화면은 `EndingStatsState.Unconnected`를 사용한다. Compose 미리보기 데이터와 JVM 테스트용 합성 fixture는 운영 통계로 표시하지 않는다. 관리자 자격 증명과 다른 계정의 저장·완료 이력은 Android 통계 읽기 경로에 제공하지 않는다.
+
+## 15. 통합 후속 작업과 검증 범위
+
+- 최종 작전의 요청·저장·결과 수신 계약은 구현돼 있다. 운영 `AppNavigation`의 observer는 `null`이고 실제 C군 판정 생산자는 미연결이다. RESET·RELEASE의 실제 판정 구현이 필요하며 기존 DEC-05 조건을 유지한다. SEAL 조작 방식은 미확정이다.
+- PR #47 위치 화면과 Settings 복귀 처리, PR #48 날씨 화면과 홈 카드 진입을 사용한다. 두 화면의 결과는 현재 Ready 계정과 활성 회차에 귀속된 어댑터로 전달한다. 위치 화면의 사용자 진입점과 해금 조건은 후속 협의 범위다.
+- A군 후속 메시지 ACK의 워커는 계정·회차를 검사하고, 확정 ACK API는 화면 토큰도 검사한다. 같은 메시지의 미확정 후보만 재시도하며 다른 메시지·진행 후보는 `PENDING_SAVE`로 거절한다. `Committed` 이전의 낙관적 큐 제거는 저장 성공이 아니다. B군 `MessageDisplayStateHolder`의 확정 ACK API 및 화면 토큰 연결은 남아 있다. 도감의 로딩·저장 오류 안내도 미해결이다.
+- 결과 애니메이션 상태는 현재 엔딩 ID와 재열람 여부를 키로 사용한다. 같은 엔딩의 서로 다른 회차에서 애니메이션 상태가 독립적인지는 미검증이다.
+- 날씨 과제의 오늘 목표 기온, 사용자 확인과 일치 판정은 TASK-C5-03과 DEC-10을 따른다. HOME 날씨 카드의 조회·새로고침은 과제 저장을 호출하지 않는다. GPS·위치 권한·날씨 API의 실기기 검증은 남아 있다. QR·외부 기록의 실제 검증 구현은 미확인이다.
+- Android 전체 사용자 통계는 미연결이다. `EndingNavigationTest`에는 변경된 작전 및 결과 경로 계약을 반영해야 한다. 이 통합 상태의 전체 빌드·테스트·실기기 검증은 수행되지 않았다. 이전 버전 검증은 [검증 기록](../verification.md)의 해당 날짜와 커밋을 기준으로 읽는다.

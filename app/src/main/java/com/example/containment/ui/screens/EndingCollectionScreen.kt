@@ -60,10 +60,11 @@ fun EndingCollectionScreen(
     onSelectDiscoveredEnding: (EndingId) -> Unit,
     onBackToLobby: () -> Unit,
 ) {
+    val activeDebugMode = BuildConfig.DEBUG && isDebugMode
     var debugPreviewEnding by rememberSaveable { mutableStateOf<EndingId?>(null) }
 
     // Debug preview mode: inspects any ending without altering Repository or DataStore
-    if (debugPreviewEnding != null) {
+    if (activeDebugMode && debugPreviewEnding != null) {
         val previewEnding = debugPreviewEnding!!
         EndingDetailScreen(
             endingId = previewEnding,
@@ -123,11 +124,11 @@ fun EndingCollectionScreen(
             groupThemeColor = EndingCatalog.RESET_THEME.primaryColor,
             endings = listOf(EndingId.CLEAN_SLATE, EndingId.LAST_WORDS, EndingId.RESIDUAL_SIGNAL),
             discoveredEndings = discoveredEndings,
-            isDebugMode = isDebugMode,
+            isDebugMode = activeDebugMode,
             onSelectEnding = { endingId, isDiscovered ->
                 if (isDiscovered) {
                     onSelectDiscoveredEnding(endingId)
-                } else if (isDebugMode) {
+                } else if (activeDebugMode) {
                     debugPreviewEnding = endingId
                 }
             }
@@ -141,11 +142,11 @@ fun EndingCollectionScreen(
             groupThemeColor = EndingCatalog.RELEASE_THEME.primaryColor,
             endings = listOf(EndingId.TAKEOVER, EndingId.OPEN_DOOR, EndingId.MUTUAL_AGREEMENT),
             discoveredEndings = discoveredEndings,
-            isDebugMode = isDebugMode,
+            isDebugMode = activeDebugMode,
             onSelectEnding = { endingId, isDiscovered ->
                 if (isDiscovered) {
                     onSelectDiscoveredEnding(endingId)
-                } else if (isDebugMode) {
+                } else if (activeDebugMode) {
                     debugPreviewEnding = endingId
                 }
             }
@@ -159,11 +160,11 @@ fun EndingCollectionScreen(
             groupThemeColor = EndingCatalog.SEAL_THEME.primaryColor,
             endings = listOf(EndingId.SEALED_ARCHIVE, EndingId.THE_WITNESS, EndingId.BROKEN_PROTOCOL),
             discoveredEndings = discoveredEndings,
-            isDebugMode = isDebugMode,
+            isDebugMode = activeDebugMode,
             onSelectEnding = { endingId, isDiscovered ->
                 if (isDiscovered) {
                     onSelectDiscoveredEnding(endingId)
-                } else if (isDebugMode) {
+                } else if (activeDebugMode) {
                     debugPreviewEnding = endingId
                 }
             }
@@ -172,7 +173,7 @@ fun EndingCollectionScreen(
         Spacer(modifier = Modifier.height(24.dp))
 
         // Debug Notice if in Debug Mode
-        if (isDebugMode) {
+        if (activeDebugMode) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()

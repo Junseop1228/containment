@@ -316,6 +316,16 @@ fun EndingResultScreen(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
+                completedRun?.let { run ->
+                    Text(
+                        text = "Trust ${run.score.trust}  ·  Control ${run.score.control}",
+                        color = TextPrimary,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 14.sp,
+                    )
+                    Spacer(modifier = Modifier.height(16.dp))
+                }
+
                 // Statistics Card
                 Column(
                     modifier = Modifier
@@ -390,7 +400,7 @@ fun EndingResultScreen(
 
                 Spacer(modifier = Modifier.height(20.dp))
 
-                // Action Buttons (NO scores displayed)
+                // Action Buttons
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(12.dp)

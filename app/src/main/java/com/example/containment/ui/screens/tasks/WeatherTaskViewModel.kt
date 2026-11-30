@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.containment.judge.WeatherTaskJudge
+import com.example.containment.judge.OptionalTaskEventSink
 import com.example.containment.story.ProgressRepository
 import com.example.containment.weather.AndroidNetworkStatusChecker
 import com.example.containment.weather.HttpUrlConnectionTransport
@@ -17,7 +18,8 @@ import com.example.containment.weather.WeatherClient
 class WeatherTaskViewModel(
     application: Application,
     repository: ProgressRepository,
-    runId: String
+    runId: String,
+    sink: OptionalTaskEventSink,
 ) : AndroidViewModel(application) {
 
     private val client = WeatherClient(
@@ -26,7 +28,6 @@ class WeatherTaskViewModel(
     )
 
     private val judge = WeatherTaskJudge()
-    private val sink = RunProgressOptionalTaskSink(repository::execute, runId)
 
     private val currentRunProgress = repository.runProgress.value
     private val alreadyCompleted = currentRunProgress?.currentFacts?.runId == runId &&
@@ -46,11 +47,12 @@ class WeatherTaskViewModel(
         fun factory(
             application: Application,
             repository: ProgressRepository,
-            runId: String
+            runId: String,
+            sink: OptionalTaskEventSink,
         ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
-                return WeatherTaskViewModel(application, repository, runId) as T
+                return WeatherTaskViewModel(application, repository, runId, sink) as T
             }
         }
     }

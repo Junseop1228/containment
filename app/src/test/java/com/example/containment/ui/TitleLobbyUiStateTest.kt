@@ -59,6 +59,14 @@ class TitleLobbyUiStateTest {
             actionStatus = LobbyActionStatus.Resetting(isOverwriting = true)
         )
         assertFalse(busyState.canContinue)
+
+        // Case 4: Authenticated with Completed -> cannot continue
+        val completedState = TitleLobbyState(
+            authUser = user,
+            isDevelopmentSession = true,
+            saveCheckStatus = SaveCheckStatus.Completed
+        )
+        assertFalse(completedState.canContinue)
     }
 
     @Test

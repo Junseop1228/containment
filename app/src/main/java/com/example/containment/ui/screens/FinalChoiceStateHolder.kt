@@ -10,13 +10,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-sealed interface FinalChoiceUiStatus {
-    data object Idle : FinalChoiceUiStatus
-    data object Executing : FinalChoiceUiStatus
-    data class Selected(val choice: FinalChoice) : FinalChoiceUiStatus
-    data object Completed : FinalChoiceUiStatus
-    data class Failed(val message: String) : FinalChoiceUiStatus
-}
 
 /**
  * Manages the final choice UI state and execution sequence.
