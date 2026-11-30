@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "generated_at": "2026-11-30T00:00:00.000Z",
+  "registered_users": 3,
+  "users_with_confirmed_save": 1,
+  "users_without_confirmed_save": 2,
+  "users_with_clear": 2,
+  "total_completed_runs": 4,
+  "completed_runs_by_ending": {
+    "CLEAN_SLATE": 3,
+    "LAST_WORDS": 1,
+    "RESIDUAL_SIGNAL": 0,
+    "TAKEOVER": 0,
+    "OPEN_DOOR": 0,
+    "MUTUAL_AGREEMENT": 0,
+    "SEALED_ARCHIVE": 0,
+    "THE_WITNESS": 0,
+    "BROKEN_PROTOCOL": 0
+  },
+  "ending_player_counts": {
+    "CLEAN_SLATE": 2,
+    "LAST_WORDS": 1,
+    "RESIDUAL_SIGNAL": 0,
+    "TAKEOVER": 0,
+    "OPEN_DOOR": 0,
+    "MUTUAL_AGREEMENT": 0,
+    "SEALED_ARCHIVE": 0,
+    "THE_WITNESS": 0,
+    "BROKEN_PROTOCOL": 0
+  },
+  "confirmed_save_ending_player_counts": {
+    "CLEAN_SLATE": 1,
+    "LAST_WORDS": 1,
+    "RESIDUAL_SIGNAL": 0,
+    "TAKEOVER": 0,
+    "OPEN_DOOR": 0,
+    "MUTUAL_AGREEMENT": 0,
+    "SEALED_ARCHIVE": 0,
+    "THE_WITNESS": 0,
+    "BROKEN_PROTOCOL": 0
+  },
+  "total_ending_discoveries": 3
+}
