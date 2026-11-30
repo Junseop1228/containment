@@ -1,9 +1,13 @@
 package com.example.containment.weather
 
+import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
+import android.content.pm.PackageManager
 import android.os.Build
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.NetworkType
@@ -52,6 +56,26 @@ object DailyWeatherCheckScheduler {
             WORK_NAME,
             ExistingPeriodicWorkPolicy.KEEP,
             workRequest
+        )
+    }
+
+    /**
+     * Checks whether notifications are allowed for the daily weather check.
+     * Evaluates app-wide notification settings, Android 13+ POST_NOTIFICATIONS permission,
+     * and CHANNEL_ID importance.
+     */
+    fun areNotificationsAllowed(context: Context): Boolean {
+        val permissionGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+        val systemManager = context.getSystemService(NotificationManager::class.java)
+        val channel = systemManager?.getNotificationChannel(CHANNEL_ID)
+        return DailyWeatherCheckStatus.notificationsAllowed(
+            appEnabled = NotificationManagerCompat.from(context).areNotificationsEnabled(),
+            permissionGranted = permissionGranted,
+            channelEnabled = channel != null && channel.importance != NotificationManager.IMPORTANCE_NONE
         )
     }
 }

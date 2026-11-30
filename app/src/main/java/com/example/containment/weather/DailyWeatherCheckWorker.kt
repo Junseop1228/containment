@@ -1,13 +1,9 @@
 package com.example.containment.weather
 
-import android.Manifest
 import android.app.PendingIntent
 import android.content.Context
-import android.content.pm.PackageManager
-import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
-import androidx.core.content.ContextCompat
 import androidx.work.CoroutineWorker
 import androidx.work.ListenableWorker
 import androidx.work.WorkerParameters
@@ -45,21 +41,11 @@ class DailyWeatherCheckWorker(
     }
 
     private fun postNotificationIfAllowed(currentC: Int) {
-        val notificationManager = NotificationManagerCompat.from(applicationContext)
-        if (!notificationManager.areNotificationsEnabled()) {
-            return
-        }
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            ContextCompat.checkSelfPermission(
-                applicationContext,
-                Manifest.permission.POST_NOTIFICATIONS
-            ) != PackageManager.PERMISSION_GRANTED
-        ) {
-            return
-        }
-
         DailyWeatherCheckScheduler.ensureChannel(applicationContext)
+        if (!DailyWeatherCheckScheduler.areNotificationsAllowed(applicationContext)) {
+            return
+        }
+        val notificationManager = NotificationManagerCompat.from(applicationContext)
 
         val launchIntent = applicationContext.packageManager.getLaunchIntentForPackage(
             applicationContext.packageName

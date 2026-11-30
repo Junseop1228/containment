@@ -774,7 +774,7 @@ private fun ActualNavHost(
                 dailyCheckStatus = dailyCheckStatus,
                 onCheckClicked = { viewModel.stateHolder.check() },
                 onRetryRecordClicked = { viewModel.stateHolder.retryRecord() },
-                onUpdateDailyCheckStatus = { status -> viewModel.updateDailyCheckStatus(status) },
+                onRefreshDailyCheckStatus = viewModel::reevaluateDailyCheckStatus,
                 onBackClicked = {
                     safeNavigate {
                         if (!navController.popBackStack()) {

@@ -33,8 +33,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import com.example.containment.weather.DailyCheckStatus
 import com.example.containment.weather.DailyWeatherCheckScheduler
 
 private val ScreenBackground = Color(0xFF08080A)
@@ -50,7 +52,7 @@ fun WeatherTaskScreen(
     dailyCheckStatus: DailyCheckStatus = DailyCheckStatus.NotScheduled,
     onCheckClicked: () -> Unit,
     onRetryRecordClicked: () -> Unit,
-    onUpdateDailyCheckStatus: (DailyCheckStatus) -> Unit = {},
+    onRefreshDailyCheckStatus: () -> Unit = {},
     onBackClicked: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -58,14 +60,13 @@ fun WeatherTaskScreen(
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
-    ) { granted ->
+    ) {
         DailyWeatherCheckScheduler.schedule(context)
-        val notificationsAllowed = NotificationManagerCompat.from(context).areNotificationsEnabled() && granted
-        if (notificationsAllowed) {
-            onUpdateDailyCheckStatus(DailyCheckStatus.EnabledNotificationsAllowed)
-        } else {
-            onUpdateDailyCheckStatus(DailyCheckStatus.EnabledNotificationsBlocked)
-        }
+        onRefreshDailyCheckStatus()
+    }
+
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        onRefreshDailyCheckStatus()
     }
 
     Box(
@@ -189,12 +190,7 @@ fun WeatherTaskScreen(
                         notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                     } else {
                         DailyWeatherCheckScheduler.schedule(context)
-                        val notificationsAllowed = NotificationManagerCompat.from(context).areNotificationsEnabled()
-                        if (notificationsAllowed) {
-                            onUpdateDailyCheckStatus(DailyCheckStatus.EnabledNotificationsAllowed)
-                        } else {
-                            onUpdateDailyCheckStatus(DailyCheckStatus.EnabledNotificationsBlocked)
-                        }
+                        onRefreshDailyCheckStatus()
                     }
                 },
                 modifier = Modifier.fillMaxWidth()

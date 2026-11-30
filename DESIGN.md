@@ -119,6 +119,7 @@ Main flow: Intro (Second-hand phone narrative) → Reset Error (`07-114-C`) → 
 - Simulated: home launcher, in-game apps and their content. No real personal data is read.
 
 ## 7. External Libraries
+- androidx.work:work-runtime-ktx 2.10.0 — Persistent daily weather checks with a network constraint; observes unique work to restore scheduling status. Notifications provide information only and never save game progress.
 - AndroidX Credentials / Credentials Play Services 1.5.0 and Google ID 1.1.1 — explicit Google sign-in button flow. [Android integration guide](https://developer.android.com/identity/sign-in/credential-manager-siwg-implementation).
 - Firebase Android BoM 34.0.0 / Firebase Authentication — pinned with user approval for compatibility with the existing Kotlin 2.2 compiler. BoM 35.2.0 resolves Auth 25.0.0 with incompatible Kotlin 2.4 metadata. [Firebase integration guide](https://firebase.google.com/docs/auth/android/google-signin). No Firestore or backup adapter is included in TASK-B1-06.
 - Google Services Gradle plugin 4.6.0 — explicitly declared in the root build file and applied in the app module as requested. Building now requires the excluded app configuration file; no configuration content is read by agent scripts.
