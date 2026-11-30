@@ -27,6 +27,7 @@ sealed interface WeatherTaskUiState {
     data object Timeout : WeatherTaskUiState
     data class HttpError(val statusCode: Int) : WeatherTaskUiState
     data object ParseError : WeatherTaskUiState
+    data object Unavailable : WeatherTaskUiState
     data object InvalidInput : WeatherTaskUiState
     data class RecordFailed(val message: String) : WeatherTaskUiState
     data class NotAccepted(val reason: String) : WeatherTaskUiState
@@ -80,7 +81,7 @@ class WeatherTaskStateHolder(
                 _state.value = WeatherTaskUiState.Idle(judge.todayTarget())
                 throw e
             } catch (e: Exception) {
-                _state.value = WeatherTaskUiState.NoNetwork
+                _state.value = WeatherTaskUiState.Unavailable
             }
         }
     }
@@ -110,14 +111,13 @@ class WeatherTaskStateHolder(
     }
 
     private suspend fun handleEvaluation(eval: WeatherTaskEvaluation) {
-        val targetC = judge.todayTarget()
         when (val outcome = eval.outcome) {
             is WeatherTaskOutcome.InvalidInput -> {
                 _state.value = WeatherTaskUiState.InvalidInput
             }
             is WeatherTaskOutcome.Mismatch -> {
                 _state.value = WeatherTaskUiState.Mismatch(
-                    targetC = targetC,
+                    targetC = outcome.targetC,
                     roundedCurrentC = outcome.roundedCurrentC
                 )
             }

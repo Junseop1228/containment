@@ -1,5 +1,10 @@
 package com.example.containment.ui.screens.tasks
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,17 +20,22 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import com.example.containment.weather.DailyWeatherCheckScheduler
 
 private val ScreenBackground = Color(0xFF08080A)
 private val PanelBackground = Color(0xFF13131A)
@@ -37,11 +47,27 @@ private val WarningRed = Color(0xFFFF5252)
 @Composable
 fun WeatherTaskScreen(
     state: WeatherTaskUiState,
+    dailyCheckStatus: DailyCheckStatus = DailyCheckStatus.NotScheduled,
     onCheckClicked: () -> Unit,
     onRetryRecordClicked: () -> Unit,
+    onUpdateDailyCheckStatus: (DailyCheckStatus) -> Unit = {},
     onBackClicked: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        DailyWeatherCheckScheduler.schedule(context)
+        val notificationsAllowed = NotificationManagerCompat.from(context).areNotificationsEnabled() && granted
+        if (notificationsAllowed) {
+            onUpdateDailyCheckStatus(DailyCheckStatus.EnabledNotificationsAllowed)
+        } else {
+            onUpdateDailyCheckStatus(DailyCheckStatus.EnabledNotificationsBlocked)
+        }
+    }
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -105,7 +131,8 @@ fun WeatherTaskScreen(
                         color = if (state is WeatherTaskUiState.Mismatch ||
                             state is WeatherTaskUiState.RecordFailed ||
                             state is WeatherTaskUiState.NotAccepted ||
-                            state is WeatherTaskUiState.NoNetwork
+                            state is WeatherTaskUiState.NoNetwork ||
+                            state is WeatherTaskUiState.Unavailable
                         ) WarningRed else TextSecondary,
                         fontSize = 14.sp,
                         textAlign = TextAlign.Center
@@ -148,6 +175,48 @@ fun WeatherTaskScreen(
                 }
             }
 
+            Spacer(modifier = Modifier.height(20.dp))
+
+            // Enable Daily Check Button
+            OutlinedButton(
+                onClick = {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                        ContextCompat.checkSelfPermission(
+                            context,
+                            Manifest.permission.POST_NOTIFICATIONS
+                        ) != PackageManager.PERMISSION_GRANTED
+                    ) {
+                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    } else {
+                        DailyWeatherCheckScheduler.schedule(context)
+                        val notificationsAllowed = NotificationManagerCompat.from(context).areNotificationsEnabled()
+                        if (notificationsAllowed) {
+                            onUpdateDailyCheckStatus(DailyCheckStatus.EnabledNotificationsAllowed)
+                        } else {
+                            onUpdateDailyCheckStatus(DailyCheckStatus.EnabledNotificationsBlocked)
+                        }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("ENABLE DAILY CHECK", color = CyanAccent)
+            }
+
+            if (dailyCheckStatus !is DailyCheckStatus.NotScheduled) {
+                Spacer(modifier = Modifier.height(8.dp))
+                val statusText = when (dailyCheckStatus) {
+                    DailyCheckStatus.EnabledNotificationsAllowed -> "Daily check enabled."
+                    DailyCheckStatus.EnabledNotificationsBlocked -> "Daily check enabled, but notifications are blocked."
+                    DailyCheckStatus.NotScheduled -> ""
+                }
+                Text(
+                    text = statusText,
+                    color = TextSecondary,
+                    fontSize = 12.sp,
+                    fontFamily = FontFamily.Monospace
+                )
+            }
+
             Spacer(modifier = Modifier.weight(1f))
         }
     }
@@ -164,6 +233,7 @@ private fun getGuidanceText(state: WeatherTaskUiState): String {
         WeatherTaskUiState.Timeout -> "Weather request timed out. Please try again."
         is WeatherTaskUiState.HttpError -> "Weather service returned error code ${state.statusCode}."
         WeatherTaskUiState.ParseError -> "Unable to parse weather response data."
+        WeatherTaskUiState.Unavailable -> "Unable to fetch current temperature."
         WeatherTaskUiState.InvalidInput -> "Invalid temperature reading received."
         is WeatherTaskUiState.RecordFailed -> "Failed to save weather clue: ${state.message}"
         is WeatherTaskUiState.NotAccepted -> "Weather clue rejected: ${state.reason}"
@@ -208,6 +278,7 @@ private fun WeatherTaskScreenNoNetworkPreview() {
 private fun WeatherTaskScreenCompletedPreview() {
     WeatherTaskScreen(
         state = WeatherTaskUiState.Completed,
+        dailyCheckStatus = DailyCheckStatus.EnabledNotificationsAllowed,
         onCheckClicked = {},
         onRetryRecordClicked = {},
         onBackClicked = {}

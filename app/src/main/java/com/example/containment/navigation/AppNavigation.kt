@@ -1060,16 +1060,19 @@ private fun ActualNavHost(
                 factory = WeatherTaskViewModel.factory(application, repository, screenRunId, sink)
             )
             val state by taskViewModel.state.collectAsState()
+            val dailyCheckStatus by taskViewModel.dailyCheckStatus.collectAsState()
             val task = taskViewModel.stateHolder
 
             WeatherTaskScreen(
                 state = state,
+                dailyCheckStatus = dailyCheckStatus,
                 onCheckClicked = {
                     if (isCurrentGameplayEntry(entry, screenRunId)) task.check()
                 },
                 onRetryRecordClicked = {
                     if (isCurrentGameplayEntry(entry, screenRunId)) task.retryRecord()
                 },
+                onUpdateDailyCheckStatus = { status -> taskViewModel.updateDailyCheckStatus(status) },
                 onBackClicked = {
                     if (isCurrentGameplayEntry(entry, screenRunId)) returnHome()
                 },
