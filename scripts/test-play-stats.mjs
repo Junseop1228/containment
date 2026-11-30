@@ -49,8 +49,8 @@ function current(id, runId, revision, state, payload) {
   };
 }
 
-function readReport() {
-  return JSON.parse(execFileSync(process.execPath, [report], { encoding: 'utf8' }));
+function readReport(...args) {
+  return JSON.parse(execFileSync(process.execPath, [report, ...args], { encoding: 'utf8' }));
 }
 
 const A = 'test-A';
@@ -103,5 +103,24 @@ assert.deepEqual(restarted, {
   ],
   totals,
 });
-console.log(JSON.stringify(restarted, null, 2));
+const { generated_at, ...aggregate } = readReport('--aggregate');
+assert.equal(new Date(generated_at).toISOString(), generated_at);
+const zeroCounts = Object.fromEntries([
+  'CLEAN_SLATE', 'LAST_WORDS', 'RESIDUAL_SIGNAL', 'TAKEOVER', 'OPEN_DOOR',
+  'MUTUAL_AGREEMENT', 'SEALED_ARCHIVE', 'THE_WITNESS', 'BROKEN_PROTOCOL',
+].map(id => [id, 0]));
+const oneDiscovery = { ...zeroCounts, CLEAN_SLATE: 1 };
+assert.deepEqual(aggregate, {
+  schema_version: 1,
+  registered_users: 3,
+  users_with_confirmed_save: 2,
+  users_without_confirmed_save: 1,
+  users_with_clear: 1,
+  total_completed_runs: 2,
+  completed_runs_by_ending: { ...zeroCounts, CLEAN_SLATE: 2 },
+  ending_player_counts: oneDiscovery,
+  confirmed_save_ending_player_counts: oneDiscovery,
+  total_ending_discoveries: 1,
+});
+console.log('Legacy completion/restart and public aggregate assertions passed.');
 console.log('Play statistics Emulator checks passed.');

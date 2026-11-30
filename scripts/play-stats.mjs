@@ -19,4 +19,7 @@ async function get(path, query, allowMissing = false) {
   return response.json();
 }
 
-console.log(JSON.stringify(await readPlayStats(get), null, 2));
+const args = process.argv.slice(2);
+const aggregate = args.length === 1 && args[0] === '--aggregate';
+if (args.length && !aggregate) throw new Error('Usage: node scripts/play-stats.mjs [--aggregate]');
+console.log(JSON.stringify(await readPlayStats(get, { aggregate }), null, 2));

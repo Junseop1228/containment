@@ -511,6 +511,10 @@ A군 Repository는 PR #33의 `2a87cce` 규칙을 사용한다. 아래 조건은 
 ## 14. 관리자 보고서와 Android 엔딩 통계
 
 - `scripts/play-stats-prod.mjs`와 `scripts/play-stats-report.mjs`는 관리자 인증을 사용하는 CLI 보고 경로다. `completed_runs_by_ending`은 엔딩별 완료 **회차 수**로, 한 사용자의 동일 엔딩 반복 완료를 포함할 수 있다.
+- `--aggregate`는 계정별 행을 제외한 스키마 v1을 생성한다. `registered_users`는 Firestore `users` 목록의 고유 계정 경로 수다. `showMissing`으로 얻는 하위 문서만 있는 경로도 포함한다. Firebase Authentication의 전체 가입자 수는 별도 지표다. 중복 계정 ID가 포함된 페이지 응답은 집계 오류로 처리한다.
+- `users_with_confirmed_save`는 유효한 현재 백업이 있는 계정 수다. `ending_player_counts`와 `total_ending_discoveries`는 현재 백업 유무와 무관하게 유효한 이력을 집계한다. 저장 확인 사용자 기준 비율은 `confirmed_save_ending_player_counts[endingId] / users_with_confirmed_save`를 사용한다. 등록 계정 경로 기준은 `ending_player_counts[endingId] / registered_users`, 완료 회차 기준은 `completed_runs_by_ending[endingId] / total_completed_runs`다. 분모가 0이면 해당 비율의 데이터가 없다.
+- Android 소비 어댑터는 `schema_version == 1`, 파싱 가능한 UTC `generated_at`, 세 엔딩 맵 각각에 정확히 아홉 개의 `EndingId` 키, 모든 카운트에 음이 아닌 정수와 안전한 합산을 요구한다. 저장 확인·미확인 합은 등록 계정 경로 수와 일치해야 하며, 완료 사용자는 등록 계정 수, 총 회차 수, 총 발견 건수를 넘을 수 없다. 회차·발견 맵의 합은 각각 `total_completed_runs`·`total_ending_discoveries`와 일치해야 한다. 엔딩별 고유 발견 수는 완료 사용자 수와 해당 엔딩 회차 수 이하이고 해당 회차 수가 0일 때만 0이다. 저장 확인 발견 수는 전체 발견 수와 저장 확인 사용자 수 이하이고, 그 차이는 저장 미확인 사용자 수 이하이다.
+- Android 운영 공급자는 검증된 `ending_player_counts`를 `Map<EndingId, Long>`으로 변환해 `EndingStatsCalculator.calculateStats(countsByEnding, targetEnding)`에 전달한다. `total_ending_discoveries == 0`이면 공급자가 데이터 없음으로 처리하고 `Success`를 만들지 않는다. 잘못된 응답은 기존 `EndingStatsState.Error`로 처리할 수 있다. 집계는 공급자 경계에서 읽으며 일반 앱에 타 계정의 비공개 문서 접근을 부여하지 않는다.
 - Android 결과·상세·재열람의 `EndingStatsState`가 표현하는 지표는 엔딩별 **고유 플레이어 수**와 전체 엔딩 발견 수 대비 비율이다. 엔딩별 고유 플레이어 수를 분모 집계에 사용하며 완료 회차 수를 대입하지 않는다.
 - 현재 Android 전체 사용자 통계 데이터 연결은 미구현이다. 운영 화면은 `EndingStatsState.Unconnected`를 사용한다. Compose 미리보기 데이터는 운영 통계로 표시하지 않는다. 관리자 자격 증명과 다른 계정의 저장·완료 이력은 Android 통계 읽기 경로에 제공하지 않는다.
 

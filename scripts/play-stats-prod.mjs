@@ -26,9 +26,11 @@ function alias(project, uid) {
 }
 
 export async function readProductionStats(args, { request = fetch, accessToken = activeAccessToken } = {}) {
-  const [flag, project] = args;
-  if (args.length !== 2 || flag !== '--project' || !/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(project ?? '')) {
-    throw new Error('Usage: node scripts/play-stats-prod.mjs --project <project-id>');
+  const [flag, project, output] = args;
+  const aggregate = output === '--aggregate';
+  if ((args.length !== 2 && !(args.length === 3 && aggregate)) ||
+      flag !== '--project' || !/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(project ?? '')) {
+    throw new Error('Usage: node scripts/play-stats-prod.mjs --project <project-id> [--aggregate]');
   }
   const token = await accessToken();
   if (!token) throw new Error('No Google Cloud access token available.');
@@ -58,7 +60,9 @@ export async function readProductionStats(args, { request = fetch, accessToken =
     return response.json().catch(() => { throw new Error('Invalid Firestore response.'); });
   }
 
-  const report = await readPlayStats(get);
+  const report = await readPlayStats(get, { aggregate });
+  if (aggregate) return report;
+
   const users = report.users.map(user => {
     const { run_id: ignoredRunId, ...current } = user.current;
     return {
