@@ -22,7 +22,7 @@ class P4AnswerJudgeTest {
         val result = judge.evaluate(listOf("remember our days"))
         assertTrue(result is P4AnswerResult.Match)
         val match = result as P4AnswerResult.Match
-        assertEquals(1.0, match.score, 0.000001)
+        assertEquals(1.0, match.score, 1e-9)
         assertEquals("remember our days", match.hypothesis)
     }
 
@@ -41,16 +41,26 @@ class P4AnswerJudgeTest {
     }
 
     @Test
-    fun `partial phrase returns Close or NoMatch but never Match`() {
-        val closeResult = judge.evaluate(listOf("remember text"))
-        assertTrue("Partial phrase 'remember text' should return Close but got $closeResult", closeResult is P4AnswerResult.Close)
-        val close = closeResult as P4AnswerResult.Close
-        assertTrue(close.score >= JudgeConfig.P4_CLOSE_THRESHOLD && close.score < JudgeConfig.P4_MATCH_THRESHOLD)
+    fun `one letter STT error has exact score of 1 minus 1 over 17`() {
+        val result = judge.evaluate(listOf("remember our dais"))
+        assertTrue(result is P4AnswerResult.Match)
+        val match = result as P4AnswerResult.Match
+        val expectedScore = 1.0 - (1.0 / 17.0)
+        assertEquals(expectedScore, match.score, 1e-9)
+    }
 
-        val noMatchResult = judge.evaluate(listOf("days"))
-        assertTrue("Partial phrase 'days' should return NoMatch but got $noMatchResult", noMatchResult is P4AnswerResult.NoMatch)
-        val noMatch = noMatchResult as P4AnswerResult.NoMatch
-        assertTrue(noMatch.score < JudgeConfig.P4_CLOSE_THRESHOLD)
+    @Test
+    fun `partial phrase returns Close or NoMatch but never Match`() {
+        val rememberResult = judge.evaluate(listOf("remember"))
+        assertFalse("Partial phrase 'remember' must not return Match, got $rememberResult", rememberResult is P4AnswerResult.Match)
+
+        val rememberDaysResult = judge.evaluate(listOf("remember days"))
+        assertTrue("Partial phrase 'remember days' should return Close but got $rememberDaysResult", rememberDaysResult is P4AnswerResult.Close)
+        val close = rememberDaysResult as P4AnswerResult.Close
+        assertTrue("Score ${close.score} should be in [0.65, 0.85)", close.score >= JudgeConfig.P4_CLOSE_THRESHOLD && close.score < JudgeConfig.P4_MATCH_THRESHOLD)
+
+        val daysResult = judge.evaluate(listOf("days"))
+        assertTrue("Partial phrase 'days' should return NoMatch but got $daysResult", daysResult is P4AnswerResult.NoMatch)
     }
 
     @Test

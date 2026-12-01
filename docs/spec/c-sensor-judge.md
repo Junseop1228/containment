@@ -37,7 +37,8 @@
 
 ## DEC-04 P4 voice restoration (owner C)
 - The player speaks the answer phrase. Recognition is offline STT (Vosk, English small model).
-- Judging uses normalization plus Jaro-Winkler similarity against a configurable phrase, with thresholds Match 0.85 and Close 0.65.
+- Judging uses normalization plus normalized Levenshtein similarity (1 − edit distance / longer length) against a configurable phrase, with thresholds Match 0.85 and Close 0.65.
+- Normalized Levenshtein is used because Jaro-Winkler's prefix bonus allowed partial phrases (e.g., "remember") to incorrectly pass as a match.
 - Every hypothesis in the n-best list is scored, and the best one is used.
 - Missing microphone permission, silence, or no recognition result must not count as a wrong answer; the player can simply retry.
 - AC: AC-C3-02

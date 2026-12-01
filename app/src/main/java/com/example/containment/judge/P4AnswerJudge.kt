@@ -1,14 +1,14 @@
 package com.example.containment.judge
 
-import org.apache.commons.text.similarity.JaroWinklerSimilarity
+import org.apache.commons.text.similarity.LevenshteinDistance
 import java.util.Locale
 
 /**
  * Configuration parameters for P4 voice restoration answer judge.
  *
  * @property answerPhrase The expected answer phrase.
- * @property matchThreshold Minimum Jaro-Winkler similarity score required for [P4AnswerResult.Match].
- * @property closeThreshold Minimum Jaro-Winkler similarity score required for [P4AnswerResult.Close].
+ * @property matchThreshold Minimum normalized Levenshtein similarity score required for [P4AnswerResult.Match].
+ * @property closeThreshold Minimum normalized Levenshtein similarity score required for [P4AnswerResult.Close].
  */
 data class P4AnswerConfig(
     val answerPhrase: String = JudgeConfig.P4_ANSWER_PHRASE,
@@ -48,13 +48,13 @@ sealed interface P4AnswerResult {
  * Pure Kotlin judge for P4 voice restoration answer matching.
  *
  * Evaluates an offline STT n-best hypothesis list against a normalized answer phrase
- * using Jaro-Winkler similarity score.
+ * using normalized Levenshtein similarity score (1 - distance / maxLen).
  *
  * Spec: docs/spec/c-sensor-judge.md DEC-04
  */
 class P4AnswerJudge(val config: P4AnswerConfig = P4AnswerConfig()) {
 
-    private val similarity = JaroWinklerSimilarity()
+    private val levenshtein = LevenshteinDistance.getDefaultInstance()
 
     /**
      * Normalizes an input string:
@@ -68,16 +68,26 @@ class P4AnswerJudge(val config: P4AnswerConfig = P4AnswerConfig()) {
      * Evaluates a list of STT hypothesis strings (best first) against the configured answer phrase.
      *
      * Every hypothesis in the n-best list is scored, and the best-scoring hypothesis is returned.
+     * When two hypotheses yield the same highest score, the earlier one in the list is retained.
      */
     fun evaluate(hypotheses: List<String>): P4AnswerResult {
         var bestScore: Double? = null
         var bestHypothesis: String? = null
 
+        val target = config.normalizedAnswerPhrase
+
         for (hyp in hypotheses) {
             val norm = normalize(hyp)
             if (norm.isBlank()) continue
 
-            val score = similarity.apply(norm, config.normalizedAnswerPhrase)
+            val maxLen = maxOf(norm.length, target.length)
+            val score = if (maxLen == 0) {
+                1.0
+            } else {
+                val distance = levenshtein.apply(norm, target)
+                1.0 - (distance.toDouble() / maxLen.toDouble())
+            }
+
             if (bestScore == null || score > bestScore) {
                 bestScore = score
                 bestHypothesis = hyp

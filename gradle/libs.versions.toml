@@ -21,7 +21,7 @@ firebaseBom = "34.0.0"
 playServicesLocation = "21.3.0"
 orgJson = "20240303"
 work = "2.10.0"
-commonsText = "1.13.0"
+commonsText = "1.15.0"
 
 [libraries]
 commons-text = { group = "org.apache.commons", name = "commons-text", version.ref = "commonsText" }
