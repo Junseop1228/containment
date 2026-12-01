@@ -85,6 +85,21 @@ object JudgeConfig {
     /** Moving average window for light sensor in ms (300ms). Spec: P3 darkroom */
     const val P3_MOVING_AVERAGE_WINDOW_MS: Long = 300L
 
+    /** Required hold duration for final operation gesture in ms (3000ms = 3.0s). Spec: docs/spec/c-sensor-judge.md DEC-05 */
+    const val FINAL_HOLD_DURATION_MS: Long = 3000L
+
+    /** Tick interval for feedback vibration during final operation gesture hold in ms (1000ms = 1.0s). Spec: docs/spec/c-sensor-judge.md DEC-05 */
+    const val FINAL_TICK_INTERVAL_MS: Long = 1000L
+
+    /** Target rotation angle for RELEASE final operation gesture in degrees (+90.0f). TODO(user): confirm clockwise sign on device (PostureMath sign is provisional). Spec: docs/spec/c-sensor-judge.md DEC-05 */
+    const val FINAL_RELEASE_TARGET_DEG: Float = 90.0f
+
+    /** Angle tolerance for RELEASE gesture in degrees (±10.0f). Spec: docs/spec/c-sensor-judge.md DEC-05 */
+    const val FINAL_RELEASE_TOLERANCE_DEG: Float = 10.0f
+
+    /** Maximum eye-open probability threshold for SEAL gesture eyes-closed detection (0.2f). Spec: docs/spec/c-sensor-judge.md DEC-05 */
+    const val FINAL_SEAL_EYE_CLOSED_MAX_PROB: Float = 0.2f
+
     init {
         require(P1_STAGE_TARGET_ANGLES_DEG.size == P1_STAGE_TOLERANCES_DEG.size) {
             "P1_STAGE_TARGET_ANGLES_DEG and P1_STAGE_TOLERANCES_DEG must have the same size."

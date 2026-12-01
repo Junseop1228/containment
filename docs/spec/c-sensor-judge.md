@@ -41,12 +41,15 @@
 - 통과 후 뒤집어 3초 유지로 확정 (제안). 뒤집기 입력은 C1
 - AC: AC-C3-02
 
-## DEC-05 최종 선택 (담당 미정)
-- '조치 시작' 이후 입력만 유효
-- 초기화: 화면이 바닥을 향한 상태(수평 기준 약 35° 이내) 3초 유지, 1초 간격 진동, 완료 장진동
-- 해제: 세운 상태에서 화면 평면 시계 방향 90° ±10° 회전 후 3초 유지
-- 3초 전 자세 이탈 시 취소, 엔딩 미발생. 탐색 복귀 수단 상시 제공
-- 뒤집힘 중에는 회전각 계산 중단. 최초 확정 1회만 수용
+## DEC-05 Final operation (owner C)
+- Player selects a final operation (RESET / RELEASE / SEAL) and performs the corresponding gesture, holding it for 3 seconds (3000ms).
+- Input validity: Only inputs received after calling `start(startTimeMs)` are valid. Inputs before start or out of timestamp order are ignored.
+- Feedback ticks: Every 1 second (1000ms) held, a tick is reported for intermediate vibration feedback by UI. A long completion vibration triggers on 3-second completion.
+- Timer reset: Leaving the target gesture before 3 seconds resets the timer and produces no ending.
+- One-shot completion: Only the first completion event is accepted. Once completed, subsequent inputs remain completed and generate no duplicate events.
+- RESET: Uses the sensor layer's `faceDown` flag (gz ≤ −5 m/s², about 59° from horizontal). Note: this threshold is looser than the earlier "about 35°" wording and will be checked on device.
+- RELEASE: Screen upright and rotated 90° ±10° clockwise in the screen plane (`rotationDeg` in [80°, 100°], `!faceDown`). Note: clockwise sign is provisional and will be confirmed on device.
+- SEAL: Both eyes closed (ML Kit face detected, `leftEyeOpenProb` ≤ 0.2 and `rightEyeOpenProb` ≤ 0.2).
 - AC: AC-C3-03
 
 ## DEC-06 미지원·복귀
