@@ -16,6 +16,7 @@
 | TASK-A-FINAL-22A / AC-A3-01 | 2026-12-01 | f0ce9f6 + f5f7f44 미커밋 병합 | Windows JVM | A→B→A 계정 전환, 게스트 이전 동의 및 재시작 | 저장 귀속과 확정 회차 보존 | 계정·로비 대상 88개 및 전체 JVM 378개 통과 | JVM PASS / 실기기 TODO(user) | 별도 테스트 저장으로 실제 Google 로그인, 로그아웃, 재로그인 후 Continue 확인 |
 | TASK-A-FINAL-22A / AC-A3-03·AC-A3-WIP-04 | 2026-12-01 | f0ce9f6 + f5f7f44 미커밋 병합 | Windows JVM | 일반 UID의 Ready 저장, 초기화 및 쓰기 실패, 완료 회차 덮어쓰기 | 현재 계정의 로컬 커밋 뒤 INTRO, 오류 시 차단, 완료 이력 보존 | 대상 및 전체 JVM 테스트와 assembleDebug 성공 | JVM·빌드 PASS / 실기기 TODO(user) | 별도 테스트 저장으로 Google 로그인 후 New Game 활성화와 덮어쓰기 확인 |
 | TASK-A-FINAL-22A / 위치·날씨 과제 연결 | 2026-12-01 | f0ce9f6 + f5f7f44 미커밋 병합 | Windows JVM | Settings 복귀, 날씨 판정, 늦은 과제 결과·재시도 | 조회·판정 흐름 보존, 현재 계정·활성 회차에만 결과 확정 | 상태 홀더와 AccountOptionalTaskEventSink 테스트 포함 전체 JVM 통과 | JVM PASS / 실기기 TODO(user) | 홈 날씨 카드 진입 및 Settings 복귀를 테스트 기기에서 확인. 위치 사용자 진입점은 미정 |
+| TASK-A-FINAL-24 / 계약 14절 | 2026-12-01 | 3631715 + 로컬 통계 응답 어댑터 | Windows JVM | v1 정상·빈·잘못된 집계, 읽기 실패 후 재시도, 취소 | 고유 플레이어 수만 전달, 빈 집계와 실패 구분, 취소 전파 | EndingStatsFeedTest 5개 포함 대상 JVM 43개 통과 | JVM PASS / 운영 TODO(user) | 승인된 집계 URL 연결 후 결과·상세·재열람 화면에서 정상·빈 집계 및 오류 확인 |
 
 ## 센서 실험 기록 (TASK-C1-01)
 
