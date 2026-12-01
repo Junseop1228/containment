@@ -288,4 +288,56 @@ class WeatherTaskStateHolderTest {
         delay(50L)
         assertEquals(0, fetchCount)
     }
+
+    /**
+     * Requirement: A thrown exception from fetchTemperature ends in Unavailable.
+     */
+    @Test
+    fun fetchException_endsInUnavailable() = runBlocking {
+        val sink = FakeSink()
+        val judge = WeatherTaskJudge(clock = fixedClock)
+
+        val holder = WeatherTaskStateHolder(
+            fetchTemperature = {
+                throw RuntimeException("Network crash")
+            },
+            judge = judge,
+            sink = sink,
+            alreadyCompleted = false,
+            scope = this
+        )
+
+        holder.check()
+        delay(50L)
+
+        assertEquals(WeatherTaskUiState.Unavailable, holder.state.value)
+    }
+
+    /**
+     * Requirement: Mismatch.targetC equals outcome's targetC.
+     */
+    @Test
+    fun mismatchTargetC_equalsOutcomeTargetC() = runBlocking {
+        val sink = FakeSink()
+        val judge = WeatherTaskJudge(clock = fixedClock)
+        val targetC = judge.todayTarget()
+
+        val holder = WeatherTaskStateHolder(
+            fetchTemperature = {
+                WeatherFetchResult.Success(temperatureC = (targetC + 2).toDouble(), observedAt = "2026-11-21T12:00")
+            },
+            judge = judge,
+            sink = sink,
+            alreadyCompleted = false,
+            scope = this
+        )
+
+        holder.check()
+        delay(50L)
+
+        assertTrue(holder.state.value is WeatherTaskUiState.Mismatch)
+        val mismatch = holder.state.value as WeatherTaskUiState.Mismatch
+        assertEquals(targetC, mismatch.targetC)
+        assertEquals(targetC + 2, mismatch.roundedCurrentC)
+    }
 }

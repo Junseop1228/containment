@@ -11,6 +11,18 @@ import com.example.containment.story.ProgressRepository
 import com.example.containment.weather.AndroidNetworkStatusChecker
 import com.example.containment.weather.HttpUrlConnectionTransport
 import com.example.containment.weather.WeatherClient
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+/**
+ * Session status for daily weather background check enablement.
+ */
+sealed interface DailyCheckStatus {
+    data object NotScheduled : DailyCheckStatus
+    data object EnabledNotificationsAllowed : DailyCheckStatus
+    data object EnabledNotificationsBlocked : DailyCheckStatus
+}
 
 /**
  * ViewModel managing [WeatherTaskStateHolder] lifecycle and dependencies.
@@ -42,6 +54,13 @@ class WeatherTaskViewModel(
     )
 
     val state = stateHolder.state
+
+    private val _dailyCheckStatus = MutableStateFlow<DailyCheckStatus>(DailyCheckStatus.NotScheduled)
+    val dailyCheckStatus: StateFlow<DailyCheckStatus> = _dailyCheckStatus.asStateFlow()
+
+    fun updateDailyCheckStatus(status: DailyCheckStatus) {
+        _dailyCheckStatus.value = status
+    }
 
     companion object {
         fun factory(
