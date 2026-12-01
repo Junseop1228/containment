@@ -22,5 +22,7 @@ class NavigationTest {
         assertEquals("messages", Routes.MESSAGES)
         assertEquals("home", Routes.HOME)
         assertEquals("puzzle/p1", Routes.PUZZLE_P1)
+        assertEquals("task/location", Routes.TASK_LOCATION)
+        assertEquals("task/weather", Routes.TASK_WEATHER)
     }
 }

@@ -58,6 +58,7 @@ fun HomeScreen(
     onOpenP1Puzzle: () -> Unit,
     onOpenFinalChoice: (() -> Unit)? = null,
     onOpenWeatherTask: (() -> Unit)? = null,
+    onOpenLocationTask: (() -> Unit)? = null,
 ) {
     Column(
         modifier = Modifier
@@ -141,10 +142,10 @@ fun HomeScreen(
                 horizontalArrangement = Arrangement.SpaceAround
             ) {
                 OneUiAppIcon(
-                    label = "Settings",
-                    iconType = IconType.SETTINGS,
+                    label = "Maps",
+                    iconType = IconType.MAPS,
                     isCompleted = false,
-                    onClick = {}
+                    onClick = { onOpenLocationTask?.invoke() }
                 )
                 OneUiAppIcon(
                     label = "Archive",
@@ -170,7 +171,7 @@ fun HomeScreen(
 }
 
 private enum class IconType {
-    MESSAGES, RECORDER, GALLERY, FILES, DEVICE_INFO, SETTINGS, ARCHIVE, CONTAINMENT_LOCKED, CONTAINMENT_UNLOCKED
+    MESSAGES, RECORDER, GALLERY, FILES, DEVICE_INFO, MAPS, ARCHIVE, CONTAINMENT_LOCKED, CONTAINMENT_UNLOCKED
 }
 
 @Composable
@@ -285,10 +286,24 @@ private fun OneUiAppIcon(
                         drawCircle(color = iconColor, radius = 2.dp.toPx(), center = Offset(w * 0.5f, h * 0.85f))
                     }
 
-                    IconType.SETTINGS -> {
-                        // Gear icon
-                        drawCircle(color = iconColor, radius = w * 0.35f, center = Offset(w / 2f, h / 2f), style = Stroke(width = 2.dp.toPx()))
-                        drawCircle(color = iconColor, radius = w * 0.15f, center = Offset(w / 2f, h / 2f))
+                    IconType.MAPS -> {
+                        // Map / Location pin icon
+                        drawArc(
+                            color = iconColor,
+                            startAngle = 140f,
+                            sweepAngle = 260f,
+                            useCenter = false,
+                            topLeft = Offset(w * 0.2f, h * 0.1f),
+                            size = Size(w * 0.6f, h * 0.5f),
+                            style = Stroke(width = 2.dp.toPx())
+                        )
+                        val path = Path().apply {
+                            moveTo(w * 0.23f, h * 0.45f)
+                            lineTo(w * 0.5f, h * 0.85f)
+                            lineTo(w * 0.77f, h * 0.45f)
+                        }
+                        drawPath(path, color = iconColor, style = Stroke(width = 2.dp.toPx()))
+                        drawCircle(color = iconColor, radius = 3.dp.toPx(), center = Offset(w * 0.5f, h * 0.35f))
                     }
 
                     IconType.ARCHIVE -> {

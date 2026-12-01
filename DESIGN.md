@@ -58,7 +58,7 @@ Main flow: Intro (Second-hand phone narrative) → Reset Error (`07-114-C`) → 
   - Messages: Chat speech bubble icon
   - Files: Folder icon
   - Device Info: Phone/Info icon
-  - Settings: Gear icon
+  - Maps: Map/Location pin icon
   - Archive: Storage box icon
   - Containment: Minimal shield/core icon within the exact same size & corner radius system
 - **Alert Badges**: Red/Cyan dot badge shown ONLY for actual unread/unseen states (e.g. 1 unread message). Containment app uses natural lock/unlock icon states without artificial thick glowing selection borders on the home launcher.
