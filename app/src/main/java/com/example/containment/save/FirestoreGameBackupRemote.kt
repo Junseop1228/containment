@@ -50,7 +50,7 @@ internal class FirestoreGameBackupRemote(
                 checkSession()
                 val previous = transaction.get(currentRef).data
                 val previousVersion = previous?.get("server_version") as? Long
-                if (previous != null && !previous.isKnownCurrent(source, current.keys)) {
+                if (previous != null && !previous.isKnownCurrent(source)) {
                     return@runTransaction BackupReply.Conflict
                 }
                 val replay = previous?.get("last_backup_request_id") == request.requestId
@@ -108,7 +108,7 @@ internal class FirestoreGameBackupRemote(
                     if (!continuation.isActive) return@addOnCompleteListener
                     val latest = if (read.isSuccessful) read.result.data else null
                     val superseded = sessionIsCurrent() &&
-                        latest?.isKnownCurrent(source, current.keys) == true &&
+                        latest?.isKnownCurrent(source) == true &&
                         (latest["server_version"] as Long) >= nextVersion &&
                         latest["last_backup_request_id"] != request.requestId
                     continuation.resumeWith(
@@ -124,7 +124,7 @@ internal class FirestoreGameBackupRemote(
         return this
     }
 
-    private fun Map<String, Any?>.isKnownCurrent(source: BackupSource, payloadKeys: Set<String>): Boolean {
+    private fun Map<String, Any?>.isKnownCurrent(source: BackupSource): Boolean {
         val state = this["current_state"]
         val runId = this["current_run_id"] as? String ?: return false
         val stateFields = when (state) {
@@ -133,17 +133,31 @@ internal class FirestoreGameBackupRemote(
             else -> false
         }
         val stateKey = if (state == "active") "active_facts" else "completed_run_id"
-        val expected = (payloadKeys - "active_facts" - "completed_run_id") + stateKey + serverFields
+        val expected = when (this["local_schema_version"]) {
+            6L -> currentFields + stateKey + serverFields
+            7L -> {
+                val evidence = this["account_evidence"] as? Map<*, *> ?: return false
+                if (evidence.keys != setOf("weather_clue", "other_record_linked") ||
+                    evidence.values.any { it !is Boolean } || true !in evidence.values
+                ) return false
+                currentFields + stateKey + serverFields + "account_evidence"
+            }
+            else -> return false
+        }
         return keys == expected && stateFields &&
             this["user_id"] == source.userId && this["local_owner_id"] == source.localOwnerId &&
             this["source_id"] == source.sourceId && this["backup_schema_version"] == BACKUP_SCHEMA_VERSION &&
-            this["local_schema_version"] == 6L && (this["local_revision"] as? Long)?.let { it >= 0 } == true &&
+            (this["local_revision"] as? Long)?.let { it >= 0 } == true &&
             (this["server_version"] as? Long)?.let { it > 0 } == true &&
             this["last_backup_request_id"] is String && this["request_digest"] is String &&
             this["updated_at"] is Timestamp
     }
 
     private companion object {
+        val currentFields = setOf(
+            "user_id", "local_owner_id", "backup_schema_version", "source_id", "local_schema_version",
+            "local_revision", "current_run_id", "current_state", "last_start",
+        )
         val serverFields = setOf("server_version", "last_backup_request_id", "request_digest", "updated_at")
     }
 }

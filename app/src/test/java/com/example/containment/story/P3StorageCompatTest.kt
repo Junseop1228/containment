@@ -53,7 +53,7 @@ class P3StorageCompatTest {
         // Verify disk payload and cleared old keys upon re-opening DataStore
         withStore(file) { store, storage ->
             val prefs = store.data.first()
-            assertEquals(6, prefs[DataStoreProgressStorage.KEY_VERSION])
+            assertEquals(RunProgressData.SCHEMA_VERSION, prefs[DataStoreProgressStorage.KEY_VERSION])
             assertNull(prefs[booleanPreferencesKey("p3_completed")])
             assertNull(prefs[booleanPreferencesKey("third_record_viewed")])
             val restored = storage.readCurrent()
@@ -90,7 +90,7 @@ class P3StorageCompatTest {
         }
         withStore(file) { store, storage ->
             val prefs = store.data.first()
-            assertEquals(6, prefs[DataStoreProgressStorage.KEY_VERSION])
+            assertEquals(RunProgressData.SCHEMA_VERSION, prefs[DataStoreProgressStorage.KEY_VERSION])
             assertEquals("preserve_me", prefs[stringPreferencesKey("custom_unrelated_key")])
             val restored = storage.readCurrent()
             assertTrue(restored.currentFacts.wip.progress.secondRecordViewed)
@@ -124,7 +124,7 @@ class P3StorageCompatTest {
         }
         withStore(file) { store, storage ->
             val prefs = store.data.first()
-            assertEquals(6, prefs[DataStoreProgressStorage.KEY_VERSION])
+            assertEquals(RunProgressData.SCHEMA_VERSION, prefs[DataStoreProgressStorage.KEY_VERSION])
             val restored = storage.readCurrent()
             assertTrue(restored.currentFacts.wip.progress.p3Completed)
             assertTrue(restored.currentFacts.wip.progress.thirdRecordViewed)

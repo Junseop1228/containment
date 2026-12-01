@@ -60,6 +60,9 @@ object RunProgressCodec {
                 writeBoolean(it.p3Completed)
                 writeBoolean(it.thirdRecordViewed)
             }
+            // v7 tail: verified account evidence, independent of archived run facts.
+            out.writeBoolean(data.accountEvidence.weatherClueOwned)
+            out.writeBoolean(data.accountEvidence.otherRecordLinked)
         }
         return bytes.toByteArray()
     }
@@ -105,13 +108,15 @@ object RunProgressCodec {
                     p3Completed = p3ById[data.runId]?.first ?: false,
                     thirdRecordViewed = p3ById[data.runId]?.second ?: false,
                 )
+                val accountEvidence = if (version >= 7) AccountEndingConditions(input.flag(), input.flag())
+                    else AccountEndingConditions()
                 if (input.available() != 0) malformed()
                 return RunProgressMapping.restore(
                     RunProgressData(
                         version, owner,
                         facts?.let { restored(it) }, reference,
                         completed.map { it.copy(facts = restored(it.facts)) },
-                        revision, receipt,
+                        revision, receipt, accountEvidence,
                     ),
                 )
             }

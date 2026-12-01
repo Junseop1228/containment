@@ -431,14 +431,14 @@ val saved = repository.isWipEventSaved(screenRunId, event)
 
 `saved=false`면 현재 화면을 유지하고 상태를 확인한다. 저장 실패의 재시도는 같은 `dispatch(screenRunId, event)`를 호출하고 조회를 반복한다. `retryLastSave()`는 화면이 담당한 후보임을 확인한 경우에만 사용한다. 회차가 바뀌면 이전 화면의 작업을 중단한다.
 
-### 활성 저장 v6와 마이그레이션
+### 활성 저장 v7와 마이그레이션
 - RunFacts.wip의 ProgressState가 유일한 현재 진행 원본이다. ProgressData(v1 호환 DTO)·StoredRunFacts·Mapping·Codec·DataStore 모두 P2 및 P3 사실(`p3Completed`, `thirdRecordViewed`)을 반영한다. 새 회차는 모든 사실/현재 큐를 false/빈 상태로 초기화하며 완료 이력은 보존한다.
-- 외부 schema_version=6과 내부 버전=6을 일치시킨다. v4 본문/도입 열람 ID 목록, v5 P2 사실 목록 뒤에 v6 P3 사실 목록(int 개수, 각 항목은 UTF runId + p3Completed Boolean + thirdRecordViewed Boolean)을 추가한다. 둘 중 하나가 true인 현재/완료 회차만 정렬해 저장하고, 없는 항목은 false다. 중복·알 수 없는 회차 ID·잘린 값·범위 초과는 거절한다.
+- 활성 저장의 외부 `schema_version`과 내부 버전은 7로 일치시킨다. v6까지의 본문과 목록 뒤에 계정 날씨 단서와 외부 기록 연결 boolean을 순서대로 추가한다. v1~v6에서는 두 계정 근거를 false로 읽고 기존 회차·완료 이력을 보존한다.
 - v2/v3/v4/v5의 기존 바이트 경계를 유지해 읽고 없는 P3 두 사실은 false로 둔다. v1의 P3 키 부재도 false이며 큐·화면·완료 엔딩에서 선행 사실을 추론하지 않는다. 기존 선택·완료 당시 결과·규칙 버전·시각·revision·Start receipt·도입 열람은 보존한다.
 - 팀원 Preferences(c232f88 및 4b4b394)의 일반 저장은 P3 미플레이 때도 `p3_completed`와 `third_record_viewed`를 false로 기록한다. P2 v5는 키 존재 자체를 거절했다. 로컬 v6는 두 키를 Boolean으로 읽어 유효한 false/true 값을 변환하며, 기존 P2 두 키도 같은 방식으로 검증한다.
 - 기존 큐는 순서대로 보존하며 마이그레이션으로 새 메시지를 등록하지 않는다. 기존 `secondRecordViewed=true`는 저장된 사실로 보존한다. 그 값으로 실제 확인 버튼을 눌렀는지 알 수는 없다.
 - 지원 키 제거와 포맷 승격은 한 DataStore edit에서 처리하고 관계없는 키는 유지한다. 모순된 선행 조건, 알 수 없는 메시지 ID, 잘못된 타입, 바이너리와 구형 키 혼합, 버전 불일치, I/O 실패는 원본 보존 대상으로 처리한다. 읽기·변환 실패 시 초기화 Error를 표시한다.
-- v6 전환은 단방향이다. 같은 설치의 데이터를 함께 다루는 팀 빌드는 A군 어댑터와 저장 경로를 통일해야 한다. 원격팀 코드와 실제 설치 및 재실행을 연결하기 전에는 팀 통합과 실기기 시연이 미검증이다.
+- v7 전환은 단방향이다. 같은 설치에 데이터를 다루는 빌드는 지원 스키마와 저장 경로를 통일한다. 실기기에서 현재 회차 복원과 완료 이력 보존을 확인한다.
 
 ### B군 UI 호출부 및 이벤트 규칙 (P3 확장)
 1. **P3 퍼즐 성공 (`PuzzleId.P3_DARKROOM`)**: `repository.dispatch(runId, ProgressEvent.PuzzleSucceeded(PuzzleId.P3_DARKROOM))`을 호출한다. 이 이벤트는 `p3Completed = true`만을 반영하며, 세 번째 기록 열람(`thirdRecordViewed`)을 자동으로 true로 설정하거나 메시지를 큐에 자동 등록하지 않는다.
@@ -470,12 +470,12 @@ val saved = repository.isWipEventSaved(screenRunId, event)
 ### 결과와 요청 문맥
 - `OptionalTaskEvent`의 결과 타입은 `LocationClueCompleted`, `WeatherClueUnlocked`, `ExternalRecordLinked(otherUid: String)`이다. 위치와 날씨는 화면 진입 시 보관한 run ID와 계정 세션을 사용해 13절의 `AccountOptionalTaskEventSink`로 전달한다.
 - 위치와 날씨의 검증 성공은 현재 회차의 `RunEvidence`에 `LOCATION_TASK` 또는 `WEATHER_CLUE`로 확정한다. 동일 회차와 단서의 재전달·재시도는 멱등 처리한다. 이전 계정 세션이나 이전 회차의 결과는 현재 저장에 적용하지 않는다.
-- 계정 영구 단서 원장과 QR 저장 연결은 후속 범위다. 향후 원장 연결 시 요청 UID와 검증된 상대 UID를 구분하며, 회차 근거를 원장으로 자동 승격하지 않는다. 개발용 입력은 실제 기록에 반영하지 않는다.
+- 계정 영구 근거의 저장은 13절을 따른다.
 
 ### 공개 QR 조회
 - 타인 계정 확인에는 공개용 필드만 반환하는 별도 조회 계약을 둔다. 비공개 `users/{uid}` 원본, 게임 저장, 엔딩 이력 원본, 영구 사실·검증 근거에는 타인 읽기 권한을 부여하지 않는다. 공개 엔딩 수집 정보의 포함 여부와 공개 필드·권한은 후속 리뷰에서 확정한다.
 
-이번 연결 작업에서 저장하는 범위는 13절의 현재 회차 증거다. 위 계정 영구 원장과 공개 조회는 후속 범위다.
+위치의 현재 회차 근거와 날씨·외부 기록의 계정 영구 근거 저장은 13절을 따른다.
 
 ## 12. 핵심 대화 해금과 최종 선택 진입 (TASK-A2-05)
 
@@ -501,12 +501,13 @@ A군 Repository는 PR #33의 `2a87cce` 규칙을 사용한다. 아래 조건은 
 
 - 과제를 시작할 때 호출부는 현재 화면의 `AccountSaveState.Ready`와 과제 종류로 `AccountLocalSaves.beginOptionalTask(ready, task)`를 호출하고 반환된 요청을 해당 판정에 보관한다. 준비된 활성 회차가 없거나 세션이 바뀌었으면 요청이 반환되지 않는다.
 - C군의 `LocationTaskEvaluation.event == OptionalTaskEvent.LocationClueCompleted`에는 `OptionalRunTask.LOCATION` 요청을, `WeatherTaskEvaluation.event == OptionalTaskEvent.WeatherClueUnlocked`에는 `OptionalRunTask.WEATHER` 요청을 사용한다. 성공 이벤트를 받은 뒤에만 보관한 요청으로 `AccountLocalSaves.confirmOptionalTask(request)`를 호출한다. 원시 위치·날씨 값은 저장 호출에 전달하지 않는다.
-- 타인 기록 연결을 시작하기 전에 `OptionalRunTask.EXTERNAL_RECORD` 요청을 보관한다. 검증 담당 기능이 실제 연결을 확인해 `OptionalTaskEvent.ExternalRecordLinked(otherUid)`를 전달한 경우에만 `confirmOptionalTask(request)`를 호출한다. 상대 UID는 이 회차 저장에 전달하거나 기록하지 않는다.
-- 같은 Ready 인스턴스와 현재 회차가 유효할 때 기존 `RunCommand.ConfirmCondition`이 v6의 `locationTaskCompleted`, `weatherClue`, `otherRecordLinked` 중 해당 사실을 확정한다. `LEAVE_EXTERNAL_EVIDENCE`에는 연결 근거와 신뢰·통제 각각 7점 이상이 필요하다. `SaveFailed`는 같은 요청으로 재시도하고 `Committed`는 확정으로 처리한다. 완료·중복·오래된 회차 응답은 기존 명령 규약을 따른다. 중복 성공은 새 메시지나 revision을 만들지 않는다.
-- A군 `AccountOptionalTaskEventSink.begin(saves, ready, runId, task, isEntryCurrent): AccountOptionalTaskEventSink?`는 위치·날씨 전용 어댑터다. 화면이 보관한 run ID와 현재 Ready·활성 회차·확정 저장을 확인한 뒤 `beginOptionalTask` 요청을 한 번 발급받아 sink에 보관한다. 호출부는 화면 이탈·일시정지 시 false가 되는, 저장 워커에서도 안전하게 읽을 수 있는 entry 가드를 넘긴다.
-- 판정기가 실제로 방출한 일치 이벤트만 `deliver(event): OptionalTaskDelivery`로 전달한다. 이벤트 종류가 다르면 저장 없이 거절하며, 외부 기록은 이 어댑터에서 미연결이다. 계정·회차·entry 가드를 저장소 직렬 큐와 응답 전달 전에 확인한다. 이미 시작된 쓰기의 완료와 화면에 응답을 전달할 수 있는지는 별도다.
+- 타인 기록 연결을 시작하기 전에 `AccountOptionalTaskEventSink.begin(saves, ready, runId, OptionalRunTask.EXTERNAL_RECORD, isEntryCurrent)`로 요청을 바인딩한다. C군이 승인된 공개 조회로 실제 타인 계정을 검증한 경우에만 `ExternalRecordLinked(otherUid)`를 전달한다. 빈 UID·자기 UID·개발 세션은 거절하고 상대 UID는 저장·백업하지 않는다. 스캔 문자열은 성공 근거가 아니다.
+- 같은 Ready·활성 회차의 검증 성공을 직렬 저장한다. 위치는 현재 회차에만 확정하고, 실제 계정의 날씨·외부 기록은 v7 계정 근거와 현재 회차 근거를 한 트랜잭션으로 확정한다. New Game은 계정 근거와 완료 이력을 보존하고, 새 회차에는 날씨·외부 기록만 반영한다. 구버전의 회차 근거와 확정 선택·엔딩은 유지하며 계정 근거로 승격하지 않는다.
+- A군 `AccountOptionalTaskEventSink.begin(saves, ready, runId, task, isEntryCurrent)`는 위치·날씨·검증된 외부 기록 결과를 원래 Ready·회차에 바인딩한다. 화면 이탈·일시정지 시 false이며 저장 워커에서도 안전하게 읽을 수 있는 가드를 전달한다.
+- 판정기가 실제로 방출한 일치 이벤트만 `deliver(event)`로 전달한다. 다른 과제·오래된 계정·오래된 회차·비활성 화면의 결과는 거절한다. 동일 성공은 추가 revision을 만들지 않는다. 이미 시작된 쓰기의 완료와 화면에 응답을 전달할 수 있는지는 별도다.
 - `Committed`를 받은 경우에만 `Delivered(duplicate)`를 반환한다. 실패 시 화면은 검증 성공 이벤트와 동일 sink를 유지해 재시도한다. 이 경로는 판정을 다시 실행하거나 점수를 직접 변경하지 않는다. 중복은 기존 저장소가 처리한다. 테스트에서는 실제 판정기에 fixture를 주입해 저장 계약을 검증한다.
-- 모두 선택 과제다. 기본 완주의 조건과 메시지 큐는 그대로 유지한다. 이 연결은 현재 회차의 v6 증거를 저장하며 계정 영구 단서 저장을 추가하지 않는다.
+- 모두 선택 과제다. 기본 완주 조건과 메시지 큐는 그대로 유지한다. B군은 `AccountLocalSaves.specialChoices(ready, runId)`의 `available`·`confirmed`를 사용하며, `submitSpecialChoice(ready, RunCommand.Special(runId, choice))`의 `Committed`에서만 선택을 확정한다. 새 선택은 영구 근거와 현재 회차의 위치 근거를 사용한다. 완료 엔딩은 당시 확정된 회차 근거로 재검증한다.
+- 백업 스키마 1에서 영구 근거가 없는 현재 문서는 v6의 필드와 digest를 유지한다. 영구 근거가 있는 현재 문서는 `local_schema_version: 7`과 `account_evidence`의 두 boolean을 사용한다. 완료 이력 문서 형태는 유지한다.
 
 ## 14. 관리자 보고서와 Android 엔딩 통계
 

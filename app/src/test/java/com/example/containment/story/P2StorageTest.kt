@@ -106,7 +106,7 @@ class P2StorageTest {
                     assertFalse(result.currentFacts.introMessageRead)
                     assertTrue(result.currentFacts.record.choices.isEmpty())
                     val prefs = store.data.first()
-                    assertEquals(6, prefs[DataStoreProgressStorage.KEY_VERSION])
+                    assertEquals(RunProgressData.SCHEMA_VERSION, prefs[DataStoreProgressStorage.KEY_VERSION])
                     assertNull(prefs[DataStoreProgressStorage.KEY_P2_COMPLETED])
                     assertNull(prefs[DataStoreProgressStorage.KEY_SECOND_RECORD_VIEWED])
                     assertEquals("keep", prefs[stringPreferencesKey("unrelated")])
@@ -146,7 +146,7 @@ class P2StorageTest {
                 assertFalse(migrated.currentFacts.wip.progress.p2Completed)
                 assertFalse(migrated.currentFacts.wip.progress.secondRecordViewed)
                 assertEquals(ending.ending, migrated.completedRuns.getValue(terminal.runId).ending)
-                assertEquals(6, store.data.first()[DataStoreProgressStorage.KEY_VERSION])
+                assertEquals(RunProgressData.SCHEMA_VERSION, store.data.first()[DataStoreProgressStorage.KEY_VERSION])
             }
             withStore(file) { _, storage ->
                 assertEquals(RunProgressMapping.store(original),
@@ -176,7 +176,7 @@ class P2StorageTest {
             }
             val migrated = storage.loadOrMigrate("unused", "unused")
             assertEquals(RunProgressMapping.store(original), RunProgressMapping.store(migrated))
-            assertEquals(6, store.data.first()[DataStoreProgressStorage.KEY_VERSION])
+            assertEquals(RunProgressData.SCHEMA_VERSION, store.data.first()[DataStoreProgressStorage.KEY_VERSION])
         }
         withStore(file) { _, storage ->
             val restored = storage.readCurrent()

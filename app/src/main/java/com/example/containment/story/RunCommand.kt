@@ -30,6 +30,12 @@ sealed interface RunCommand {
     ) : RunCommand
 }
 
+/** Only the account save integration submits this command after a verified result. */
+internal data class ConfirmAccountEvidence(
+    override val expectedRunId: String,
+    val condition: VerifiedRunCondition,
+) : RunCommand
+
 enum class RunCommandRejection {
     NOT_INITIALIZED, WRONG_RUN, COMPLETED, PENDING_SAVE, CONFLICT, PREREQUISITES,
     INVALID_REQUEST, STORAGE_VALIDATION, RECOVERY_REQUIRED, DIALOGUE_LOCKED,

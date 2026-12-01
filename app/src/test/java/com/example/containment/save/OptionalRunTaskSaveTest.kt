@@ -3,6 +3,8 @@ package com.example.containment.save
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
+import com.example.containment.judge.OptionalTaskEvent
+import com.example.containment.story.AccountEndingConditions
 import com.example.containment.story.DataStoreProgressStorage
 import com.example.containment.story.EndingRules
 import com.example.containment.story.ProgressEvent
@@ -28,6 +30,11 @@ class OptionalRunTaskSaveTest {
     @get:Rule val folder = TemporaryFolder()
     @get:Rule val timeout: Timeout = Timeout.seconds(30)
 
+    private suspend fun AccountLocalSaves.confirmTestTask(request: OptionalRunTaskRequest): RunCommandResult =
+        if (request.task == OptionalRunTask.EXTERNAL_RECORD) {
+            confirmVerifiedExternalRecord(request, OptionalTaskEvent.ExternalRecordLinked("verified-peer")) { true }
+        } else confirmOptionalTask(request)
+
     private val accountA = SaveSession("test-A", development = false)
     private val accountB = SaveSession("test-B", development = false)
 
@@ -44,14 +51,14 @@ class OptionalRunTaskSaveTest {
                 repository.dispatch(runId, ProgressEvent.RecordViewed(RecordId.FIRST_WORKSHOP_RECORD))
                 val before = repository.restoreCommittedRun()
                 val request = checkNotNull(saves.beginOptionalTask(ready, task))
-                val first = saves.confirmOptionalTask(request) as RunCommandResult.Committed
+                val first = saves.confirmTestTask(request) as RunCommandResult.Committed
                 assertFalse(first.duplicate)
                 assertEquals(before.revision + 1, first.progress.revision)
                 assertEquals(evidence(task), first.progress.currentFacts.evidence)
                 val messages = before.currentFacts.wip.pendingMessages
                 assertEquals(1, messages.size)
                 assertEquals(messages, first.progress.currentFacts.wip.pendingMessages)
-                val duplicate = saves.confirmOptionalTask(request) as RunCommandResult.Committed
+                val duplicate = saves.confirmTestTask(request) as RunCommandResult.Committed
                 assertTrue(duplicate.duplicate)
                 assertEquals(first.progress.revision, duplicate.progress.revision)
                 assertEquals(messages, duplicate.progress.currentFacts.wip.pendingMessages)
@@ -65,7 +72,7 @@ class OptionalRunTaskSaveTest {
                 val before = ready.repository.restoreCommittedRun()
                 assertEquals(evidence(task), before.currentFacts.evidence)
                 val request = checkNotNull(reopened.beginOptionalTask(ready, task))
-                val repeated = reopened.confirmOptionalTask(request) as RunCommandResult.Committed
+                val repeated = reopened.confirmTestTask(request) as RunCommandResult.Committed
                 assertTrue(repeated.duplicate)
                 assertEquals(before.revision, repeated.progress.revision)
             } finally {
@@ -84,22 +91,22 @@ class OptionalRunTaskSaveTest {
                 is RunCommandResult.Committed)
             val next = first.repository.restoreCommittedRun()
             for (request in requests) assertEquals(
-                RunCommandResult.Rejected(RunCommandRejection.WRONG_RUN), saves.confirmOptionalTask(request),
+                RunCommandResult.Rejected(RunCommandRejection.WRONG_RUN), saves.confirmTestTask(request),
             )
             assertEquals(next.revision, first.repository.restoreCommittedRun().revision)
             val pending = OptionalRunTask.entries.map { checkNotNull(saves.beginOptionalTask(first, it)) }
 
             saves.select(null)
             val inactive = RunCommandResult.Rejected(RunCommandRejection.NOT_INITIALIZED)
-            for (request in pending) assertEquals(inactive, saves.confirmOptionalTask(request))
+            for (request in pending) assertEquals(inactive, saves.confirmTestTask(request))
             val b = saves.ready(accountB)
             val bBefore = b.repository.restoreCommittedRun()
-            for (request in pending) assertEquals(inactive, saves.confirmOptionalTask(request))
+            for (request in pending) assertEquals(inactive, saves.confirmTestTask(request))
             assertEquals(bBefore.revision, b.repository.restoreCommittedRun().revision)
             assertEquals(RunEvidence(), b.repository.restoreCommittedRun().currentFacts.evidence)
 
             val a = saves.ready(accountA)
-            for (request in pending) assertEquals(inactive, saves.confirmOptionalTask(request))
+            for (request in pending) assertEquals(inactive, saves.confirmTestTask(request))
             val aAfter = a.repository.restoreCommittedRun()
             assertEquals(next.currentFacts.runId, aAfter.currentFacts.runId)
             assertEquals(next.revision, aAfter.revision)
@@ -131,14 +138,15 @@ class OptionalRunTaskSaveTest {
                 val request = checkNotNull(saves.beginOptionalTask(ready, task))
                 uid = null
                 assertEquals(RunCommandResult.Rejected(RunCommandRejection.NOT_INITIALIZED),
-                    saves.confirmOptionalTask(request))
+                    saves.confirmTestTask(request))
                 uid = accountA.uid
                 assertEquals(before.revision, ready.repository.restoreCommittedRun().revision)
                 failNext = true
-                assertTrue(saves.confirmOptionalTask(request) is RunCommandResult.SaveFailed)
+                assertTrue(saves.confirmTestTask(request) is RunCommandResult.SaveFailed)
                 assertEquals(before.revision, ready.repository.committedRevision.value)
                 assertEquals(RunEvidence(), ready.repository.runProgress.value?.currentFacts?.evidence)
-                val retry = saves.confirmOptionalTask(request) as RunCommandResult.Committed
+                assertEquals(AccountEndingConditions(), ready.repository.runProgress.value?.accountEvidence)
+                val retry = saves.confirmTestTask(request) as RunCommandResult.Committed
                 assertEquals(before.revision + 1, retry.progress.revision)
                 assertEquals(evidence(task), ready.repository.restoreCommittedRun().currentFacts.evidence)
             } finally {
@@ -161,7 +169,7 @@ class OptionalRunTaskSaveTest {
             assertEquals(RunCommandResult.Rejected(RunCommandRejection.PREREQUISITES),
                 repository.execute(RunCommand.Special(runId, choice)))
 
-            val saved = saves.confirmOptionalTask(request) as RunCommandResult.Committed
+            val saved = saves.confirmTestTask(request) as RunCommandResult.Committed
             val facts = saved.progress.currentFacts
             assertTrue(facts.evidence.otherRecordLinked)
             assertTrue(EndingRules.specialAllowed(choice, facts.record, facts.endingConditions()))

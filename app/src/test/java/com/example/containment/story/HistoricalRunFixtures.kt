@@ -11,11 +11,18 @@ internal object HistoricalRunFixtures {
         ),
     ))
 
+    /** No account ledger; v6 ends before the two v7 evidence flags. */
+    fun v6(progress: RunProgress): ByteArray {
+        require(progress.accountEvidence == AccountEndingConditions())
+        val bytes = RunProgressCodec.encode(progress)
+        return bytes.copyOf(bytes.size - 2).also { it[7] = 6 }
+    }
+
     /** No P3 facts; v5 ends before the v6 P3 list. */
     fun v5(progress: RunProgress): ByteArray {
         require(!progress.currentFacts.wip.progress.p3Completed)
         require(progress.completedRuns.values.none { it.facts.wip.progress.p3Completed })
-        val bytes = RunProgressCodec.encode(progress)
+        val bytes = v6(progress)
         return bytes.copyOf(bytes.size - 4).also { it[7] = 5 }
     }
 

@@ -16,6 +16,8 @@
 | TASK-A-FINAL-22A / AC-A3-01 | 2026-12-01 | f0ce9f6 + f5f7f44 미커밋 병합 | Windows JVM | A→B→A 계정 전환, 게스트 이전 동의 및 재시작 | 저장 귀속과 확정 회차 보존 | 계정·로비 대상 88개 및 전체 JVM 378개 통과 | JVM PASS / 실기기 TODO(user) | 별도 테스트 저장으로 실제 Google 로그인, 로그아웃, 재로그인 후 Continue 확인 |
 | TASK-A-FINAL-22A / AC-A3-03·AC-A3-WIP-04 | 2026-12-01 | f0ce9f6 + f5f7f44 미커밋 병합 | Windows JVM | 일반 UID의 Ready 저장, 초기화 및 쓰기 실패, 완료 회차 덮어쓰기 | 현재 계정의 로컬 커밋 뒤 INTRO, 오류 시 차단, 완료 이력 보존 | 대상 및 전체 JVM 테스트와 assembleDebug 성공 | JVM·빌드 PASS / 실기기 TODO(user) | 별도 테스트 저장으로 Google 로그인 후 New Game 활성화와 덮어쓰기 확인 |
 | TASK-A-FINAL-22A / 위치·날씨 과제 연결 | 2026-12-01 | f0ce9f6 + f5f7f44 미커밋 병합 | Windows JVM | Settings 복귀, 날씨 판정, 늦은 과제 결과·재시도 | 조회·판정 흐름 보존, 현재 계정·활성 회차에만 결과 확정 | 상태 홀더와 AccountOptionalTaskEventSink 테스트 포함 전체 JVM 통과 | JVM PASS / 실기기 TODO(user) | 홈 날씨 카드 진입 및 Settings 복귀를 테스트 기기에서 확인. 위치 사용자 진입점은 미정 |
+| TASK-A-FINAL-25 / 영구 근거·숨은 엔딩 | 2026-12-01 | 3631715 + 작업 트리 v7 | Windows JVM | 계정 전환, 재실행, 새 회차, 중복, 쓰기 실패, v6·v7 직렬화, 세 숨은 엔딩 | 확정된 날씨·외부 근거만 계정에 유지, 위치 초기화, 이력 보존 | 대상 JVM 61개, 전체 403개 통과 및 Debug APK 성공 | JVM·빌드 PASS / 실기기 TODO(user) | B군 선택 UI·C군 검증 QR·물리 판정 연결 후 별도 테스트 저장에서 확인 |
+| TASK-A-FINAL-25 / 백업 규칙 v6·v7 | 2026-12-01 | 3631715 + 작업 트리 v7 | 로컬 Firebase Emulator | 소유자 업그레이드·확장, 타계정 접근, 형식 오류, 근거 삭제 및 다운그레이드 | 소유자만 정상 전환, 이력·근거 보존 | demo-containment-users 규칙 검사 31개 통과 | Emulator PASS | 운영 배포와 실계정 백업 확인 TODO(user) |
 
 ## 센서 실험 기록 (TASK-C1-01)
 

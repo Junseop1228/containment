@@ -18,7 +18,7 @@ class AccountOptionalTaskEventSink private constructor(
         val eventTask = when (event) {
             OptionalTaskEvent.LocationClueCompleted -> OptionalRunTask.LOCATION
             OptionalTaskEvent.WeatherClueUnlocked -> OptionalRunTask.WEATHER
-            is OptionalTaskEvent.ExternalRecordLinked -> return OptionalTaskDelivery.NotConnected
+            is OptionalTaskEvent.ExternalRecordLinked -> OptionalRunTask.EXTERNAL_RECORD
         }
         if (eventTask != request.task) {
             return OptionalTaskDelivery.Rejected(RunCommandRejection.INVALID_REQUEST.name)
@@ -26,7 +26,11 @@ class AccountOptionalTaskEventSink private constructor(
 
         fun isCurrent() = isEntryCurrent() && saves.isOptionalTaskCurrent(request)
         if (!isCurrent()) return expired()
-        val result = saves.confirmOptionalTask(request, ::isCurrent)
+        val result = if (event is OptionalTaskEvent.ExternalRecordLinked) {
+            saves.confirmVerifiedExternalRecord(request, event, ::isCurrent)
+        } else {
+            saves.confirmOptionalTask(request, ::isCurrent)
+        }
         if (!isCurrent()) return expired()
         return when (result) {
             is RunCommandResult.Committed -> OptionalTaskDelivery.Delivered(result.duplicate)
@@ -46,7 +50,7 @@ class AccountOptionalTaskEventSink private constructor(
 
     companion object {
         /**
-         * Opens a sink before starting the location or weather check.
+         * Opens a sink before starting the location, weather, or external-record check.
          * The entry guard must also be safe to read on the repository worker.
          */
         suspend fun begin(
@@ -56,7 +60,6 @@ class AccountOptionalTaskEventSink private constructor(
             task: OptionalRunTask,
             isEntryCurrent: () -> Boolean,
         ): AccountOptionalTaskEventSink? {
-            if (task == OptionalRunTask.EXTERNAL_RECORD) return null
             val repository = ready.repository
             fun canBegin() = isEntryCurrent() &&
                 repository.initializationState.value is InitializationState.Ready &&

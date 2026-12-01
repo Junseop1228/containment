@@ -10,6 +10,7 @@ import com.example.containment.judge.OptionalTaskDelivery
 import com.example.containment.judge.OptionalTaskEvent
 import com.example.containment.judge.WeatherTaskJudge
 import com.example.containment.location.LocationFetchResult
+import com.example.containment.story.AccountEndingConditions
 import com.example.containment.story.ChatScoreRules
 import com.example.containment.story.DataStoreProgressStorage
 import com.example.containment.story.EndingRules
@@ -75,7 +76,7 @@ class AccountOptionalTaskEventSinkTest {
         }
     }
 
-    @Test fun judgedWeatherCommitsOnlyCurrentRunEvidence() = runBlocking {
+    @Test fun judgedWeatherCommitsAccountAndRunEvidenceTogether() = runBlocking {
         withReady { saves, ready ->
             val repo = ready.repository
             val before = repo.restoreCommittedRun()
@@ -84,6 +85,7 @@ class AccountOptionalTaskEventSinkTest {
             val committed = repo.restoreCommittedRun()
             assertEquals(before.revision + 1, committed.revision)
             assertEquals(RunEvidence(weatherClue = true), committed.currentFacts.evidence)
+            assertEquals(AccountEndingConditions(weatherClueOwned = true), committed.accountEvidence)
             assertTrue(committed.currentFacts.endingConditions().account.weatherClueOwned)
             assertFalse(EndingRules.specialAllowed(
                 SpecialChoice.LEAVE_TRACE, committed.currentFacts.record, committed.currentFacts.endingConditions(),
@@ -91,7 +93,7 @@ class AccountOptionalTaskEventSinkTest {
         }
     }
 
-    @Test fun mismatchedSuccessAndUnsupportedTaskCannotSaveEvidence() = runBlocking {
+    @Test fun mismatchedSelfAndBlankExternalResultsCannotSaveEvidence() = runBlocking {
         withReady { saves, ready ->
             val repo = ready.repository
             val before = repo.restoreCommittedRun()
@@ -101,13 +103,13 @@ class AccountOptionalTaskEventSinkTest {
                 OptionalTaskDelivery.Rejected(RunCommandRejection.INVALID_REQUEST.name),
                 sink.deliver(weatherSuccess()),
             )
-            assertEquals(
-                OptionalTaskDelivery.NotConnected,
-                sink.deliver(OptionalTaskEvent.ExternalRecordLinked("fixture-peer")),
-            )
-            assertNull(AccountOptionalTaskEventSink.begin(
-                saves, ready, before.currentFacts.runId, OptionalRunTask.EXTERNAL_RECORD,
-            ) { true })
+            val rejected = OptionalTaskDelivery.Rejected(RunCommandRejection.INVALID_REQUEST.name)
+            assertEquals(rejected, sink.deliver(OptionalTaskEvent.ExternalRecordLinked("fixture-peer")))
+            val external = saves.sink(ready, OptionalRunTask.EXTERNAL_RECORD)
+            assertEquals(rejected, external.deliver(OptionalTaskEvent.ExternalRecordLinked(ready.session.uid)))
+            assertEquals(rejected, external.deliver(OptionalTaskEvent.ExternalRecordLinked(" ")))
+            val request = checkNotNull(saves.beginOptionalTask(ready, OptionalRunTask.EXTERNAL_RECORD))
+            assertEquals(RunCommandResult.Rejected(RunCommandRejection.INVALID_REQUEST), saves.confirmOptionalTask(request))
             val after = repo.restoreCommittedRun()
             assertEquals(before.revision, after.revision)
             assertEquals(RunEvidence(), after.currentFacts.evidence)
