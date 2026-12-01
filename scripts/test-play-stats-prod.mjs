@@ -122,6 +122,60 @@ test('later-page network failure and broken completion reference produce no repo
 });
 
 const aggregateArgs = [...args, '--aggregate'];
+
+test('publication writes only the aggregate document with a compare-and-set precondition', async () => {
+  for (const updateTime of [null, '2026-12-01T03:00:00.123456Z']) {
+    const backend = double();
+    let writes = 0;
+    const result = await readProductionStats([...args, '--publish'], {
+      accessToken: backend.accessToken,
+      async request(rawUrl, options) {
+        const url = new URL(rawUrl);
+        if (!url.pathname.endsWith('/public_stats/ending_summary')) return backend.request(rawUrl, options);
+        if (options.method === 'GET') {
+          return updateTime
+            ? Response.json({ updateTime })
+            : Response.json({ error: { status: 'NOT_FOUND' } }, { status: 404 });
+        }
+        writes++;
+        assert.equal(options.method, 'PATCH');
+        assert.equal(url.searchParams.get('currentDocument.updateTime'), updateTime);
+        assert.equal(url.searchParams.get('currentDocument.exists'), updateTime ? null : 'false');
+        const { fields: payload } = JSON.parse(options.body);
+        assert.equal(Object.keys(payload).length, 11);
+        assert.equal(payload.schema_version.integerValue, '1');
+        assert.equal(payload.ending_player_counts.mapValue.fields.CLEAN_SLATE.integerValue, '1');
+        for (const privateValue of [accountA, accountB, displayName, 'run-2', token]) {
+          assert.ok(!options.body.includes(privateValue));
+        }
+        return Response.json({});
+      },
+    });
+    assert.equal(writes, 1);
+    assert.deepEqual(Object.keys(result).sort(), ['document', 'generated_at', 'schema_version']);
+    assert.equal(result.document, 'public_stats/ending_summary');
+  }
+});
+
+test('publication surfaces permission and concurrent update failures without retrying the write', async () => {
+  for (const [status, message] of [[403, /permission denied/], [412, /changed during publication/]]) {
+    const backend = double();
+    let writes = 0;
+    await assert.rejects(readProductionStats([...args, '--publish'], {
+      accessToken: backend.accessToken,
+      async request(rawUrl, options) {
+        if (!new URL(rawUrl).pathname.endsWith('/public_stats/ending_summary')) {
+          return backend.request(rawUrl, options);
+        }
+        if (options.method === 'GET') return Response.json({ updateTime: '2026-12-01T03:00:00Z' });
+        writes++;
+        return Response.json({ error: { message: token } }, { status });
+      },
+    }), message);
+    assert.equal(writes, 1);
+  }
+});
+
 const accountC = 'fake-raw-uid-C';
 
 // Keep the wire keys in sync with the app's source of truth.

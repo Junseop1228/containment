@@ -93,7 +93,7 @@
 - 로그인 성공은 DB 저장 완료와 별개다. 로비는 Idle / Saving / Saved / Unconfirmed 상태를 표시한다. 서버 쓰기 Task 완료를 확인한 경우에만 Saved가 된다. 15초 내 확인하지 못하거나 오류가 나면 로그인은 유지하고 재시도한다. SDK에 대기 중인 쓰기는 타임아웃 이후에도 해당 사용자 문서에 도착할 수 있다.
 - 로그아웃·계정 변경 시 이전 프로필 상태 관찰을 취소하고 세대 번호로 늦은 결과를 무시한다. 진행 중 재시도는 중복 전송하지 않는다. 인증 요청과 프로필 저장은 ViewModel에 귀속되어 화면 재생성으로 새 요청이 생기지 않는다.
 - 프로필 저장 자체는 게임 저장 귀속을 확정하거나 게임 이력을 쓰지 않는다. 자동 백업의 하위 경로는 1.5절의 별도 저장 경계를 따른다.
-- `firestore.rules`에서 프로필은 본인 단건 조회와 허용 필드 생성·수정으로 제한한다. 백업 하위 경로에는 별도 소유자 규칙이 적용된다. 공개 프로필이나 전체 사용자 통계 읽기 계약은 후속 범위다.
+- `firestore.rules`에서 프로필과 백업은 소유자에게만 제공한다. 공개 프로필 조회는 후속 범위다. 로그인 사용자의 집계 단건 조회는 14절을 따른다.
 - 사용자 준비: 같은 Firebase 프로젝트에서 Cloud Firestore 데이터베이스를 생성한다. 콘솔 Rules에 저장소의 `firestore.rules`를 적용한 뒤 실제 Google 로그인한다. `users` 컬렉션은 첫 성공 쓰기에서 자동 생성되므로 수동으로 사용자 행을 추가하지 않는다. 기존 규칙이 있다면 영향을 검토하고 통합한다.
 - 로컬 규칙 검증: `firebase emulators:exec --only auth,firestore --project demo-containment-users "node scripts/test-user-profile-rules.mjs"`. 테스트는 localhost의 demo 프로젝트만 허용하며 실제 프로젝트에 배포하거나 데이터를 쓰지 않는다. 실제 서버 게시·실기기 검증은 별도다.
 
@@ -531,8 +531,25 @@ A군 Repository는 PR #33의 `2a87cce` 규칙을 사용한다. 아래 조건은 
 - Android 운영 공급자는 검증된 `ending_player_counts`를 `Map<EndingId, Long>`으로 변환해 `EndingStatsCalculator.calculateStats(countsByEnding, targetEnding)`에 전달한다. `total_ending_discoveries == 0`이면 공급자가 데이터 없음으로 처리하고 `Success`를 만들지 않는다. 잘못된 응답은 기존 `EndingStatsState.Error`로 처리할 수 있다. 집계는 공급자 경계에서 읽으며 일반 앱에 타 계정의 비공개 문서 접근을 부여하지 않는다.
 - Android 결과·상세·재열람의 `EndingStatsState`가 표현하는 지표는 엔딩별 **고유 플레이어 수**와 전체 엔딩 발견 수 대비 비율이다. 엔딩별 고유 플레이어 수를 분모 집계에 사용하며 완료 회차 수를 대입하지 않는다.
 - A군 `story.EndingStatsAggregate.parse(json)`는 공급받은 JSON을 검증하고 불변 집계와 `hasDiscoveries`를 반환한다. 잘못된 입력은 원문을 포함하지 않는 `EndingStatsAggregate.ValidationException`을 발생시킨다. 공급자가 없으면 `EndingStatsState.Unconnected`, 조회 중이면 `Loading`, 조회·검증 실패는 사용자에게 표시 가능한 고정 메시지로 `Error`를 사용한다. 유효한 집계에 발견 건수가 있으면 `endingPlayerCounts`를 기존 계산기에 전달해 `Success`를 만든다. 현재 UI 상태에는 전용 데이터 없음 타입이 없다. 공급자 연결 시 빈 집계는 통계 수치 없이 표시해야 한다.
-- 운영 통계 공급자는 미연결이며 운영 화면은 `EndingStatsState.Unconnected`를 사용한다. Compose 미리보기 데이터와 JVM 테스트용 합성 fixture는 운영 통계로 표시하지 않는다. 관리자 자격 증명과 다른 계정의 저장·완료 이력은 Android 통계 읽기 경로에 제공하지 않는다.
-- A군 `EndingStatsFeed(fetchAggregate).load()`는 공급자가 전달한 집계 JSON을 동일 파서로 검증한다. `Available`은 `endingPlayerCounts`만 노출한다. 데이터가 없으면 `NoDiscoveries`, 읽기 또는 검증 실패는 `Failed`를 반환하며 응답 원문이나 예외 메시지는 전달하지 않는다. 코루틴 취소는 호출자에게 전파한다. B군은 집계 전용 공급자가 지정된 경우에만 이 어댑터를 연결한다.
+- Firestore 기본 데이터베이스의 고정 문서는 `public_stats/ending_summary`다. 허용 필드는 `schema_version` (int 1), `generated_at` (UTC ISO 문자열, 밀리초 포함), `registered_users`, `users_with_confirmed_save`, `users_without_confirmed_save`, `users_with_clear`, `total_completed_runs`, `total_ending_discoveries` (음이 아닌 int)와 `completed_runs_by_ending`, `ending_player_counts`, `confirmed_save_ending_player_counts` (각각 정확히 9개의 엔딩 ID를 키로 하는 음이 아닌 int map)다.
+- 규칙은 Firebase에 로그인한 비익명 사용자의 지정 문서 단건 get만 허용한다. 추가 필드나 잘못된 타입이 있는 문서는 읽을 수 없다. 목록 조회와 일반 클라이언트의 모든 쓰기는 금지하고, 비공개 사용자 문서는 기존 규칙으로 보호한다.
+- 신뢰된 운영 담당자는 승인 후 `node scripts/play-stats-prod.mjs --project <project-id> --publish`로 집계한다. 기존 Google Cloud CLI IAM 인증을 사용하고, 실행 시작 때 읽은 버전과 일치할 때만 집계를 원자적으로 교체한다. `--aggregate`는 읽기 전용 미리보기다. 게시 주기는 수동이며 자동 집계나 예약 갱신은 없다. 생성 시각은 게시한 스냅샷의 시각이다.
+- Android는 `FirestoreEndingStatsProvider(firestore, auth).load()`를 호출해 서버의 집계를 읽고 `EndingStatsFeed`와 스키마 v1 파서로 검증한다. B군은 요청 전 `Loading`, `Available`은 기존 계산기로 `Success`, `NoDiscoveries`는 빈 상태, `Unavailable`은 문서 없음·비로그인 상태, `Failed`는 고정 오류 상태로 표시한다. 새로 열거나 재시도할 때 읽으며 운영 UI 연결 전에는 `Unconnected`를 유지한다. 합성 값을 운영 화면에 표시하지 않는다.
+- `EndingStatsFeed`는 원문이나 내부 예외를 화면에 전달하지 않고 코루틴 취소를 호출자에게 전파한다.
+
+### 운영 배포 순서
+
+운영 프로젝트와 규칙 변경은 승인 후에만 적용한다. Firebase CLI와 Google Cloud CLI에 각각 승인된 운영자 계정으로 로그인한 상태에서 실행한다. 게시 계정은 기존 비공개 집계 원본을 읽고 지정 문서를 작성할 IAM 권한이 필요하다.
+
+```powershell
+$releaseProject = Read-Host 'Approved Firebase project ID'
+npx.cmd --yes firebase-tools deploy --only firestore:rules --config firebase.json --project $releaseProject
+if ($LASTEXITCODE -ne 0) { throw 'Firestore rules deployment failed' }
+node scripts/play-stats-prod.mjs --project $releaseProject --publish
+```
+
+- Firebase Console의 Firestore Data에서 `public_stats/ending_summary`의 스키마와 생성 시각을 확인한다. Rules Playground에서 비익명 인증 사용자 단건 get의 허용, 로그아웃 get 및 클라이언트 쓰기의 거부를 확인한다.
+- 별도 실제 테스트 계정으로 새 회차를 로컬 확정한 후 `users/{uid}/game_saves/current`의 `server_version`·`local_revision` 증가를 확인한다. 영구 단서가 있는 테스트 계정에서는 `local_schema_version: 7`과 `account_evidence`를 확인한다. 다른 테스트 계정의 get은 거부되어야 한다. 기존 QA 데이터를 덮어쓰지 않는다.
 
 ## 15. 통합 후속 작업과 검증 범위
 
@@ -541,4 +558,4 @@ A군 Repository는 PR #33의 `2a87cce` 규칙을 사용한다. 아래 조건은 
 - A군 후속 메시지 ACK의 워커는 계정·회차를 검사하고, 확정 ACK API는 화면 토큰도 검사한다. 같은 메시지의 미확정 후보만 재시도하며 다른 메시지·진행 후보는 `PENDING_SAVE`로 거절한다. `Committed` 이전의 낙관적 큐 제거는 저장 성공이 아니다. B군 `MessageDisplayStateHolder`의 확정 ACK API 및 화면 토큰 연결은 남아 있다. 도감의 로딩·저장 오류 안내도 미해결이다.
 - 결과 애니메이션 상태는 현재 엔딩 ID와 재열람 여부를 키로 사용한다. 같은 엔딩의 서로 다른 회차에서 애니메이션 상태가 독립적인지는 미검증이다.
 - 날씨 과제의 오늘 목표 기온, 사용자 확인과 일치 판정은 TASK-C5-03과 DEC-10을 따른다. HOME 날씨 카드의 조회·새로고침은 과제 저장을 호출하지 않는다. GPS·위치 권한·날씨 API의 실기기 검증은 남아 있다. QR·외부 기록의 실제 검증 구현은 미확인이다.
-- Android 전체 사용자 통계는 미연결이다. `EndingNavigationTest`에는 변경된 작전 및 결과 경로 계약을 반영해야 한다. 이 통합 상태의 전체 빌드·테스트·실기기 검증은 수행되지 않았다. 이전 버전 검증은 [검증 기록](../verification.md)의 해당 날짜와 커밋을 기준으로 읽는다.
+- Android 전체 사용자 통계의 읽기 공급자와 게시 CLI는 14절을 따른다. B군 화면 연결, 운영 규칙 배포, 실제 집계 게시는 별도 승인이 필요하다.

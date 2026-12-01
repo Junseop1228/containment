@@ -29,6 +29,12 @@ class EndingStatsAggregate private constructor(
 
     companion object {
         private const val SCHEMA_VERSION = 1
+        private val fields = setOf(
+            "schema_version", "generated_at", "registered_users", "users_with_confirmed_save",
+            "users_without_confirmed_save", "users_with_clear", "total_completed_runs",
+            "total_ending_discoveries", "completed_runs_by_ending", "ending_player_counts",
+            "confirmed_save_ending_player_counts",
+        )
 
         // The platform JSON reader accepts non-JSON syntax such as unquoted keys
         // and octal literals. V1 uses only objects, strings, and decimal integers.
@@ -57,6 +63,7 @@ class EndingStatsAggregate private constructor(
             }
             val wireMembers = stringOrKey.findAll(payload).count { it.groups[1] != null }
             if (wireMembers != decodedMembers) invalid("Duplicate keys in the aggregate JSON.")
+            if (json.keys().asSequence().toSet() != fields) invalid("Unexpected aggregate fields.")
 
             if (json.count("schema_version") != SCHEMA_VERSION.toLong()) {
                 invalid("Unsupported aggregate schema version.")

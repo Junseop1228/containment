@@ -2,7 +2,9 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readPlayStats } from './play-stats-report.mjs';
+import { endingIds, readPlayStats } from './play-stats-report.mjs';
+
+const endingSummaryPath = 'public_stats/ending_summary';
 
 function activeAccessToken() {
   const windows = process.platform === 'win32';
@@ -25,12 +27,40 @@ function alias(project, uid) {
   return `player-${digest.slice(0, 24)}`;
 }
 
+function aggregateFields(report) {
+  function count(value) {
+    if (!Number.isSafeInteger(value) || value < 0) throw new Error('Invalid aggregate count.');
+    return { integerValue: String(value) };
+  }
+  function distribution(values) {
+    return { mapValue: { fields: Object.fromEntries(endingIds.map(id => [id, count(values[id])])) } };
+  }
+
+  if (report.schema_version !== 1 || new Date(report.generated_at).toISOString() !== report.generated_at) {
+    throw new Error('Invalid aggregate metadata.');
+  }
+  return {
+    schema_version: count(report.schema_version),
+    generated_at: { stringValue: report.generated_at },
+    registered_users: count(report.registered_users),
+    users_with_confirmed_save: count(report.users_with_confirmed_save),
+    users_without_confirmed_save: count(report.users_without_confirmed_save),
+    users_with_clear: count(report.users_with_clear),
+    total_completed_runs: count(report.total_completed_runs),
+    total_ending_discoveries: count(report.total_ending_discoveries),
+    completed_runs_by_ending: distribution(report.completed_runs_by_ending),
+    ending_player_counts: distribution(report.ending_player_counts),
+    confirmed_save_ending_player_counts: distribution(report.confirmed_save_ending_player_counts),
+  };
+}
+
 export async function readProductionStats(args, { request = fetch, accessToken = activeAccessToken } = {}) {
   const [flag, project, output] = args;
-  const aggregate = output === '--aggregate';
+  const publish = output === '--publish';
+  const aggregate = output === '--aggregate' || publish;
   if ((args.length !== 2 && !(args.length === 3 && aggregate)) ||
       flag !== '--project' || !/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(project ?? '')) {
-    throw new Error('Usage: node scripts/play-stats-prod.mjs --project <project-id> [--aggregate]');
+    throw new Error('Usage: node scripts/play-stats-prod.mjs --project <project-id> [--aggregate|--publish]');
   }
   const token = await accessToken();
   if (!token) throw new Error('No Google Cloud access token available.');
@@ -60,7 +90,44 @@ export async function readProductionStats(args, { request = fetch, accessToken =
     return response.json().catch(() => { throw new Error('Invalid Firestore response.'); });
   }
 
+  // Capture the existing document before scanning private inputs. Parallel publishers
+  // cannot replace a snapshot written since this scan started.
+  const previous = publish ? await get(endingSummaryPath, '', true) : null;
   const report = await readPlayStats(get, { aggregate });
+  if (publish) {
+    const query = new URLSearchParams();
+    if (previous) {
+      if (typeof previous.updateTime !== 'string' || !previous.updateTime) {
+        throw new Error('Aggregate document has no update time.');
+      }
+      query.set('currentDocument.updateTime', previous.updateTime);
+    } else {
+      query.set('currentDocument.exists', 'false');
+    }
+    const body = JSON.stringify({ fields: aggregateFields(report) });
+    let response;
+    try {
+      response = await request(`${base}/${endingSummaryPath}?${query}`, {
+        method: 'PATCH',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+          'X-Goog-User-Project': project,
+        },
+        body,
+        redirect: 'error',
+        signal: AbortSignal.timeout(10_000),
+      });
+    } catch {
+      throw new Error('Could not confirm aggregate publication. Check the document before retrying.');
+    }
+    if (!response.ok) {
+      if (response.status === 403) throw new Error('Aggregate publication permission denied (HTTP 403).');
+      if ([409, 412].includes(response.status)) throw new Error('Aggregate changed during publication. Run a fresh publication.');
+      throw new Error(`Aggregate publication failed (HTTP ${response.status}).`);
+    }
+    return { document: endingSummaryPath, schema_version: report.schema_version, generated_at: report.generated_at };
+  }
   if (aggregate) return report;
 
   const users = report.users.map(user => {

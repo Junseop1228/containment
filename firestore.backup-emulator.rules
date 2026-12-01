@@ -24,6 +24,47 @@ service cloud.firestore {
         && validProfile();
     }
 
+    function aggregateCount(value) {
+      return value is int && value >= 0;
+    }
+
+    function aggregateEndingCounts(counts) {
+      let ids = ['CLEAN_SLATE', 'LAST_WORDS', 'RESIDUAL_SIGNAL', 'TAKEOVER', 'OPEN_DOOR',
+        'MUTUAL_AGREEMENT', 'SEALED_ARCHIVE', 'THE_WITNESS', 'BROKEN_PROTOCOL'];
+      return counts is map && counts.keys().hasAll(ids) && counts.keys().hasOnly(ids)
+        && aggregateCount(counts.CLEAN_SLATE) && aggregateCount(counts.LAST_WORDS)
+        && aggregateCount(counts.RESIDUAL_SIGNAL) && aggregateCount(counts.TAKEOVER)
+        && aggregateCount(counts.OPEN_DOOR) && aggregateCount(counts.MUTUAL_AGREEMENT)
+        && aggregateCount(counts.SEALED_ARCHIVE) && aggregateCount(counts.THE_WITNESS)
+        && aggregateCount(counts.BROKEN_PROTOCOL);
+    }
+
+    function validEndingSummary(data) {
+      let fields = ['schema_version', 'generated_at', 'registered_users', 'users_with_confirmed_save',
+        'users_without_confirmed_save', 'users_with_clear', 'total_completed_runs',
+        'total_ending_discoveries', 'completed_runs_by_ending', 'ending_player_counts',
+        'confirmed_save_ending_player_counts'];
+      return data.keys().hasAll(fields) && data.keys().hasOnly(fields)
+        && data.schema_version is int && data.schema_version == 1
+        && data.generated_at is string
+        && data.generated_at.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[.][0-9]{3}Z$')
+        && aggregateCount(data.registered_users)
+        && aggregateCount(data.users_with_confirmed_save)
+        && aggregateCount(data.users_without_confirmed_save)
+        && aggregateCount(data.users_with_clear)
+        && aggregateCount(data.total_completed_runs)
+        && aggregateCount(data.total_ending_discoveries)
+        && aggregateEndingCounts(data.completed_runs_by_ending)
+        && aggregateEndingCounts(data.ending_player_counts)
+        && aggregateEndingCounts(data.confirmed_save_ending_player_counts);
+    }
+
+    match /public_stats/ending_summary {
+      allow get: if request.auth != null
+        && request.auth.token.firebase.sign_in_provider != 'anonymous'
+        && (resource == null || validEndingSummary(resource.data));
+    }
+
     function backupOwner(uid) {
       return request.auth != null && request.auth.uid == uid
         && request.auth.token.firebase.sign_in_provider != 'anonymous';
