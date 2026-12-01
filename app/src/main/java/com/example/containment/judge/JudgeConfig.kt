@@ -85,6 +85,15 @@ object JudgeConfig {
     /** Moving average window for light sensor in ms (300ms). Spec: P3 darkroom */
     const val P3_MOVING_AVERAGE_WINDOW_MS: Long = 300L
 
+    /** Target answer phrase for P4 voice restoration ("remember our days"). TODO(user): confirm final phrase with the P3 wording. Spec: docs/spec/c-sensor-judge.md DEC-04 */
+    const val P4_ANSWER_PHRASE: String = "remember our days"
+
+    /** Minimum similarity score threshold for P4 answer match (0.85). Spec: docs/spec/c-sensor-judge.md DEC-04 */
+    const val P4_MATCH_THRESHOLD: Double = 0.85
+
+    /** Minimum similarity score threshold for P4 answer close ("almost") match (0.65). Spec: docs/spec/c-sensor-judge.md DEC-04 */
+    const val P4_CLOSE_THRESHOLD: Double = 0.65
+
     init {
         require(P1_STAGE_TARGET_ANGLES_DEG.size == P1_STAGE_TOLERANCES_DEG.size) {
             "P1_STAGE_TARGET_ANGLES_DEG and P1_STAGE_TOLERANCES_DEG must have the same size."
