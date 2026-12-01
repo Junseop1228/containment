@@ -18,6 +18,7 @@
 | TASK-A-FINAL-22A / 위치·날씨 과제 연결 | 2026-12-01 | f0ce9f6 + f5f7f44 미커밋 병합 | Windows JVM | Settings 복귀, 날씨 판정, 늦은 과제 결과·재시도 | 조회·판정 흐름 보존, 현재 계정·활성 회차에만 결과 확정 | 상태 홀더와 AccountOptionalTaskEventSink 테스트 포함 전체 JVM 통과 | JVM PASS / 실기기 TODO(user) | 홈 날씨 카드 진입 및 Settings 복귀를 테스트 기기에서 확인. 위치 사용자 진입점은 미정 |
 | TASK-A-FINAL-25 / 영구 근거·숨은 엔딩 | 2026-12-01 | 3631715 + 작업 트리 v7 | Windows JVM | 계정 전환, 재실행, 새 회차, 중복, 쓰기 실패, v6·v7 직렬화, 세 숨은 엔딩 | 확정된 날씨·외부 근거만 계정에 유지, 위치 초기화, 이력 보존 | 대상 JVM 61개, 전체 403개 통과 및 Debug APK 성공 | JVM·빌드 PASS / 실기기 TODO(user) | B군 선택 UI·C군 검증 QR·물리 판정 연결 후 별도 테스트 저장에서 확인 |
 | TASK-A-FINAL-25 / 백업 규칙 v6·v7 | 2026-12-01 | 3631715 + 작업 트리 v7 | 로컬 Firebase Emulator | 소유자 업그레이드·확장, 타계정 접근, 형식 오류, 근거 삭제 및 다운그레이드 | 소유자만 정상 전환, 이력·근거 보존 | demo-containment-users 규칙 검사 31개 통과 | Emulator PASS | 운영 배포와 실계정 백업 확인 TODO(user) |
+| TASK-A-FINAL-24 / 계약 14절 | 2026-12-01 | 3631715 + 로컬 통계 응답 어댑터 | Windows JVM | v1 정상·빈·잘못된 집계, 읽기 실패 후 재시도, 취소 | 고유 플레이어 수만 전달, 빈 집계와 실패 구분, 취소 전파 | EndingStatsFeedTest 5개 포함 대상 JVM 43개 통과 | JVM PASS / 운영 TODO(user) | 승인된 집계 URL 연결 후 결과·상세·재열람 화면에서 정상·빈 집계 및 오류 확인 |
 
 ## 센서 실험 기록 (TASK-C1-01)
 
@@ -716,3 +717,21 @@ Scope: local `review/pr-48` at `09ae4f9` with uncommitted callback parameter ord
 | AC-C5-03 | `mismatch_neverDelivers`, `match_deliversExactlyOnce_endsInCompleted`, and `weatherClueUnlocked_committedMapsToDelivered` cover mismatch suppression, one-time match delivery, and WEATHER_CLUE command mapping. | PASS (unit tests for finite match/mismatch inputs and command mapping) | TODO(user): tap home weather card; check task entry, compare target/current temperature, verify completion only on match; return home and verify Refresh/Retry independently. |
 
 AC-C5-01 and AC-C5-04 were not re-verified in this review. UI touch handling and navigation were inspected in source only; no device execution was performed.
+
+## 2026-12-01 — TASK-C3-04 PR #53 review fixes
+
+- Base: PR #53 `8ce48cb`, merged with main `3631715` in `5bdbf39`. Resolved `JudgeConfig.kt` by retaining both P4 and FINAL constants. No sensor thresholds were changed by this fix.
+- Compiled the worktree's complete `judge/` production and test sources directly with cached Kotlin 2.2.10, JVM target 11, JDK 17 and JUnit 4.13.2; included Commons Text 1.15.0 and Commons Lang 3.20.0 for the merged P4 judge. Ran `org.junit.runner.JUnitCore` over all nine judge test classes: **82 tests, 0 failures**. `FinalGestureJudgeTest` was also run separately: **15 tests, 0 failures** (a subset of those 82).
+- Before the fix, three temporary regression tests reproduced repeated completion for a late sample, a pre-start sample, and a late sample after a normal post-completion update: **3 tests, 3 failures**. The corresponding three committed regression tests now pass. Added active-hold invalidation and SEAL threshold/missing-probability coverage as well.
+- This is pure JVM verification, not an Android Gradle build or device run. Camera/ML Kit, lifecycle/UI/feedback wiring and delivery to the final-operation observer remain unconnected.
+
+| AC | Test / checked behavior | Result |
+| --- | --- | --- |
+| AC-C3-03 | `inputs before start never progress or complete`; `inputs earlier than start timestamp or last processed timestamp are ignored` | PASS (JVM) |
+| AC-C3-03 | `holding 2999 ms does not complete and 3000 ms completes`; `leaving target at 2500 ms resets timer and requires fresh 3000 ms hold`; `heldTicks advances 0 to 1 to 2 at 0, 1000, and 2000 ms` | PASS (JVM) |
+| AC-C3-03 | `completedEvent is true exactly once`; `out of order sample after completion never repeats completedEvent`; `sample before operation start after completion never repeats completedEvent`; `normal subsequent update clears stored completion before stale samples arrive` | PASS (JVM) |
+| AC-C3-03 | `reset sets status back to NOT_STARTED and requires start again`; `invalid sensor input discards an active hold` (RESTARTED / OFF_POSTURE / UNSUPPORTED) | PASS (JVM) |
+| AC-C3-03 | `RESET gesture target conditions`; `RELEASE gesture target conditions`; `SEAL gesture target conditions`; `SEAL accepts closed eye threshold and missing probability discards hold` | PASS (JVM) |
+| AC-C3-03 device portion | After producer integration, measure RESET faceDown transition against the current -5 m/s² threshold; verify RELEASE clockwise 80°/90°/100° acceptance and 79.9°/100.1° rejection; verify SEAL eye closure, missing face and pause/resume reset. Confirm only one completion reaches the same request's observer, including delayed input after success. | TODO(user) |
+
+The device steps require the follow-up producer/UI integration; they have not been performed or marked passed. Record this work with the member's `agent-log` before submission.

@@ -193,6 +193,13 @@ UI는 진행 사실을 직접 변경하지 않는다. C군 판정 상태 값·�
 - 움직임: 선형 가속도 크기(m/s²)
 - 유효 상태: 정상 / 센서 미지원 / 기준 자세 이탈 / 재시작 직후(이전 타이머 폐기 신호)
 
+### 3.1 최종 조작 입력 (TASK-C3-04, 담당 C)
+- `resetGestureJudge()`와 `releaseGestureJudge()`는 기존 `judge.SensorSample`을 받는다. `validity == OK`인 샘플만 목표 조건을 충족할 수 있다. `RESTARTED` 등 다른 유효 상태는 진행 중 유지 타이머를 초기화한다.
+- RESET은 `faceDown == true`를 사용한다. 현재 센서 구현의 기준은 `SensorConfig.FACE_DOWN_THRESHOLD_MS2 == -5.0f`로, 정지 중 중력 기준 수평에서 약 59° 이내다. 이전 약 35° 조건을 대신하는 현재 구현값이며 실기기 검증은 남아 있다.
+- RELEASE는 `faceDown == false`, `rotationDeg != null`, 회전각 `[80°, 100°]`를 요구한다. 센서 계층은 화면이 수직에서 40°를 넘게 기울면 `rotationDeg = null`을 전달한다. 시계 방향이 양수인지는 실기기에서 확인한다.
+- `sealGestureJudge()`는 `judge.EyeSample(timestampMs, faceDetected, leftEyeOpenProb, rightEyeOpenProb)`을 받는다. `timestampMs`는 센서와 같은 단조 증가 밀리초이며 눈 뜸 확률은 `[0, 1]` 또는 판정 불가 시 `null`이다. 얼굴이 있고 양쪽 확률이 모두 존재하며 각각 `<= 0.2f`이면 목표 조건을 충족한다. 얼굴 없음·한쪽 확률 누락·눈 뜸은 유지 타이머를 초기화한다.
+- `EyeSample`은 카메라/얼굴 인식 생산자가 제공할 입력 형식이다. 이 PR은 ML Kit 의존성, 카메라·권한 처리 또는 실제 얼굴 인식 생산자를 구현하지 않는다. 호출부는 일시정지·이탈 시 `reset()`하고 복귀 후 새 `start(startTimeMs)`를 호출하여 이전 유지 시간을 폐기해야 한다. 카메라 재시작에는 `RESTARTED` 필드가 없으므로 호출부의 reset/start가 필요하다.
+
 ## 4. 판정 상태 형식 (C → B2·A2, 담당 C)
 B2가 화면에 그리는 상태:
 - 상태: 대기 / 진행 / 목표 이탈 / 유지 중 / 성공 / 중단 / 미지원
@@ -202,6 +209,12 @@ B2가 화면에 그리는 상태:
 - 경고: 없음 / 과도한 흔들기 / 기기를 세워 주세요
 A2가 받는 것: 2절의 성공 이벤트만. 상태 값으로 진행을 바꾸지 않는다.
 애니메이션 종료는 어떤 이벤트도 만들지 않는다.
+
+### 4.1 최종 조작 판정 결과 (TASK-C3-04)
+- `FinalGestureJudge<T>.start(startTimeMs)`는 새 조작을 시작하고 타이머와 완료 이력을 초기화한다. 시작 전에는 `NOT_STARTED`이며 입력을 무시한다. 시작 시각보다 오래되거나 마지막 처리 시각보다 오래된 샘플도 진행에 반영하지 않는다.
+- `update(input)`은 불변 `FinalGestureState(status, progress, heldTicks, completedEvent)`를 반환한다. 상태는 `NOT_STARTED / WAITING / HOLDING / COMPLETED`, 진행률은 `[0, 1]`, `heldTicks`는 현재 연속 유지 시간의 1000ms 단위 누적 수다. tick 이벤트 스트림이 아니므로 후속 피드백 담당은 증가분만 처리한다.
+- 목표 조건을 연속 3000ms 이상 유지한 첫 update만 `completedEvent == true`다. 완료 후 모든 입력은 오래된 입력을 포함해 `COMPLETED`, 진행률 1, `completedEvent == false`를 반환한다. 새 `start` 전에는 완료 이벤트가 다시 발생하지 않는다. 목표 이탈은 완료 전에만 타이머를 초기화한다. `reset()`은 `NOT_STARTED`로 돌아간다.
+- 현재 판정기는 동기식 반환 API이며 StateFlow 어댑터·실제 진동·UI 연결은 후속 작업이다. 진행률이나 `status == COMPLETED`를 저장 성공 사건으로 사용하지 않는다. 후속 생산자는 선택 방향에 해당하는 판정기의 최초 완료 이벤트만 같은 `FinalOperationRequest`의 `FinalOperationObserver`에 전달하고, 저장·재시도는 12절의 기존 계약을 따른다.
 
 ## 5. 피드백 요청 (담당 미정)
 - 진동 패턴: 근접 강화(P3), 정렬 단진동, 뒤집기 진행 1초 간격, 완료 장진동, 오분류
@@ -517,11 +530,13 @@ A군 Repository는 PR #33의 `2a87cce` 규칙을 사용한다. 아래 조건은 
 - Android 소비 어댑터는 `schema_version == 1`, 파싱 가능한 UTC `generated_at`, 세 엔딩 맵 각각에 정확히 아홉 개의 `EndingId` 키, 모든 카운트에 음이 아닌 정수와 안전한 합산을 요구한다. 저장 확인·미확인 합은 등록 계정 경로 수와 일치해야 하며, 완료 사용자는 등록 계정 수, 총 회차 수, 총 발견 건수를 넘을 수 없다. 회차·발견 맵의 합은 각각 `total_completed_runs`·`total_ending_discoveries`와 일치해야 한다. 엔딩별 고유 발견 수는 완료 사용자 수와 해당 엔딩 회차 수 이하이고 해당 회차 수가 0일 때만 0이다. 저장 확인 발견 수는 전체 발견 수와 저장 확인 사용자 수 이하이고, 그 차이는 저장 미확인 사용자 수 이하이다.
 - Android 운영 공급자는 검증된 `ending_player_counts`를 `Map<EndingId, Long>`으로 변환해 `EndingStatsCalculator.calculateStats(countsByEnding, targetEnding)`에 전달한다. `total_ending_discoveries == 0`이면 공급자가 데이터 없음으로 처리하고 `Success`를 만들지 않는다. 잘못된 응답은 기존 `EndingStatsState.Error`로 처리할 수 있다. 집계는 공급자 경계에서 읽으며 일반 앱에 타 계정의 비공개 문서 접근을 부여하지 않는다.
 - Android 결과·상세·재열람의 `EndingStatsState`가 표현하는 지표는 엔딩별 **고유 플레이어 수**와 전체 엔딩 발견 수 대비 비율이다. 엔딩별 고유 플레이어 수를 분모 집계에 사용하며 완료 회차 수를 대입하지 않는다.
-- A군 `story.EndingStatsAggregate.parse(json)`는 공급받은 JSON을 검증하고 불변 집계와 `hasDiscoveries`를 반환한다. 잘못된 입력은 원문을 포함하지 않는 `EndingStatsAggregate.ValidationException`을 발생시킨다. 공급자가 없으면 `EndingStatsState.Unconnected`, 조회 중이면 `Loading`, 조회·검증 실패는 사용자에게 표시 가능한 고정 메시지로 `Error`를 사용한다. 유효한 집계에 발견 건수가 있으면 `endingPlayerCounts`를 기존 계산기에 전달해 `Success`를 만든다. 현재 UI 상태에는 전용 데이터 없음 타입이 없다. 공급자 연결 시 빈 집계는 통계 수치 없이 표시해야 한다.\n- 운영 통계 공급자는 미연결이며 운영 화면은 `EndingStatsState.Unconnected`를 사용한다. Compose 미리보기 데이터와 JVM 테스트용 합성 fixture는 운영 통계로 표시하지 않는다. 관리자 자격 증명과 다른 계정의 저장·완료 이력은 Android 통계 읽기 경로에 제공하지 않는다.
+- A군 `story.EndingStatsAggregate.parse(json)`는 공급받은 JSON을 검증하고 불변 집계와 `hasDiscoveries`를 반환한다. 잘못된 입력은 원문을 포함하지 않는 `EndingStatsAggregate.ValidationException`을 발생시킨다. 공급자가 없으면 `EndingStatsState.Unconnected`, 조회 중이면 `Loading`, 조회·검증 실패는 사용자에게 표시 가능한 고정 메시지로 `Error`를 사용한다. 유효한 집계에 발견 건수가 있으면 `endingPlayerCounts`를 기존 계산기에 전달해 `Success`를 만든다. 현재 UI 상태에는 전용 데이터 없음 타입이 없다. 공급자 연결 시 빈 집계는 통계 수치 없이 표시해야 한다.
+- 운영 통계 공급자는 미연결이며 운영 화면은 `EndingStatsState.Unconnected`를 사용한다. Compose 미리보기 데이터와 JVM 테스트용 합성 fixture는 운영 통계로 표시하지 않는다. 관리자 자격 증명과 다른 계정의 저장·완료 이력은 Android 통계 읽기 경로에 제공하지 않는다.
+- A군 `EndingStatsFeed(fetchAggregate).load()`는 공급자가 전달한 집계 JSON을 동일 파서로 검증한다. `Available`은 `endingPlayerCounts`만 노출한다. 데이터가 없으면 `NoDiscoveries`, 읽기 또는 검증 실패는 `Failed`를 반환하며 응답 원문이나 예외 메시지는 전달하지 않는다. 코루틴 취소는 호출자에게 전파한다. B군은 집계 전용 공급자가 지정된 경우에만 이 어댑터를 연결한다.
 
 ## 15. 통합 후속 작업과 검증 범위
 
-- 최종 작전의 요청·저장·결과 수신 계약은 구현돼 있다. 운영 `AppNavigation`의 observer는 `null`이고 실제 C군 판정 생산자는 미연결이다. RESET·RELEASE의 실제 판정 구현이 필요하며 기존 DEC-05 조건을 유지한다. SEAL 조작 방식은 미확정이다.
+- 최종 작전의 요청·저장·결과 수신 계약과 C군의 순수 Kotlin RESET·RELEASE·SEAL 판정기는 구현돼 있다. 입력과 결과는 3.1·4.1절 및 DEC-05를 따른다. 운영 `AppNavigation`의 observer는 `null`이며 실제 센서/카메라 생산자와 UI·피드백·저장의 연결은 미완료다. RESET 각도·RELEASE 회전 부호와 SEAL 눈 감기 조건의 실기기 검증도 남아 있다.
 - PR #47 위치 화면과 Settings 복귀 처리, PR #48 날씨 화면과 홈 카드 진입을 사용한다. 두 화면의 결과는 현재 Ready 계정과 활성 회차에 귀속된 어댑터로 전달한다. 위치 화면의 사용자 진입점과 해금 조건은 후속 협의 범위다.
 - A군 후속 메시지 ACK의 워커는 계정·회차를 검사하고, 확정 ACK API는 화면 토큰도 검사한다. 같은 메시지의 미확정 후보만 재시도하며 다른 메시지·진행 후보는 `PENDING_SAVE`로 거절한다. `Committed` 이전의 낙관적 큐 제거는 저장 성공이 아니다. B군 `MessageDisplayStateHolder`의 확정 ACK API 및 화면 토큰 연결은 남아 있다. 도감의 로딩·저장 오류 안내도 미해결이다.
 - 결과 애니메이션 상태는 현재 엔딩 ID와 재열람 여부를 키로 사용한다. 같은 엔딩의 서로 다른 회차에서 애니메이션 상태가 독립적인지는 미검증이다.
