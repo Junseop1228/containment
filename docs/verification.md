@@ -18,6 +18,8 @@
 | TASK-A-FINAL-22A / 위치·날씨 과제 연결 | 2026-12-01 | f0ce9f6 + f5f7f44 미커밋 병합 | Windows JVM | Settings 복귀, 날씨 판정, 늦은 과제 결과·재시도 | 조회·판정 흐름 보존, 현재 계정·활성 회차에만 결과 확정 | 상태 홀더와 AccountOptionalTaskEventSink 테스트 포함 전체 JVM 통과 | JVM PASS / 실기기 TODO(user) | 홈 날씨 카드 진입 및 Settings 복귀를 테스트 기기에서 확인. 위치 사용자 진입점은 미정 |
 | TASK-A-FINAL-25 / 영구 근거·숨은 엔딩 | 2026-12-01 | 3631715 + 작업 트리 v7 | Windows JVM | 계정 전환, 재실행, 새 회차, 중복, 쓰기 실패, v6·v7 직렬화, 세 숨은 엔딩 | 확정된 날씨·외부 근거만 계정에 유지, 위치 초기화, 이력 보존 | 대상 JVM 61개, 전체 403개 통과 및 Debug APK 성공 | JVM·빌드 PASS / 실기기 TODO(user) | B군 선택 UI·C군 검증 QR·물리 판정 연결 후 별도 테스트 저장에서 확인 |
 | TASK-A-FINAL-25 / 백업 규칙 v6·v7 | 2026-12-01 | 3631715 + 작업 트리 v7 | 로컬 Firebase Emulator | 소유자 업그레이드·확장, 타계정 접근, 형식 오류, 근거 삭제 및 다운그레이드 | 소유자만 정상 전환, 이력·근거 보존 | demo-containment-users 규칙 검사 31개 통과 | Emulator PASS | 운영 배포와 실계정 백업 확인 TODO(user) |
+| TASK-A-FINAL-26 / 집계 공급자·게시 | 2026-12-01 | 7e62ad0 + 작업 트리 | Windows JVM·Node | 정상·빈·미게시·잘못된 문서, 권한·네트워크 오류, 게시 전제조건 | 집계만 표시·게시, 실패는 고정 상태 | 대상 JVM 63개, 전체 JVM 427개, Node 11개 통과. Debug APK 성공 | PASS / 운영 TODO(user) | 승인 후 게시하고 화면 연결에서 실제 계정 조회 확인 |
+| TASK-A-FINAL-26 / 집계·백업 규칙 | 2026-12-01 | 7e62ad0 + 작업 트리 | 로컬 Firestore Emulator | 비익명 사용자 단건 읽기, 익명·쓰기·목록 거절, 잘못된 필드 및 타 계정 데이터 거절, v6→v7 | 집계만 읽기 허용, 기존 소유권 보존 | firebase.json으로 운영용 규칙을 로드한 demo 프로젝트에서 47개 검사 통과 | Emulator PASS / 운영 TODO(user) | 규칙 적용 후 별도 테스트 계정의 백업과 집계 읽기 확인 |
 | TASK-A-FINAL-24 / 계약 14절 | 2026-12-01 | 3631715 + 로컬 통계 응답 어댑터 | Windows JVM | v1 정상·빈·잘못된 집계, 읽기 실패 후 재시도, 취소 | 고유 플레이어 수만 전달, 빈 집계와 실패 구분, 취소 전파 | EndingStatsFeedTest 5개 포함 대상 JVM 43개 통과 | JVM PASS / 운영 TODO(user) | 승인된 집계 URL 연결 후 결과·상세·재열람 화면에서 정상·빈 집계 및 오류 확인 |
 
 ## 센서 실험 기록 (TASK-C1-01)

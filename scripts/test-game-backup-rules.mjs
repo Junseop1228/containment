@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 
 const project = 'demo-containment-users';
 const firestoreHost = process.env.FIRESTORE_EMULATOR_HOST;
@@ -123,4 +124,32 @@ await commit(owner.token, 403, 'v7 cannot downgrade to v6', currentWrite(4, 4));
 await get(current, other.token, 403, 'v7 evidence remains private');
 await commit(owner.token, 200, 'Owner adds verified evidence to the v7 payload',
   currentWrite(4, 4, 'active', { ...v7, account_evidence: { ...v7.account_evidence, other_record_linked: true } }));
-console.log(`Game backup security rules: ${checks} checks passed.`);
+const summary = 'public_stats/ending_summary';
+const aggregate = JSON.parse(readFileSync(
+  new URL('../app/src/test/resources/ending-stats-v1-synthetic.json', import.meta.url),
+  'utf8',
+));
+aggregate.generated_at = new Date(aggregate.generated_at).toISOString();
+const summaryWrite = data => ({ update: { name: `${database}/${summary}`, fields: fields(data) } });
+
+await get(summary, owner.token, 404, 'Signed-in client can distinguish an unpublished aggregate');
+await commit(owner.token, 403, 'Client cannot create aggregate', summaryWrite(aggregate));
+await commit('owner', 200, 'Emulator administrator publishes aggregate', summaryWrite(aggregate));
+await get(summary, owner.token, 200, 'Signed-in owner can read the global aggregate');
+await get(summary, other.token, 200, 'Second account can read the same aggregate');
+await get(summary, null, 403, 'Signed-out client cannot read aggregate');
+await get(summary, guest.token, 403, 'Anonymous client cannot read aggregate');
+await check('/public_stats', owner.token, 403, 'Client cannot list statistics collection');
+await commit(owner.token, 403, 'Client cannot overwrite aggregate', summaryWrite(aggregate));
+await commit(owner.token, 403, 'Client cannot delete aggregate', { delete: `${database}/${summary}` });
+await get(current, other.token, 403, 'Aggregate access does not grant access to another account backup');
+await get(history('run-a'), other.token, 403, 'Aggregate access does not grant access to another account history');
+await commit('owner', 200, 'Emulator administrator seeds malformed document',
+  summaryWrite({ ...aggregate, user_id: 'never-visible' }));
+await get(summary, owner.token, 403, 'Client cannot read a document with a non-aggregate field');
+await commit('owner', 200, 'Emulator administrator seeds malformed ending counts', summaryWrite({
+  ...aggregate, ending_player_counts: { ...aggregate.ending_player_counts, CLEAN_SLATE: 'private-value' },
+}));
+await get(summary, owner.token, 403, 'Client cannot read a document with a noninteger ending count');
+
+console.log(`Game backup and aggregate security rules: ${checks} checks passed.`);

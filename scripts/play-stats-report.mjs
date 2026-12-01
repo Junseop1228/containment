@@ -1,9 +1,9 @@
 // Wire IDs from story.EndingId. The statistics tests check this list against Kotlin.
-const endingIds = [
+export const endingIds = Object.freeze([
   'CLEAN_SLATE', 'LAST_WORDS', 'RESIDUAL_SIGNAL',
   'TAKEOVER', 'OPEN_DOOR', 'MUTUAL_AGREEMENT',
   'SEALED_ARCHIVE', 'THE_WITNESS', 'BROKEN_PROTOCOL',
-];
+]);
 
 async function list(get, path, showMissing = false) {
   const documents = [];
