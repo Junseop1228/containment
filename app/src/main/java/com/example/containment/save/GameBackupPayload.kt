@@ -16,6 +16,14 @@ internal data class BackupSource(val userId: String, val localOwnerId: String, v
 /** Wire fields for backup schema 1. Server-managed fields are added by the transport. */
 internal class GameBackupPayload(source: BackupSource, snapshot: RunProgress) {
     private val stored = RunProgressMapping.store(snapshot)
+    private val evidence = stored.accountEvidence
+    // Preserve the v6 wire shape and digest for in-flight requests from older app versions.
+    private val accountFields = if (evidence.weatherClueOwned || evidence.otherRecordLinked) {
+        mapOf("account_evidence" to mapOf(
+            "weather_clue" to evidence.weatherClueOwned,
+            "other_record_linked" to evidence.otherRecordLinked,
+        ))
+    } else emptyMap()
     private val identity = mapOf(
         "user_id" to source.userId,
         "local_owner_id" to source.localOwnerId,
@@ -28,14 +36,14 @@ internal class GameBackupPayload(source: BackupSource, snapshot: RunProgress) {
 
     val current: Map<String, Any?> = identity + mapOf(
         "source_id" to source.sourceId,
-        "local_schema_version" to stored.schemaVersion.toLong(),
+        "local_schema_version" to if (accountFields.isEmpty()) 6L else 7L,
         "local_revision" to stored.revision,
         "current_run_id" to snapshot.currentFacts.runId,
         "current_state" to if (stored.activeRun != null) "active" else "completed",
         "last_start" to stored.lastStart?.let {
             mapOf("request_id" to it.requestId, "expected_run_id" to it.expectedRunId, "new_run_id" to it.newRunId)
         },
-    ) + (stored.activeRun?.let { mapOf("active_facts" to it.backupFields()) }
+    ) + accountFields + (stored.activeRun?.let { mapOf("active_facts" to it.backupFields()) }
         ?: mapOf("completed_run_id" to checkNotNull(stored.completedRunReference)))
 
     val history: Map<String, Map<String, Any?>> = stored.completedRuns.associate { run ->

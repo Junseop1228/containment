@@ -63,9 +63,14 @@ class RunProgress(
     completedRuns: Map<String, CompletedRun> = emptyMap(),
     val revision: Long = 0,
     val lastStart: RunStartReceipt? = null,
+    val accountEvidence: AccountEndingConditions = AccountEndingConditions(),
 ) {
     val completedRuns: Map<String, CompletedRun> =
         Collections.unmodifiableMap(LinkedHashMap(completedRuns))
+
+    /** Eligibility for a new choice uses the account ledger, not legacy run evidence. */
+    internal fun specialChoiceConditions(): EndingConditions =
+        currentFacts.endingConditions().copy(account = accountEvidence)
 
     val currentFacts: RunFacts
         get() = when (val run = current) {

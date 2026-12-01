@@ -1,5 +1,6 @@
 package com.example.containment.save
 
+import com.example.containment.judge.OptionalTaskEvent
 import com.example.containment.story.ChatScore
 import com.example.containment.story.ChoiceId
 import com.example.containment.story.CurrentRun
@@ -8,6 +9,7 @@ import com.example.containment.story.FinalChoice
 import com.example.containment.story.RunCommand
 import com.example.containment.story.RunCommandRejection
 import com.example.containment.story.RunCommandResult
+import com.example.containment.story.RunProgressMapping
 import com.example.containment.story.SpecialChoice
 import com.example.containment.story.VerifiedRunCondition
 import com.example.containment.story.playThroughRequiredRecordsAndChoices
@@ -44,7 +46,7 @@ class EndingReachabilityTest {
             val choice = RunCommand.Special(it, SpecialChoice.AGREE_MUTUAL_TERMS)
             assertIneligible(choice)
             confirmTask(OptionalRunTask.LOCATION)
-            commit(choice)
+            confirmSpecial(choice)
         }
     }
 
@@ -52,23 +54,30 @@ class EndingReachabilityTest {
         verifyEnding("BAACA", FinalChoice.SEAL, ChatScore(7, 8), EndingId.BROKEN_PROTOCOL) {
             val choice = RunCommand.Special(it, SpecialChoice.LEAVE_EXTERNAL_EVIDENCE)
             assertIneligible(choice)
-            // Deliver verified evidence at the existing boundary without pretending to run the external feature.
             commit(RunCommand.ConfirmCondition(it, VerifiedRunCondition.OTHER_RECORD_LINKED))
-            commit(choice)
+            assertIneligible(choice)
+            val request = checkNotNull(saves.beginOptionalTask(ready, OptionalRunTask.EXTERNAL_RECORD))
+            val event = OptionalTaskEvent.ExternalRecordLinked("verified-peer")
+            assertTrue(saves.confirmVerifiedExternalRecord(request, event) { true } is RunCommandResult.Committed)
+            confirmSpecial(choice)
         }
     }
 
     @Test fun cleanSlateEarnedInTheFirstRunUnlocksResidualSignalInTheNext() = scenario {
         val firstId = runId()
-        verifyEnding("CAAAA", FinalChoice.RESET, ChatScore(6, 10), EndingId.CLEAN_SLATE)
+        verifyEnding("CAAAA", FinalChoice.RESET, ChatScore(6, 10), EndingId.CLEAN_SLATE) {
+            confirmTask(OptionalRunTask.WEATHER)
+            assertIneligible(RunCommand.Special(it, SpecialChoice.LEAVE_TRACE))
+        }
+        val archived = RunProgressMapping.store(ready.repository.restoreCommittedRun()).completedRuns.single()
         commit(RunCommand.Start("next-request", firstId, "second-run"))
         verifyEnding("AAAAA", FinalChoice.RESET, ChatScore(7, 10), EndingId.RESIDUAL_SIGNAL) {
             val trace = RunCommand.Special(it, SpecialChoice.LEAVE_TRACE)
-            assertIneligible(trace)
-            confirmTask(OptionalRunTask.WEATHER)
-            commit(trace)
+            confirmSpecial(trace)
         }
-        assertEquals(setOf(firstId, "second-run"), ready.repository.restoreCommittedRun().completedRuns.keys)
+        val completed = RunProgressMapping.store(ready.repository.restoreCommittedRun()).completedRuns
+        assertEquals(setOf(firstId, "second-run"), completed.map { it.facts.runId }.toSet())
+        assertEquals(archived, completed.single { it.facts.runId == firstId })
     }
 
     private fun scenario(block: suspend Playthrough.() -> Unit) = runBlocking {
@@ -88,6 +97,12 @@ class EndingReachabilityTest {
 
         suspend fun commit(command: RunCommand) {
             assertTrue(ready.repository.execute(command) is RunCommandResult.Committed)
+        }
+
+        suspend fun confirmSpecial(command: RunCommand.Special) {
+            assertTrue(command.choice in checkNotNull(saves.specialChoices(ready, command.expectedRunId)).available)
+            assertTrue(saves.submitSpecialChoice(ready, command) is RunCommandResult.Committed)
+            assertTrue(command.choice in checkNotNull(saves.specialChoices(ready, command.expectedRunId)).confirmed)
         }
 
         suspend fun assertIneligible(command: RunCommand.Special) {

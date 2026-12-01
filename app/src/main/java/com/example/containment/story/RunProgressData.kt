@@ -39,10 +39,11 @@ data class RunProgressData(
     val completedRuns: List<StoredCompletedRun> = emptyList(),
     val revision: Long = 0,
     val lastStart: RunStartReceipt? = null,
+    val accountEvidence: AccountEndingConditions = AccountEndingConditions(),
 ) {
     companion object {
         /** Active binary format; v2 preparation payloads remain readable. */
-        const val SCHEMA_VERSION = 6
+        const val SCHEMA_VERSION = 7
     }
 }
 
@@ -139,6 +140,9 @@ object RunProgressMapping {
         if (data.schemaVersion < 6 && (data.activeRun?.let { it.p3Completed || it.thirdRecordViewed } == true ||
                 data.completedRuns.any { it.facts.p3Completed || it.facts.thirdRecordViewed })
         ) invalid(RunDataError.INVALID_PROGRESS)
+        if (data.schemaVersion < 7 && data.accountEvidence != AccountEndingConditions()) {
+            invalid(RunDataError.INVALID_PROGRESS)
+        }
         id(data.localOwnerId)
         if ((data.activeRun == null) == (data.completedRunReference == null)) {
             invalid(RunDataError.INVALID_REFERENCE)
@@ -177,7 +181,14 @@ object RunProgressMapping {
                 invalid(RunDataError.INVALID_REFERENCE)
             }
         }
-        return RunProgress(LocalRunOwner(data.localOwnerId), current, completed, data.revision, data.lastStart)
+        val progress = RunProgress(
+            LocalRunOwner(data.localOwnerId), current, completed, data.revision, data.lastStart, data.accountEvidence,
+        )
+        val runEvidence = progress.currentFacts.evidence
+        if (data.accountEvidence.weatherClueOwned && !runEvidence.weatherClue ||
+            data.accountEvidence.otherRecordLinked && !runEvidence.otherRecordLinked
+        ) invalid(RunDataError.INVALID_PROGRESS)
+        return progress
     }
 
     private fun storeFacts(facts: RunFacts) = StoredRunFacts(
@@ -206,6 +217,7 @@ object RunProgressMapping {
             localOwnerId = progress.owner.id,
             revision = progress.revision,
             lastStart = progress.lastStart,
+            accountEvidence = progress.accountEvidence,
             activeRun = (progress.current as? CurrentRun.Active)?.let { storeFacts(it.facts) },
             completedRunReference = (progress.current as? CurrentRun.Completed)?.runId,
             completedRuns = progress.completedRuns.entries.sortedBy { it.key }.map { (key, value) ->

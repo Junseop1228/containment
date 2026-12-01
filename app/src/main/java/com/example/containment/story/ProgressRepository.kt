@@ -170,9 +170,10 @@ class ProgressRepository(
         before: RunProgress, current: CurrentRun = before.current,
         archive: Map<String, CompletedRun> = before.completedRuns,
         receipt: RunStartReceipt? = before.lastStart,
+        accountEvidence: AccountEndingConditions = before.accountEvidence,
     ): RunProgress {
         require(before.revision < Long.MAX_VALUE)
-        return RunProgress(before.owner, current, archive, before.revision + 1, receipt)
+        return RunProgress(before.owner, current, archive, before.revision + 1, receipt, accountEvidence)
     }
 
     private suspend fun begin(
@@ -405,6 +406,10 @@ class ProgressRepository(
             val next = RunFacts(
                 command.newRunId,
                 runStartHistory = RunStartHistory(before.completedRuns.values.map { it.ending }.toSet()),
+                evidence = RunEvidence(
+                    weatherClue = before.accountEvidence.weatherClueOwned,
+                    otherRecordLinked = before.accountEvidence.otherRecordLinked,
+                ),
             )
             val receipt = RunStartReceipt(command.requestId, command.expectedRunId, command.newRunId)
             return begin(command, revised(before, CurrentRun.Active(next), receipt = receipt), PendingOperation.RUN_COMMAND)
@@ -432,10 +437,29 @@ class ProgressRepository(
                     }
                 }
             }
-            is RunCommand.Special -> when (val result = facts.record.confirmSpecial(command.choice, facts.endingConditions())) {
-                is ChatChoiceResult.Applied -> next = facts.copy(record = result.record)
-                ChatChoiceResult.IgnoredDuplicate -> return RunCommandResult.Committed(before, true)
-                is ChatChoiceResult.Rejected -> return reject(RunCommandRejection.PREREQUISITES)
+            is RunCommand.Special -> {
+                // Previously confirmed legacy choices remain valid, with their original run facts.
+                if (command.choice in facts.record.specialChoices) return RunCommandResult.Committed(before, true)
+                when (val result = facts.record.confirmSpecial(command.choice, before.specialChoiceConditions())) {
+                    is ChatChoiceResult.Applied -> next = facts.copy(record = result.record)
+                    ChatChoiceResult.IgnoredDuplicate -> return RunCommandResult.Committed(before, true)
+                    is ChatChoiceResult.Rejected -> return reject(RunCommandRejection.PREREQUISITES)
+                }
+            }
+            is ConfirmAccountEvidence -> {
+                val previous = before.accountEvidence
+                val accountEvidence = when (command.condition) {
+                    VerifiedRunCondition.WEATHER_CLUE -> previous.copy(weatherClueOwned = true)
+                    VerifiedRunCondition.OTHER_RECORD_LINKED -> previous.copy(otherRecordLinked = true)
+                    else -> return reject(RunCommandRejection.INVALID_REQUEST)
+                }
+                if (accountEvidence == previous) return RunCommandResult.Committed(before, true)
+                val evidence = facts.evidence.copy(
+                    weatherClue = accountEvidence.weatherClueOwned || facts.evidence.weatherClue,
+                    otherRecordLinked = accountEvidence.otherRecordLinked || facts.evidence.otherRecordLinked,
+                )
+                val current = CurrentRun.Active(facts.copy(evidence = evidence))
+                return begin(command, revised(before, current, accountEvidence = accountEvidence), PendingOperation.RUN_COMMAND)
             }
             is RunCommand.ConfirmCondition -> {
                 if (command.condition == VerifiedRunCondition.REQUIRED_PROGRESS &&

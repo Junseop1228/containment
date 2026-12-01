@@ -5,11 +5,15 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.byteArrayPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.example.containment.judge.OptionalTaskEvent
+import com.example.containment.story.AccountEndingConditions
+import com.example.containment.story.ConfirmAccountEvidence
 import com.example.containment.story.CurrentRun
 import com.example.containment.story.DataStoreProgressStorage
 import com.example.containment.story.DialogueAccess
 import com.example.containment.story.DialogueAccessRules
 import com.example.containment.story.DialogueId
+import com.example.containment.story.EndingRules
 import com.example.containment.story.FinalChoice
 import com.example.containment.story.InitializationState
 import com.example.containment.story.LocalRunOwner
@@ -20,6 +24,7 @@ import com.example.containment.story.RunCommand
 import com.example.containment.story.RunCommandRejection
 import com.example.containment.story.RunCommandResult
 import com.example.containment.story.RunProgressCodec
+import com.example.containment.story.SpecialChoice
 import com.example.containment.story.VerifiedRunCondition
 import java.io.File
 import java.io.IOException
@@ -38,6 +43,11 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 data class SaveSession(val uid: String, val development: Boolean)
+
+data class SpecialChoiceAvailability(
+    val available: Set<SpecialChoice>,
+    val confirmed: Set<SpecialChoice>,
+)
 
 enum class OptionalRunTask(internal val condition: VerifiedRunCondition) {
     LOCATION(VerifiedRunCondition.LOCATION_TASK),
@@ -213,12 +223,35 @@ class AccountLocalSaves(
         executeForCurrentRun(ready, command)
     }
 
+    /** Reads the active run's committed special choices and currently available options. */
+    fun specialChoices(ready: AccountSaveState.Ready, runId: String): SpecialChoiceAvailability? {
+        if (!isCurrent(ready) || ready.repository.initializationState.value !is InitializationState.Ready) return null
+        val progress = ready.repository.runProgress.value ?: return null
+        val facts = (progress.current as? CurrentRun.Active)?.facts ?: return null
+        if (facts.runId != runId) return null
+        val confirmed = facts.record.specialChoices
+        val conditions = progress.specialChoiceConditions()
+        val available = SpecialChoice.entries.filterTo(mutableSetOf()) {
+            it !in confirmed && EndingRules.specialAllowed(it, facts.record, conditions)
+        }
+        return SpecialChoiceAvailability(available, confirmed)
+    }
+
+    suspend fun submitSpecialChoice(
+        ready: AccountSaveState.Ready,
+        command: RunCommand.Special,
+    ): RunCommandResult = mutex.withLock {
+        executeForCurrentRun(ready, command)
+    }
+
     /** Binds an optional task to the exact Ready session and active run that started it. */
     suspend fun beginOptionalTask(
         ready: AccountSaveState.Ready,
         task: OptionalRunTask,
     ): OptionalRunTaskRequest? = mutex.withLock {
-        if (!isCurrent(ready)) return@withLock null
+        if (!isCurrent(ready) || (ready.session.development && task == OptionalRunTask.EXTERNAL_RECORD)) {
+            return@withLock null
+        }
         val current = ready.repository.runProgress.value?.current as? CurrentRun.Active ?: return@withLock null
         OptionalRunTaskRequest(ready, current.facts.runId, task)
     }
@@ -230,12 +263,36 @@ class AccountLocalSaves(
     internal suspend fun confirmOptionalTask(
         request: OptionalRunTaskRequest,
         isEntryCurrent: () -> Boolean,
+    ): RunCommandResult {
+        if (request.task == OptionalRunTask.EXTERNAL_RECORD) {
+            return RunCommandResult.Rejected(RunCommandRejection.INVALID_REQUEST)
+        }
+        return commitOptionalTask(request, isEntryCurrent)
+    }
+
+    /** Accepts only C's successful external-record event for the original request. */
+    internal suspend fun confirmVerifiedExternalRecord(
+        request: OptionalRunTaskRequest,
+        event: OptionalTaskEvent.ExternalRecordLinked,
+        isEntryCurrent: () -> Boolean,
+    ): RunCommandResult {
+        if (request.task != OptionalRunTask.EXTERNAL_RECORD || request.ready.session.development ||
+            event.otherUid.isBlank() || event.otherUid == request.ready.session.uid
+        ) return RunCommandResult.Rejected(RunCommandRejection.INVALID_REQUEST)
+        return commitOptionalTask(request, isEntryCurrent)
+    }
+
+    private suspend fun commitOptionalTask(
+        request: OptionalRunTaskRequest,
+        isEntryCurrent: () -> Boolean,
     ): RunCommandResult = mutex.withLock {
-        executeForCurrentRun(
-            request.ready,
-            RunCommand.ConfirmCondition(request.runId, request.task.condition),
-            isEntryCurrent,
-        )
+        val condition = request.task.condition
+        val command = if (!request.ready.session.development && request.task != OptionalRunTask.LOCATION) {
+            ConfirmAccountEvidence(request.runId, condition)
+        } else {
+            RunCommand.ConfirmCondition(request.runId, condition)
+        }
+        executeForCurrentRun(request.ready, command, isEntryCurrent)
     }
 
     internal fun isOptionalTaskCurrent(request: OptionalRunTaskRequest): Boolean =
@@ -300,6 +357,7 @@ class AccountLocalSaves(
         val pending = bindings[transfer]
         if (claimedBy == session.uid && pending != null) {
             val imported = RunProgressCodec.decode(pending)
+            if (imported.accountEvidence != AccountEndingConditions()) throw ProgressStorageConflictException()
             account.storage.installIfEmpty(imported)
             finishTransfer(ownerKey, imported.owner.id)
         } else if (claimedBy == null && expectedOwner == null) {
@@ -310,7 +368,9 @@ class AccountLocalSaves(
                 guest.close()
             }
             if (snapshot != null) {
-                if (existing != null) return AccountSaveState.Conflict
+                if (existing != null || snapshot.accountEvidence != AccountEndingConditions()) {
+                    return AccountSaveState.Conflict
+                }
                 if (!consent) return AccountSaveState.ConsentRequired(session, newId())
                 val payload = RunProgressCodec.encode(snapshot)
                 // Reserve the guest for this UID before touching the destination.

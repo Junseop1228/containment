@@ -24,6 +24,7 @@ function encode(value) {
   if (value === null) return { nullValue: null };
   if (typeof value === 'string') return { stringValue: value };
   if (typeof value === 'number') return { integerValue: String(value) };
+  if (typeof value === 'boolean') return { booleanValue: value };
   return { mapValue: { fields: fields(value) } };
 }
 
@@ -109,4 +110,17 @@ assert.equal(saved.fields.completed_run_id.stringValue, 'run-a');
 const archived = await get(history('run-a'), owner.token, 200, 'Owner reads immutable history');
 assert.equal(archived.fields.ending_id.stringValue, 'LAST_WORDS');
 await get(history('run-b'), owner.token, 404, 'Stale commit left no partial history');
+const v7 = { local_schema_version: 7, account_evidence: { weather_clue: true, other_record_linked: false } };
+await commit(owner.token, 403, 'v7 evidence requires both flags',
+  currentWrite(3, 3, 'active', { ...v7, account_evidence: { weather_clue: true } }));
+await commit(owner.token, 403, 'v7 rejects non-boolean evidence',
+  currentWrite(3, 3, 'active', { ...v7, account_evidence: { ...v7.account_evidence, weather_clue: 'true' } }));
+await commit(other.token, 403, 'v7 owner binding preserved', currentWrite(3, 3, 'active', v7));
+await commit(owner.token, 200, 'Owner upgrades v6 current to v7', currentWrite(3, 3, 'active', v7));
+await commit(owner.token, 403, 'v7 cannot drop permanent weather evidence',
+  currentWrite(4, 4, 'active', { ...v7, account_evidence: { weather_clue: false, other_record_linked: true } }));
+await commit(owner.token, 403, 'v7 cannot downgrade to v6', currentWrite(4, 4));
+await get(current, other.token, 403, 'v7 evidence remains private');
+await commit(owner.token, 200, 'Owner adds verified evidence to the v7 payload',
+  currentWrite(4, 4, 'active', { ...v7, account_evidence: { ...v7.account_evidence, other_record_linked: true } }));
 console.log(`Game backup security rules: ${checks} checks passed.`);
