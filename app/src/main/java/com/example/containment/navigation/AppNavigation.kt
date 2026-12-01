@@ -749,6 +749,13 @@ private fun ActualNavHost(
                         navController.navigate(Routes.TASK_WEATHER) { launchSingleTop = true }
                     }
                 },
+                onOpenLocationTask = {
+                    if (isCurrentGameplayEntry(homeEntry, screenRunId) &&
+                        committedGameplayRun(screenRunId) != null
+                    ) safeNavigate {
+                        navController.navigate(Routes.TASK_LOCATION) { launchSingleTop = true }
+                    }
+                },
                 onDismissNotification = { firstMessage = firstMessage.dismissBanner() },
                 onOpenNotification = {
                     if (isCurrentGameplayEntry(homeEntry, screenRunId)) safeNavigate {

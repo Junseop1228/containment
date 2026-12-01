@@ -23,7 +23,7 @@
 | `recorder_detail/{recordingId}` | 녹음 파일 상세/재생 화면 (`RecorderDetailScreen`) | `recordingId` (String) | 예: `rec_01` |
 | `gallery` | 갤러리 앱 목록 화면 (`GalleryListScreen`) | 없음 | 가상 OS 갤러리 추억 회상 (P3 연동) |
 | `gallery_detail/{photoId}` | 사진 상세 화면 (`GalleryDetailScreen`) | `photoId` (String) | 예: `photo_01` |
-| `task/location` | 위치 과제 화면 (`LocationTaskScreen`) | 없음 | 진입점은 B군과 협의 예정 |
+| `task/location` | 위치 과제 화면 (`LocationTaskScreen`) | 없음 | 진입점은 홈 화면의 Maps 아이콘 (`HomeScreen`). 현재 계정의 저장이 준비·확정된 활성 회차에서 홈 화면이 RESUMED일 때만 진입하며 별도 퍼즐 해금 조건 없음. 아이콘 탭 자체는 위치 권한 요청이나 위치 조회를 시작하지 않음 |
 | `task/weather` | 날씨 과제 화면 (`WeatherTaskScreen`) | 없음 | 진입점은 홈 날씨 카드이며, 화면 진입 시 보관한 `runId` 기준으로 판정 결과 전달 |
 | `record_detail/{recordId}` | 해금 기록 상세 화면 | `recordId` (String) | 예: `CR-9092-B` |
 | `final_choice` | 최종 선택 화면 (`FinalChoiceScreen`) | 없음 | 현재 계정과 활성 회차의 필수 진행이 확정된 경우 RESET / RELEASE / SEAL 선택 제공 |
@@ -33,7 +33,7 @@
 | `ending_detail/{endingId}` | 엔딩 상세 (`EndingDetailScreen`) | `endingId` (String, 예: `"CLEAN_SLATE"`) | 발견한 엔딩의 아트·서사와 읽기 전용 Replay Ending |
 
 - 경로 생성 헬퍼는 `Routes.messagesDetail(conversationId)`, `recorderDetail(recordingId)`, `galleryDetail(photoId)`, `recordDetail(recordId)`, `endingResult(runId)`, `endingDetail(endingId)`다. 결과 헬퍼는 run ID를 URI 인코딩한다. 작전의 방향은 요청 객체에 있다.
-- P4와 QR 스캔 경로는 현재 Navigation에 등록되지 않았다. 위치 화면 진입 위치와 해금 조건은 B·C군 협의 후 확정한다.
+- P4와 QR 스캔 경로는 현재 Navigation에 등록되지 않았다. 위치 화면 진입점은 홈 화면 Maps 아이콘으로 확정되었으며, 저장이 준비·확정된 활성 회차에서 홈 화면이 RESUMED일 때 별도 퍼즐 해금 조건 없이 이동할 수 있다.
 
 ### 1.2 뒤로가기, 진입 목적 구분 및 게임 속 홈 이동 규칙 (Backstack & App Entry Rules)
 - **메시지 앱 진입 목적 및 경로 구분**:
@@ -554,7 +554,7 @@ node scripts/play-stats-prod.mjs --project $releaseProject --publish
 ## 15. 통합 후속 작업과 검증 범위
 
 - 최종 작전의 요청·저장·결과 수신 계약과 C군의 순수 Kotlin RESET·RELEASE·SEAL 판정기는 구현돼 있다. 입력과 결과는 3.1·4.1절 및 DEC-05를 따른다. 운영 `AppNavigation`의 observer는 `null`이며 실제 센서/카메라 생산자와 UI·피드백·저장의 연결은 미완료다. RESET 각도·RELEASE 회전 부호와 SEAL 눈 감기 조건의 실기기 검증도 남아 있다.
-- PR #47 위치 화면과 Settings 복귀 처리, PR #48 날씨 화면과 홈 카드 진입을 사용한다. 두 화면의 결과는 현재 Ready 계정과 활성 회차에 귀속된 어댑터로 전달한다. 위치 화면의 사용자 진입점과 해금 조건은 후속 협의 범위다.
+- PR #47 위치 화면과 Settings 복귀 처리, PR #48 날씨 화면과 홈 카드 진입을 사용한다. 두 화면의 결과는 현재 Ready 계정과 활성 회차에 귀속된 어댑터로 전달한다. 위치 화면의 사용자 진입점은 홈 화면 Maps 아이콘으로 연결되었으며, 활성 회차에서 별도 퍼즐 해금 조건 없이 항상 진입할 수 있다.
 - A군 후속 메시지 ACK의 워커는 계정·회차를 검사하고, 확정 ACK API는 화면 토큰도 검사한다. 같은 메시지의 미확정 후보만 재시도하며 다른 메시지·진행 후보는 `PENDING_SAVE`로 거절한다. `Committed` 이전의 낙관적 큐 제거는 저장 성공이 아니다. B군 `MessageDisplayStateHolder`의 확정 ACK API 및 화면 토큰 연결은 남아 있다. 도감의 로딩·저장 오류 안내도 미해결이다.
 - 결과 애니메이션 상태는 현재 엔딩 ID와 재열람 여부를 키로 사용한다. 같은 엔딩의 서로 다른 회차에서 애니메이션 상태가 독립적인지는 미검증이다.
 - 날씨 과제의 오늘 목표 기온, 사용자 확인과 일치 판정은 TASK-C5-03과 DEC-10을 따른다. HOME 날씨 카드의 조회·새로고침은 과제 저장을 호출하지 않는다. GPS·위치 권한·날씨 API의 실기기 검증은 남아 있다. QR·외부 기록의 실제 검증 구현은 미확인이다.

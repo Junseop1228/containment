@@ -60,6 +60,14 @@
 - AC-B1-08-03: `DialogueAccessRules.status`와 `RunCommand.Choose`를 연동하여 D1–D5 해금 규칙을 준수한다 (D3–D5 임의 해금 금지). 이미 확정된 대화는 화면 재진입 및 앱 재실행 후에도 오른쪽 사용자 말풍선으로 복원하고 선택 패널을 재표시하지 않는다.
 - AC-B1-08-04: 선택지나 새 메시지 등장 시 최신 대화를 볼 수 있도록 하단으로 스크롤하되, 사용자가 이전 대화 이력을 읽는 중에는 강제로 이동시키지 않는다. 기존 뒤로가기 및 홈 이동 동작을 유지한다.
 
+### TASK-B1-09 홈 Maps 아이콘 및 위치 과제 진입점 연결
+- 범위: `ui/screens/HomeScreen.kt`, `ui/screens/FirstContactScreen.kt`, `navigation/AppNavigation.kt`, `docs/tasks/B.md`, `docs/spec/contracts.md`, `DESIGN.md`.
+- 내용: `HomeScreen`의 기능 없는 Settings 아이콘을 Maps(지도/위치 핀 아이콘)로 교체하고, 누를 때 `Routes.TASK_LOCATION` 경로로 이동하는 진입점을 연결한다.
+- AC-B1-09-01: `HomeScreen`에서 기존 Settings 아이콘 자리에 Maps 라벨과 One UI 스타일의 지도/위치 핀 아이콘을 표시한다. 기존 홈 아이콘의 크기(60dp x 60dp), 간격, 텍스트 스타일(11sp)을 유지한다.
+- AC-B1-09-02: 홈 화면이 RESUMED 상태이고 활성 회차가 존재할 때만 Maps 아이콘 탭 시 `Routes.TASK_LOCATION`으로 이동한다. `safeNavigate`와 `launchSingleTop = true` 패턴으로 연속 탭 및 중복 진입을 차단한다. 별도 퍼즐 해금 조건 없이 항상 접근 가능하다.
+- AC-B1-09-03: Maps 아이콘을 누르는 것만으로는 위치 권한 요청이나 위치 조회를 시작하지 않으며, 기존 위치 과제 화면(`LocationTaskScreen`)의 판정, 권한, 저장, 뒤로가기 동작을 유지한다.
+- 검증: `NavigationTest` 단위 테스트, HomeScreen Compose Preview, debug 빌드.
+
 ## B2 퍼즐 화면·Lottie
 - TASK-B2-01 공통 퍼즐 틀 / B2-02 P1 화면 / B2-03 P2 모스부호 화면 및 P3 조도센서 빛 해독 화면 (`docs/spec/p3-light-puzzle.md`) / B2-04 P4 화면 / B2-05 Lottie 연출 / B2-06 힌트·대체 표시 검증
 - AC-B2-01 상태 주입 시 대응 표시, 중단 이벤트 전달
