@@ -53,7 +53,8 @@ data class FinalGestureState(
  * 4. COMPLETED:
  *    - The hold reached [holdDurationMs].
  *    - Returns `completedEvent = true` on the exact update that satisfies completion, and `false` on all subsequent updates.
- *    - Subsequent inputs return the same completed state until [reset] is called.
+ *    - Subsequent inputs, including stale samples, return the completed state without a completion event.
+ *    - [start] begins a new operation; [reset] returns to NOT_STARTED.
  *
  * Timestamp Filtering Rules:
  * - Inputs with a timestamp earlier than [start]'s `startTimeMs` or earlier than the last processed timestamp are ignored.
@@ -116,6 +117,11 @@ class FinalGestureJudge<T>(
             )
         }
 
+        if (currentState.status == FinalGestureStatus.COMPLETED) {
+            currentState = currentState.copy(completedEvent = false)
+            return currentState
+        }
+
         val timestamp = timestampOf(input)
         val opStartMs = startOperationTimeMs ?: return currentState
 
@@ -126,10 +132,6 @@ class FinalGestureJudge<T>(
         val lastTs = lastProcessedTimestampMs
         if (lastTs != null && timestamp < lastTs) {
             return currentState
-        }
-
-        if (currentState.status == FinalGestureStatus.COMPLETED) {
-            return currentState.copy(completedEvent = false)
         }
 
         lastProcessedTimestampMs = timestamp

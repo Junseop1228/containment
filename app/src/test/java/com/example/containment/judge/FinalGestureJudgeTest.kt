@@ -118,6 +118,46 @@ class FinalGestureJudgeTest {
     }
 
     @Test
+    fun `out of order sample after completion never repeats completedEvent`() {
+        val judge = resetGestureJudge()
+        judge.start(startTimeMs = 1000L)
+        judge.update(createSample(timestampMs = 1000L))
+        assertTrue(judge.update(createSample(timestampMs = 4000L)).completedEvent)
+
+        val staleState = judge.update(createSample(timestampMs = 3500L, faceDown = false))
+        assertEquals(FinalGestureStatus.COMPLETED, staleState.status)
+        assertEquals(1.0f, staleState.progress, 0.0f)
+        assertFalse(staleState.completedEvent)
+    }
+
+    @Test
+    fun `sample before operation start after completion never repeats completedEvent`() {
+        val judge = resetGestureJudge()
+        judge.start(startTimeMs = 1000L)
+        judge.update(createSample(timestampMs = 1000L))
+        assertTrue(judge.update(createSample(timestampMs = 4000L)).completedEvent)
+
+        val staleState = judge.update(createSample(timestampMs = 500L))
+        assertEquals(FinalGestureStatus.COMPLETED, staleState.status)
+        assertFalse(staleState.completedEvent)
+    }
+
+    @Test
+    fun `normal subsequent update clears stored completion before stale samples arrive`() {
+        val judge = resetGestureJudge()
+        judge.start(startTimeMs = 1000L)
+        judge.update(createSample(timestampMs = 1000L))
+        assertTrue(judge.update(createSample(timestampMs = 4000L)).completedEvent)
+        assertFalse(judge.update(createSample(timestampMs = 5000L)).completedEvent)
+
+        for (timestampMs in listOf(3500L, 500L, 4000L, 6000L)) {
+            val state = judge.update(createSample(timestampMs = timestampMs))
+            assertEquals(FinalGestureStatus.COMPLETED, state.status)
+            assertFalse("Unexpected completion event at $timestampMs", state.completedEvent)
+        }
+    }
+
+    @Test
     fun `inputs earlier than start timestamp or last processed timestamp are ignored`() {
         val judge = resetGestureJudge()
         judge.start(startTimeMs = 2000L)
@@ -173,6 +213,29 @@ class FinalGestureJudgeTest {
     }
 
     @Test
+    fun `invalid sensor input discards an active hold`() {
+        for (validity in listOf(
+            SensorSample.Validity.RESTARTED,
+            SensorSample.Validity.OFF_POSTURE,
+            SensorSample.Validity.UNSUPPORTED
+        )) {
+            val judge = resetGestureJudge()
+            judge.start(startTimeMs = 1000L)
+            judge.update(createSample(timestampMs = 1000L))
+            judge.update(createSample(timestampMs = 3500L))
+
+            val invalidState = judge.update(createSample(timestampMs = 3600L, validity = validity))
+            assertEquals(FinalGestureStatus.WAITING, invalidState.status)
+            assertEquals(0.0f, invalidState.progress, 0.0f)
+            assertEquals(0, invalidState.heldTicks)
+
+            judge.update(createSample(timestampMs = 4000L))
+            assertFalse(judge.update(createSample(timestampMs = 6999L)).completedEvent)
+            assertTrue(judge.update(createSample(timestampMs = 7000L)).completedEvent)
+        }
+    }
+
+    @Test
     fun `RELEASE gesture target conditions`() {
         val judge = releaseGestureJudge()
         judge.start(startTimeMs = 1000L)
@@ -222,5 +285,22 @@ class FinalGestureJudgeTest {
         judge.start(1000L)
         val noFace = createEyeSample(1000L, faceDetected = false, leftEyeOpenProb = 0.1f, rightEyeOpenProb = 0.1f)
         assertEquals(FinalGestureStatus.WAITING, judge.update(noFace).status)
+    }
+
+    @Test
+    fun `SEAL accepts closed eye threshold and missing probability discards hold`() {
+        val judge = sealGestureJudge()
+        judge.start(startTimeMs = 1000L)
+        val atThreshold = createEyeSample(1000L, leftEyeOpenProb = 0.2f, rightEyeOpenProb = 0.2f)
+        assertEquals(FinalGestureStatus.HOLDING, judge.update(atThreshold).status)
+        judge.update(atThreshold.copy(timestampMs = 3500L))
+
+        val missing = judge.update(atThreshold.copy(timestampMs = 3600L, rightEyeOpenProb = null))
+        assertEquals(FinalGestureStatus.WAITING, missing.status)
+        assertEquals(0.0f, missing.progress, 0.0f)
+
+        judge.update(atThreshold.copy(timestampMs = 4000L))
+        assertFalse(judge.update(atThreshold.copy(timestampMs = 6999L)).completedEvent)
+        assertTrue(judge.update(atThreshold.copy(timestampMs = 7000L)).completedEvent)
     }
 }

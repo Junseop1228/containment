@@ -1,6 +1,6 @@
 # 센서·판정 명세
 
-11/05 미팅: 준섭 담당은 0절, DEC-01(P1 기울기), DEC-02(튜토리얼 흔들기), DEC-06이다. DEC-03·04·05는 담당 미정이며 기존 설계안을 보존한다. DEC-08은 11/21부터 C 담당이다.
+11/05 미팅: 준섭 담당은 0절, DEC-01(P1 기울기), DEC-02(튜토리얼 흔들기), DEC-06이다. DEC-03은 담당 미정이며 기존 설계안을 보존한다. DEC-08은 11/21부터 C 담당이다. DEC-04는 PR #52의 판정기 명세를 따른다. DEC-05의 순수 판정기는 TASK-C3-04로 C군이 담당하며 실제 센서/카메라 및 UI 연결은 후속 작업이다.
 
 10/17 퍼즐 설계 확정값을 우선한다. "초기값"은 실기기 실험(TASK-C1-01) 전 값이며, 바꾸면 설정 객체와 이 파일을 같은 변경에서 고친다.
 
@@ -49,9 +49,11 @@
 - Feedback ticks: Every 1 second (1000ms) held, a tick is reported for intermediate vibration feedback by UI. A long completion vibration triggers on 3-second completion.
 - Timer reset: Leaving the target gesture before 3 seconds resets the timer and produces no ending.
 - One-shot completion: Only the first completion event is accepted. Once completed, subsequent inputs remain completed and generate no duplicate events.
+- Completion is checked before stale-input filtering, so pre-start or out-of-order samples arriving after completion never repeat the event. A new `start(startTimeMs)` begins a fresh operation; `reset()` returns to NOT_STARTED.
 - RESET: Uses the sensor layer's `faceDown` flag (gz ≤ −5 m/s², about 59° from horizontal). Note: this threshold is looser than the earlier "about 35°" wording and will be checked on device.
 - RELEASE: Screen upright and rotated 90° ±10° clockwise in the screen plane (`rotationDeg` in [80°, 100°], `!faceDown`). Note: clockwise sign is provisional and will be confirmed on device.
 - SEAL: Both eyes closed (ML Kit face detected, `leftEyeOpenProb` ≤ 0.2 and `rightEyeOpenProb` ≤ 0.2).
+- Input/output contract: `docs/spec/contracts.md` sections 3.1 and 4.1. Camera/ML Kit production, lifecycle/UI/feedback wiring and delivery to the existing final-operation observer remain follow-up work. The judge accepts samples; it does not register sensors or cameras.
 - AC: AC-C3-03
 
 ## DEC-06 미지원·복귀
