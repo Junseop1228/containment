@@ -35,10 +35,11 @@
 - 참고: 본 명세의 lux 임계값은 실기기 검증 전 제안 상태이며 추후 설정 객체에서 관리. 타 퍼즐 및 최종 선택의 회전 규칙은 변경되지 않음
 - 상세 명세: `docs/spec/p3-light-puzzle.md`
 
-## DEC-04 P4 터치 분류 (담당 미정)
-- 카드 3장 → 슬롯 3개(생성 기록·격리 기록·처리 방식), 근거는 타임스탬프·항목명
-- 3장 배치 후 일괄 판정, 오분류 카드만 반환
-- 통과 후 뒤집어 3초 유지로 확정 (제안). 뒤집기 입력은 C1
+## DEC-04 P4 voice restoration (owner C)
+- The player speaks the answer phrase. Recognition is offline STT (Vosk, English small model).
+- Judging uses normalization plus Jaro-Winkler similarity against a configurable phrase, with thresholds Match 0.85 and Close 0.65.
+- Every hypothesis in the n-best list is scored, and the best one is used.
+- Missing microphone permission, silence, or no recognition result must not count as a wrong answer; the player can simply retry.
 - AC: AC-C3-02
 
 ## DEC-05 최종 선택 (담당 미정)
