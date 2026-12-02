@@ -19,9 +19,9 @@
 | `puzzle/p1` | P1 기울기 퍼즐 (`P1PuzzleScreen`) | 없음 | P1 신호 정렬 퍼즐 |
 | `puzzle/p2` | P2 모스부호 디코더 퍼즐 (`P2PuzzleScreen`) | 없음 | P2 3단계 키워드 모스부호 해독 퍼즐 (진동/시각 신호, 수신기 복구, 종이 매뉴얼, 디버그/릴리즈 구분) |
 | `puzzle/p3` | P3 암실 조도 퍼즐 (`P3PuzzleScreen`, `docs/spec/p3-light-puzzle.md`) | 없음 | P3 갤러리 연동 밝기별 글자 발견 및 조합 퍼즐 |
-| `recorder` | 녹음기 앱 목록 화면 (`RecorderListScreen`) | 없음 | 가상 OS 녹음기 (P2 연동) |
+| `recorder` | 녹음기 앱 목록 화면 (`RecorderListScreen`) | 없음 | 가상 OS 녹음기 (P2 연동), 번들 WAV 3개 재생 |
 | `recorder_detail/{recordingId}` | 녹음 파일 상세/재생 화면 (`RecorderDetailScreen`) | `recordingId` (String) | 예: `rec_01` |
-| `gallery` | 갤러리 앱 목록 화면 (`GalleryListScreen`) | 없음 | 가상 OS 갤러리 추억 회상 (P3 연동) |
+| `gallery` | 갤러리 앱 목록 화면 (`GalleryListScreen`) | 없음 | P3 연동. 선택적 사진 권한과 허용된 사진 최대 4장·샘플 보충 |
 | `gallery_detail/{photoId}` | 사진 상세 화면 (`GalleryDetailScreen`) | `photoId` (String) | 예: `photo_01` |
 | `task/location` | 위치 과제 화면 (`LocationTaskScreen`) | 없음 | 진입점은 홈 화면의 Maps 아이콘 (`HomeScreen`). 현재 계정의 저장이 준비·확정된 활성 회차에서 홈 화면이 RESUMED일 때만 진입하며 별도 퍼즐 해금 조건 없음. 아이콘 탭 자체는 위치 권한 요청이나 위치 조회를 시작하지 않음 |
 | `task/weather` | 날씨 과제 화면 (`WeatherTaskScreen`) | 없음 | 진입점은 홈 날씨 카드이며, 화면 진입 시 보관한 `runId` 기준으로 판정 결과 전달 |
@@ -562,3 +562,14 @@ node scripts/play-stats-prod.mjs --project $releaseProject --publish
 - 결과 애니메이션 상태는 현재 엔딩 ID와 재열람 여부를 키로 사용한다. 같은 엔딩의 서로 다른 회차에서 애니메이션 상태가 독립적인지는 미검증이다.
 - 날씨 과제의 오늘 목표 기온, 사용자 확인과 일치 판정은 TASK-C5-03과 DEC-10을 따른다. HOME 날씨 카드의 조회·새로고침은 과제 저장을 호출하지 않는다. GPS·위치 권한·날씨 API의 실기기 검증은 남아 있다. QR·외부 기록의 실제 검증 구현은 미확인이다.
 - Android 전체 사용자 통계의 읽기 공급자와 게시 CLI는 14절을 따른다. B군 화면 연결, 운영 규칙 배포, 실제 집계 게시는 별도 승인이 필요하다.
+
+## 16. 선택적 사진첩과 번들 녹음 재생 (TASK-B2-06)
+
+- 이번 사용자 요청에 따라 기존 가상 사진첩에 선택적 실제 사진 표시를 추가한다. 게임 첫 시작에 용도를 설명하고 샘플 사용 또는 OS 권한 요청을 선택한다. 조도 퍼즐 P3의 저장된 완료 전에는 회색 `?` 카드 4개만 표시하며 샘플 이미지·실제 사진을 로딩하거나 MediaStore를 조회하지 않는다. P3 완료 후 갤러리에서 처음 선택한 권한에 따라 허용된 사진 또는 샘플을 표시한다. 거절은 진행을 차단하지 않는다.
+- Android 11~12는 READ_EXTERNAL_STORAGE(maxSdkVersion 32), Android 13은 READ_MEDIA_IMAGES, Android 14+는 READ_MEDIA_IMAGES와 READ_MEDIA_VISUAL_USER_SELECTED를 함께 요청한다. 영상·위치 EXIF·녹음·연락처 권한은 요청하지 않는다.
+- FULL은 현재 접근 가능한 사진을 reservoir sampling으로 최대 4장 뽑는다. LIMITED는 OS가 허용한 사진만 같은 방식으로 뽑는다. NONE·0장·4장 미만·읽기 실패는 서로 다른 번들 샘플로 부족한 슬롯을 채운다.
+- photo_01~photo_04는 화면 슬롯 ID다. 같은 GalleryViewModel이 목록·상세 매핑을 공유한다. 접근 가능한 기존 선택은 같은 앱 세션과 Activity 재생성 동안 유지하며, 프로세스 종료 후에는 다시 뽑는다. 사진첩 목록·상세는 공통 수명주기 관찰을 사용하여 서로 이동할 때 재조회하거나 임시 샘플로 초기화하지 않는다. 앱 복귀 또는 사진첩 재진입 때 권한과 MediaStore를 재조회하고 삭제·철회된 URI를 제거한다. 조회·썸네일 디코딩 중에는 로딩 표시를 사용하고, 거절·부족·읽기 실패가 확인된 경우에만 샘플을 표시한다. 앱 일시정지·사진첩 이탈에는 개인 사진 표시를 숨기고 대기 중 조회를 무효화한다.
+- 사진 원본·사본·URI·EXIF는 영속 저장·게임 저장·서버·통계·로그에 남기지 않는다. 화면용 썸네일만 메모리에 디코딩한다. 설정에서 권한을 바꾸거나 선택 사진을 다시 허용할 수 있다. 실제 기기의 사진은 개발 중 에이전트가 열람하지 않는다.
+- rec_01~rec_03은 기존 기록 ID를 유지하고 번들 16-bit mono PCM WAV(12초·10초·14초)를 재생한다. 자동 재생하지 않으며 재생·일시정지·진행 시간과 오류를 표시한다. 화면 PAUSE·폐기·오디오 포커스 상실·이어폰 해제 시 정지하고 폐기 시 MediaPlayer를 해제한다. 녹음 접근·마이크 권한은 사용하지 않는다.
+- P2/P3 해금과 rec_01의 SECOND_WORKSHOP_RECORD 확인 저장은 기존 A군 계약을 유지한다. 미디어 재생·권한 선택·사진 열람 자체는 진행 저장을 변경하지 않는다.
+- 샘플 사진: 기존 office.jpg·officehallway.jpg와 imagegen으로 제작한 gallery_workbench.png·gallery_rooftop.png. 새 이미지는 가상의 게임 배경이며 실제 사용자 사진이 아니다. 음원은 scripts/generate-sample-audio.py로 만든 독자 합성 신호·진단·간섭음이며 외부 음원을 사용하지 않는다.

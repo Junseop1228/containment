@@ -115,8 +115,8 @@ Main flow: Intro (Second-hand phone narrative) → Reset Error (`07-114-C`) → 
 - Contracts between groups: `docs/spec/contracts.md`.
 
 ## 6. Android Features: Real vs Simulated
-- Real: gravity and linear acceleration sensors, camera QR scan, notifications (with runtime permission on Android 13+), vibration, local storage, lifecycle handling.
-- Simulated: home launcher, in-game apps and their content. No real personal data is read.
+- Real: gravity and linear acceleration sensors, camera QR scan, notifications (with runtime permission on Android 13+), vibration, local storage, lifecycle handling, optional consent-based local photo display (up to four permitted images; no upload).
+- Simulated: home launcher, in-game messages, story records, and bundled recorder samples. Optional gallery permission displays permitted device photos locally; contacts, messages, and device recordings are never read.
 
 ## 7. External Libraries
 - AndroidX Credentials / Credentials Play Services 1.5.0 and Google ID 1.1.1 — explicit Google sign-in button flow. [Android integration guide](https://developer.android.com/identity/sign-in/credential-manager-siwg-implementation).

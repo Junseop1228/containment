@@ -4,6 +4,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -13,7 +15,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -21,6 +22,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.tooling.preview.Preview
 import com.example.containment.story.ProgressEvent
 import com.example.containment.story.ProgressRepository
 import com.example.containment.story.RecordId
@@ -45,11 +47,7 @@ fun RecorderDetailScreen(
     val status by progressAction.status.collectAsState()
     val isSaving = status is ProgressActionStatus.Saving
 
-    val title = when (recordingId) {
-        "rec_01" -> "Transmission_Signal_07.wav"
-        "rec_02" -> "System_Diagnostic_Backup.m4a"
-        else -> "Unknown_Interference_Log.wav"
-    }
+    val recording = sampleRecordings.firstOrNull { it.id == recordingId }
 
     Column(
         modifier = Modifier
@@ -57,6 +55,7 @@ fun RecorderDetailScreen(
             .background(DarkBackground)
             .windowInsetsPadding(WindowInsets.statusBars)
             .navigationBarsPadding()
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.SpaceBetween
@@ -105,7 +104,7 @@ fun RecorderDetailScreen(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
-                text = title,
+                text = recording?.title ?: "Recording unavailable",
                 color = TextPrimary,
                 fontFamily = FontFamily.SansSerif,
                 fontWeight = FontWeight.Bold,
@@ -145,12 +144,7 @@ fun RecorderDetailScreen(
             }
 
             Spacer(modifier = Modifier.height(16.dp))
-            Text(
-                text = "STATUS: NO AUDIO STREAM (STATIC ARCHIVE)",
-                color = TextMuted,
-                fontFamily = FontFamily.Monospace,
-                fontSize = 10.sp
-            )
+            if (recording != null) RecordingPlaybackControls(recording)
         }
 
         if (recordingId == "rec_01") {
@@ -188,5 +182,13 @@ fun RecorderDetailScreen(
         } else {
             Spacer(modifier = Modifier.height(16.dp))
         }
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun RecorderDetailPreview() {
+    ContainmentTheme {
+        RecorderDetailScreen(null, "rec_02", {}, {})
     }
 }
