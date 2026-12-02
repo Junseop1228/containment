@@ -72,15 +72,13 @@ object JudgeConfig {
     /** Maximum target temperature in Celsius for Nov-Dec (8°C). Adjustable. Spec: docs/spec/c-sensor-judge.md DEC-10 */
     const val WEATHER_TARGET_MAX_C: Int = 8
 
-    /** Max lux for low light exposure (Photo 01 / VER / L / M). Spec: P3 darkroom */
-    const val P3_LOW_MAX_LUX: Float = 40.0f
-    /** Min lux for middle light exposure (Photo 02 / IT / U / E). Spec: P3 darkroom */
-    const val P3_MID_MIN_LUX: Float = 40.0f
-    /** Max lux for middle light exposure (Photo 02). Spec: P3 darkroom */
-    const val P3_MID_MAX_LUX: Float = 300.0f
-    /** Min lux for high light exposure (Photo 03 / AS / X / A). Spec: P3 darkroom */
-    const val P3_HIGH_MIN_LUX: Float = 300.0f
-    /** Required hold duration for exposure capture in ms (1000ms = 1.0s). Spec: P3 darkroom */
+    /** Max lux threshold to trigger DARK state for P3 light puzzle (30.0f). TODO(user): tune on real device. Spec: P3 darkroom */
+    const val P3_DARK_MAX_LUX: Float = 30.0f
+    /** Min lux threshold to trigger LIGHT state for P3 light puzzle (50.0f). TODO(user): tune on real device. Spec: P3 darkroom */
+    const val P3_LIGHT_MIN_LUX: Float = 50.0f
+    /** Hysteresis margin in lux to prevent boundary jitter (10.0f). TODO(user): tune on real device. Spec: P3 darkroom */
+    const val P3_HYSTERESIS_MARGIN_LUX: Float = 10.0f
+    /** Required hold duration for clue exposure capture in ms (1000ms = 1.0s). Spec: P3 darkroom */
     const val P3_HOLD_DURATION_MS: Long = 1000L
     /** Moving average window for light sensor in ms (300ms). Spec: P3 darkroom */
     const val P3_MOVING_AVERAGE_WINDOW_MS: Long = 300L

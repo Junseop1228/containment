@@ -106,24 +106,9 @@ fun P3PuzzleScreen(
         else -> daysComp
     }
 
-    val photosCount = P3DarkroomJudge.STAGE_FRAGMENTS.getOrNull(judgeState.currentStage)?.size ?: 3
-    val targetProgress = when (photosCount) {
-        4 -> when (judgeState.activePhotoIndex) {
-            0 -> 0.125f
-            1 -> 0.375f
-            2 -> 0.625f
-            else -> 0.875f
-        }
-        2 -> when (judgeState.activePhotoIndex) {
-            0 -> 0.25f
-            else -> 0.75f
-        }
-        else -> when (judgeState.activePhotoIndex) {
-            0 -> 0.165f
-            1 -> 0.50f
-            2 -> 0.83f
-            else -> 0.165f
-        }
+    val targetProgress = when (judgeState.activePhotoIndex) {
+        0 -> 0.25f
+        else -> 0.75f
     }
 
     LaunchedEffect(isResumed) {
@@ -253,15 +238,16 @@ fun P3PuzzleScreen(
             // Ambient Light Instruction & Automatic Exposure Zone Indicator (No manual photo buttons)
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
-                    text = "Adjust ambient light to develop hidden memories",
+                    text = "Adjust ambient light (Dark <= 30 lx, Light >= 50 lx) to collect clues",
                     color = TextMuted,
                     fontSize = 12.sp
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 val currentFrag = P3DarkroomJudge.STAGE_FRAGMENTS[judgeState.currentStage.coerceAtMost(2)].getOrNull(judgeState.activePhotoIndex) ?: ""
                 val isCollected = judgeState.activePhotoIndex in judgeState.collectedClues
+                val stateLabel = if (judgeState.activePhotoIndex == 0) "DARK (Cover)" else "LIGHT (Uncover)"
                 Text(
-                    text = "Active Exposure Zone: Photo 0${judgeState.activePhotoIndex + 1} (${if (isCollected) "Collected: $currentFrag" else "Developing..."})",
+                    text = "Active State: $stateLabel (${if (isCollected) "Collected: $currentFrag" else "Exposing..."})",
                     color = CyanAccent,
                     fontSize = 11.sp,
                     fontFamily = FontFamily.Monospace
@@ -342,7 +328,8 @@ fun P3PuzzleScreen(
                     val frags = P3DarkroomJudge.STAGE_FRAGMENTS.getOrNull(stage) ?: return 0
                     var cumulative = 0
                     for ((i, frag) in frags.withIndex()) {
-                        cumulative += frag.length
+                        val fragClean = frag.replace(" ", "")
+                        cumulative += fragClean.length
                         if (charIndex < cumulative) return i
                     }
                     return frags.size - 1

@@ -2,11 +2,11 @@ package com.example.containment.judge
 
 data class P3JudgeState(
     val currentStage: Int = 0, // 0: REMEMBER, 1: OUR, 2: DAYS, 3: SOLVED
-    val collectedClues: Set<Int> = emptySet(), // indices collected for current stage
-    val activePhotoIndex: Int = 0, // currently inspected photo automatically driven by ambient light
-    val currentHoldProgress: Float = 0.0f, // 0.0 to 1.0 for active photo hold
+    val collectedClues: Set<Int> = emptySet(), // 0: Dark clue, 1: Light clue
+    val activePhotoIndex: Int = 0, // 0: Dark state, 1: Light state
+    val currentHoldProgress: Float = 0.0f, // 0.0 to 1.0 for active light state hold
     val smoothedLux: Float = 0.0f,
-    val isStageCompleted: Boolean = false, // true when all clues for stage collected
+    val isStageCompleted: Boolean = false, // true when both dark and light clues collected
     val isPuzzleSolved: Boolean = false,
     val validity: SensorSample.Validity = SensorSample.Validity.UNSUPPORTED
 )
@@ -27,14 +27,12 @@ class P3DarkroomJudge {
     private val movingAverage = MovingAverage(JudgeConfig.P3_MOVING_AVERAGE_WINDOW_MS)
     private val holdJudges = arrayOf(
         HoldJudge(JudgeConfig.P3_HOLD_DURATION_MS),
-        HoldJudge(JudgeConfig.P3_HOLD_DURATION_MS),
-        HoldJudge(JudgeConfig.P3_HOLD_DURATION_MS),
         HoldJudge(JudgeConfig.P3_HOLD_DURATION_MS)
     )
 
     private var currentStage = 0
     private val collectedClues = mutableSetOf<Int>()
-    private var activePhotoIndex = 0
+    private var activePhotoIndex = 0 // 0 = DARK, 1 = LIGHT
     private var isPuzzleSolved = false
     private var lastLux: Float = 0.0f
     private var lastTimestampMs: Long = 0L
@@ -43,15 +41,14 @@ class P3DarkroomJudge {
     companion object {
         val STAGE_KEYWORDS = listOf("REMEMBER", "OUR", "DAYS")
         val STAGE_FRAGMENTS = listOf(
-            listOf("RE", "MEM", "BE", "R"), // 4 photos
-            listOf("O", "UR"),             // 2 photos
-            listOf("D", "A", "YS")         // 3 photos
+            listOf("R E M E", "M B E R"), // Stage 0: REMEMBER (0: Dark, 1: Light)
+            listOf("O U", "R"),           // Stage 1: OUR (0: Dark, 1: Light)
+            listOf("D A", "Y S")          // Stage 2: DAYS (0: Dark, 1: Light)
         )
     }
 
     fun setActivePhoto(photoIndex: Int) {
-        val maxIndex = (STAGE_FRAGMENTS.getOrNull(currentStage)?.size ?: 3) - 1
-        if (photoIndex in 0..maxIndex) {
+        if (photoIndex in 0..1) {
             if (photoIndex != activePhotoIndex) {
                 activePhotoIndex = photoIndex
                 movingAverage.clear()
@@ -61,8 +58,7 @@ class P3DarkroomJudge {
     }
 
     fun debugCollectCurrentPhoto(photoIndex: Int) {
-        val maxIndex = (STAGE_FRAGMENTS.getOrNull(currentStage)?.size ?: 3) - 1
-        if (photoIndex in 0..maxIndex) {
+        if (photoIndex in 0..1) {
             collectedClues.add(photoIndex)
         }
     }
@@ -119,26 +115,15 @@ class P3DarkroomJudge {
             )
         }
 
-        // Automatically drive activePhotoIndex based on ambient light (lux)
-        val photosCount = currentFragments.size
-        val computedPhotoIndex = when (photosCount) {
-            4 -> when {
-                lastLux <= 30f -> 0
-                lastLux in 30f..120f -> 1
-                lastLux in 120f..350f -> 2
-                else -> 3
-            }
-            2 -> if (lastLux <= 80f) 0 else 1
-            else -> when {
-                lastLux <= 40f -> 0
-                lastLux in 40f..250f -> 1
-                else -> 2
-            }
+        // Hysteresis boundary check for binary light levels (0 = DARK, 1 = LIGHT)
+        val computedPhotoIndex = when {
+            lastLux <= JudgeConfig.P3_DARK_MAX_LUX -> 0
+            lastLux >= JudgeConfig.P3_LIGHT_MIN_LUX -> 1
+            else -> activePhotoIndex // Maintain current state in hysteresis gap
         }
 
         if (computedPhotoIndex != activePhotoIndex) {
             activePhotoIndex = computedPhotoIndex
-            movingAverage.clear()
             holdJudges.forEach { it.reset() }
         }
 
@@ -147,22 +132,9 @@ class P3DarkroomJudge {
         var event: P3JudgeEvent = P3JudgeEvent.None
 
         if (!isAlreadyCollected && currentStage < STAGE_KEYWORDS.size) {
-            val inTarget = when (photosCount) {
-                4 -> when (activePhotoIndex) {
-                    0 -> lastLux <= 30f
-                    1 -> lastLux in 30f..120f
-                    2 -> lastLux in 120f..350f
-                    else -> lastLux >= 350f
-                }
-                2 -> when (activePhotoIndex) {
-                    0 -> lastLux <= 80f
-                    else -> lastLux >= 80f
-                }
-                else -> when (activePhotoIndex) {
-                    0 -> lastLux <= JudgeConfig.P3_LOW_MAX_LUX
-                    1 -> lastLux in JudgeConfig.P3_MID_MIN_LUX..JudgeConfig.P3_MID_MAX_LUX
-                    else -> lastLux >= JudgeConfig.P3_HIGH_MIN_LUX
-                }
+            val inTarget = when (activePhotoIndex) {
+                0 -> lastLux <= JudgeConfig.P3_DARK_MAX_LUX + JudgeConfig.P3_HYSTERESIS_MARGIN_LUX
+                else -> lastLux >= JudgeConfig.P3_LIGHT_MIN_LUX - JudgeConfig.P3_HYSTERESIS_MARGIN_LUX
             }
 
             for (i in holdJudges.indices) {
