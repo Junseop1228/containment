@@ -6,6 +6,7 @@ import com.example.containment.ui.screens.puzzles.P4VoiceStateHolder
 import com.example.containment.ui.screens.puzzles.P4VoiceUiState
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -51,6 +52,7 @@ class P4VoiceStateHolderTest {
         )
 
         stateHolder.startListening(hasPermission = true)
+        yield()
 
         assertEquals(P4VoiceUiState.Solved("remember our days"), stateHolder.state.value)
         assertEquals(1, fakeRecognizer.callCount)
@@ -58,6 +60,7 @@ class P4VoiceStateHolderTest {
         // Second call while Solved should be ignored
         fakeRecognizer.resultToReturn = SpeechRecognitionResult.Hypotheses(listOf("something else"))
         stateHolder.startListening(hasPermission = true)
+        yield()
 
         assertEquals(P4VoiceUiState.Solved("remember our days"), stateHolder.state.value)
         assertEquals(1, fakeRecognizer.callCount)
@@ -73,10 +76,12 @@ class P4VoiceStateHolderTest {
         )
 
         stateHolder.startListening(hasPermission = true)
+        yield()
         assertEquals(P4VoiceUiState.Close("remember days"), stateHolder.state.value)
 
         fakeRecognizer.resultToReturn = SpeechRecognitionResult.Hypotheses(listOf("hello world"))
         stateHolder.startListening(hasPermission = true)
+        yield()
         assertEquals(P4VoiceUiState.NoMatch("hello world"), stateHolder.state.value)
     }
 
@@ -90,14 +95,17 @@ class P4VoiceStateHolderTest {
         )
 
         stateHolder.startListening(hasPermission = true)
+        yield()
         assertEquals(P4VoiceUiState.NoSpeech, stateHolder.state.value)
 
         fakeRecognizer.resultToReturn = SpeechRecognitionResult.Failed("Engine error")
         stateHolder.startListening(hasPermission = true)
+        yield()
         assertEquals(P4VoiceUiState.Failed("Engine error"), stateHolder.state.value)
 
         fakeRecognizer.resultToReturn = SpeechRecognitionResult.Hypotheses(listOf("remember our days"))
         stateHolder.startListening(hasPermission = true)
+        yield()
         assertEquals(P4VoiceUiState.Solved("remember our days"), stateHolder.state.value)
     }
 
@@ -141,6 +149,7 @@ class P4VoiceStateHolderTest {
 
         // Granted
         stateHolder.onPermissionResult(granted = true, shouldShowRationale = false)
+        yield()
         assertEquals(P4VoiceUiState.Solved("remember our days"), stateHolder.state.value)
     }
 }
