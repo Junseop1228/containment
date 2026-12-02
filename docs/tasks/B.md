@@ -89,5 +89,13 @@
 - AC-B3-07-04: 통계 조회 실패나 취소(`CancellationException`)가 엔딩 결과 확인, 완료 저장, 도감 열람, Replay 연출, 로비 복귀 등의 메인 진행을 막지 않으며, 통계 조회 동작은 게임 진행 상태를 변경하지 않는다.
 - 검증: `EndingStatsViewModelTest` 단위 테스트, Compose Preview, debug 빌드.
 
+### TASK-B3-09 최종 기기 조작과 완료 저장 연결
+- 범위: B군 `ui/screens/FinalOperationInteraction.kt`, `FinalOperationScreen.kt`, `FinalChoiceScreen.kt`, `navigation/AppNavigation.kt`, `FinalOperationFlowOwner.kt` 및 관련 테스트·계약. A군 저장과 C군 센서·판정기는 재사용한다.
+- AC-B3-09-01: RESET·RELEASE는 조치 시작 버튼 이후 샘플만 기존 C군 판정기에 전달한다. 실제 동작 안내, 대기·유지 진행률·이탈·미지원 상태를 표시하며 버튼·애니메이션으로 성공시키지 않는다.
+- AC-B3-09-02: 현재 RESUMED 조작 화면에서만 `SensorSampleEffect`를 구성한다. 일시정지·이탈 시 해제하고 타이머를 폐기하며 복귀에는 다시 시작을 요구한다. 재구성은 중복 등록을 만들지 않는다.
+- AC-B3-09-03: 최초 검증 성공을 원래 FinalOperationRequest로 전달한다. 저장 실패는 같은 요청·최초 완료 시각으로만 재시도한다. Activity 재생성에도 `FinalOperationFlowOwner`가 해당 흐름을 유지한다. Committed 이후에만 결과를 전달하고 중복 이동을 막는다.
+- AC-B3-09-04: 계정·회차·화면이 바뀐 입력과 폐기된 화면의 지연 콜백을 무시한다. 방향이 이미 확정됐다면 돌아가도 같은 방향만 재개할 수 있다. SEAL은 카메라/눈 확률 생산자가 없어 신규 선택을 차단하고, 기존 요청에는 검증 불가 안내만 표시하며 완료 사건을 만들지 않는다.
+- 검증: `FinalOperationInputStateHolderTest`, `FinalOperationUiFlowTest`, 기존 C군 최종 판정·A군 완료 저장·엔딩 도달 테스트. 실제 기기의 각도·회전 방향·수명주기·재구성·저장 오류 확인은 응답에 미검증으로 명시한다. 작업 로그는 작성하지 않는다.
+
 ## 주차 목표
 - 2주차: WIP 실제 경로, P1 화면, WIP 자료 / 3주차: P2·P3 화면, 선택·엔딩 기본 화면 / 4주차: P4 화면, 두 엔딩 / 5주차: 연출·검증 / 6주차: 발표 제출 12/06

@@ -27,7 +27,7 @@
 | `task/weather` | 날씨 과제 화면 (`WeatherTaskScreen`) | 없음 | 진입점은 홈 날씨 카드이며, 화면 진입 시 보관한 `runId` 기준으로 판정 결과 전달 |
 | `record_detail/{recordId}` | 해금 기록 상세 화면 | `recordId` (String) | 예: `CR-9092-B` |
 | `final_choice` | 최종 선택 화면 (`FinalChoiceScreen`) | 없음 | 현재 계정과 활성 회차의 필수 진행이 확정된 경우 RESET / RELEASE / SEAL 선택 제공 |
-| `final_operation` | 최종 기기 조작 안내 (`FinalOperationScreen`) | 없음 | 화면 흐름이 보관한 `FinalOperationRequest` 사용. 실제 판정 생산자 미연결 |
+| `final_operation` | 최종 기기 조작 안내 (`FinalOperationScreen`) | 없음 | 보관한 `FinalOperationRequest` 사용. RESET·RELEASE는 조치 시작 후 실제 센서 판정, SEAL은 눈 입력 생산자 미연결 안내 |
 | `ending_result/{runId}` | 엔딩 결과 (`EndingResultScreen`) | `runId` (String) | 현재 결과 회차와 일치하는 확정 `CompletedRun` 표시 |
 | `ending_collection` | 엔딩 도감 (`EndingCollectionScreen`) | 없음 | 로비 또는 결과 화면에서 진입. 방향별 목록, 발견 수, `???` 잠금 카드 |
 | `ending_detail/{endingId}` | 엔딩 상세 (`EndingDetailScreen`) | `endingId` (String, 예: `"CLEAN_SLATE"`) | 발견한 엔딩의 아트·서사와 읽기 전용 Replay Ending |
@@ -214,7 +214,7 @@ A2가 받는 것: 2절의 성공 이벤트만. 상태 값으로 진행을 바꾸
 - `FinalGestureJudge<T>.start(startTimeMs)`는 새 조작을 시작하고 타이머와 완료 이력을 초기화한다. 시작 전에는 `NOT_STARTED`이며 입력을 무시한다. 시작 시각보다 오래되거나 마지막 처리 시각보다 오래된 샘플도 진행에 반영하지 않는다.
 - `update(input)`은 불변 `FinalGestureState(status, progress, heldTicks, completedEvent)`를 반환한다. 상태는 `NOT_STARTED / WAITING / HOLDING / COMPLETED`, 진행률은 `[0, 1]`, `heldTicks`는 현재 연속 유지 시간의 1000ms 단위 누적 수다. tick 이벤트 스트림이 아니므로 후속 피드백 담당은 증가분만 처리한다.
 - 목표 조건을 연속 3000ms 이상 유지한 첫 update만 `completedEvent == true`다. 완료 후 모든 입력은 오래된 입력을 포함해 `COMPLETED`, 진행률 1, `completedEvent == false`를 반환한다. 새 `start` 전에는 완료 이벤트가 다시 발생하지 않는다. 목표 이탈은 완료 전에만 타이머를 초기화한다. `reset()`은 `NOT_STARTED`로 돌아간다.
-- 현재 판정기는 동기식 반환 API이며 StateFlow 어댑터·실제 진동·UI 연결은 후속 작업이다. 진행률이나 `status == COMPLETED`를 저장 성공 사건으로 사용하지 않는다. 후속 생산자는 선택 방향에 해당하는 판정기의 최초 완료 이벤트만 같은 `FinalOperationRequest`의 `FinalOperationObserver`에 전달하고, 저장·재시도는 12절의 기존 계약을 따른다.
+- C군 판정기는 동기식 반환 API다. B군 `FinalOperationInputStateHolder`가 RESET·RELEASE의 결과를 StateFlow로 표시하며, 실제 진동과 SEAL 카메라 생산자는 후속 작업이다. 진행률이나 `status == COMPLETED`를 저장 성공 사건으로 사용하지 않는다. 최초 완료 이벤트만 같은 `FinalOperationRequest`의 `FinalOperationObserver`에 전달하고, 저장·재시도는 12절의 기존 계약을 따른다.
 
 ## 5. 피드백 요청 (담당 미정)
 - 진동 패턴: 근접 강화(P3), 정렬 단진동, 뒤집기 진행 1초 간격, 완료 장진동, 오분류
@@ -508,6 +508,9 @@ A군 Repository는 PR #33의 `2a87cce` 규칙을 사용한다. 아래 조건은 
 - `FinalProgressRules.status`는 활성 회차 스냅샷의 튜토리얼, P1~P3와 각 기록 확인, D1~D5 선택을 평가한다. HOME 및 최종 선택 화면은 현재 계정·회차의 확정 저장을 확인한 뒤 `Available`을 요구한다. P4와 QR은 진입 조건에 포함되지 않는다.
 - `FinalOperationFlow.prepare(choice)`가 필요한 `ConfirmCondition(REQUIRED_PROGRESS)`와 `SelectFinal`을 저장한 뒤 `AccountLocalSaves.beginFinalOperation(ready, runId, choice)`로 요청을 발급받는다. 이미 확정된 방향은 유지한다. 준비 실패, 요청 발급 실패, 검증 실패, 검증 성공 뒤 저장 실패는 서로 다른 단계다.
 - 실제 C군 생산자는 같은 요청의 검증 성공을 `FinalOperationObserver`에 전달하는 계약이다. 수신부는 현재 계정·회차·화면과 요청을 확인한 뒤 `AccountLocalSaves.confirmFinalOperation(request, completedAtMillis)`를 호출한다. 저장 재시도에는 검증 성공 당시의 동일 요청과 첫 완료 timestamp를 사용한다. 선택 확정이나 요청 생성만으로는 `Complete`를 호출하지 않는다.
+- TASK-B3-09의 운영 observer는 조작 화면 안에서 C군 `SensorSampleEffect`와 `resetGestureJudge()` / `releaseGestureJudge()`를 연결한다. 사용자가 START DEVICE OPERATION을 누른 시각은 단조 증가 시각으로 판정기에 전달하며, 그 이후의 입력만 집계한다. RESUMED가 아니거나 계정·회차·entry·요청이 다르면 관찰하지 않는다. 화면 폐기 토큰으로 이미 대기 중인 지연 콜백도 무효화한다.
+- 조작 화면이 일시정지·이탈하면 센서를 해제하고 미완료 유지 시간을 폐기한다. 복귀에는 새 시작 버튼 입력이 필요하다. `FinalOperationFlowOwner`는 같은 Ready·회차의 요청과 검증 성공 시각을 Activity 재생성 동안 유지하므로 저장 재시도에 새로운 제스처나 timestamp를 사용하지 않는다. 계정·회차가 바뀌면 기존 흐름을 재사용하지 않는다.
+- 최종 방향은 main의 SelectFinal 규약대로 저장된다. 검증 전 최종 선택 화면으로 돌아가면 미완료 조작은 폐기되지만 저장된 방향은 바뀌지 않는다. UI는 다른 방향을 잠그고 같은 방향의 새 조작만 허용한다. SEAL의 실제 EyeSample 생산자는 없어 운영 진입점의 지원 방향은 RESET·RELEASE뿐이며 SEAL 신규 선택을 차단한다. 이미 SEAL 요청이 있는 경우에도 검증 불가 안내와 돌아가기를 제공하며 성공을 만들지 않는다.
 - `Complete`는 기존 `EndingRules`로 판정해 `CurrentRun.Completed`와 완료 이력을 같은 저장에서 확정한다. `FinalOperationFlow.deliver`는 같은 세션·회차의 `Committed`에 포함된 `CompletedRun`을 한 번 전달한다. 결과는 run ID, 엔딩, 점수, 완료 시각을 확정 기록에서 읽는다. 해당 결과가 없으면 기본 엔딩으로 대체하지 않는다. 도감과 재열람은 현재 계정의 확정 발견 이력만 읽는다.
 
 ## 13. 위치·날씨·타인 기록 검증 성공의 회차 저장
@@ -553,7 +556,7 @@ node scripts/play-stats-prod.mjs --project $releaseProject --publish
 
 ## 15. 통합 후속 작업과 검증 범위
 
-- 최종 작전의 요청·저장·결과 수신 계약과 C군의 순수 Kotlin RESET·RELEASE·SEAL 판정기는 구현돼 있다. 입력과 결과는 3.1·4.1절 및 DEC-05를 따른다. 운영 `AppNavigation`의 observer는 `null`이며 실제 센서/카메라 생산자와 UI·피드백·저장의 연결은 미완료다. RESET 각도·RELEASE 회전 부호와 SEAL 눈 감기 조건의 실기기 검증도 남아 있다.
+- 최종 작전은 RESET·RELEASE의 실제 센서 입력·B군 조작 화면·A군 완료 저장까지 연결한다(TASK-B3-09). 입력과 결과는 3.1·4.1·12절 및 DEC-05를 따른다. SEAL은 순수 판정기만 있고 카메라/눈 확률 생산자는 미연결이므로 완료할 수 없다. 실제 진동·RESET 각도·RELEASE 회전 부호·실기기 수명주기 검증은 남아 있다.
 - PR #47 위치 화면과 Settings 복귀 처리, PR #48 날씨 화면과 홈 카드 진입을 사용한다. 두 화면의 결과는 현재 Ready 계정과 활성 회차에 귀속된 어댑터로 전달한다. 위치 화면의 사용자 진입점은 홈 화면 Maps 아이콘으로 연결되었으며, 활성 회차에서 별도 퍼즐 해금 조건 없이 항상 진입할 수 있다.
 - A군 후속 메시지 ACK의 워커는 계정·회차를 검사하고, 확정 ACK API는 화면 토큰도 검사한다. 같은 메시지의 미확정 후보만 재시도하며 다른 메시지·진행 후보는 `PENDING_SAVE`로 거절한다. `Committed` 이전의 낙관적 큐 제거는 저장 성공이 아니다. B군 `MessageDisplayStateHolder`의 확정 ACK API 및 화면 토큰 연결은 남아 있다. 도감의 로딩·저장 오류 안내도 미해결이다.
 - 결과 애니메이션 상태는 현재 엔딩 ID와 재열람 여부를 키로 사용한다. 같은 엔딩의 서로 다른 회차에서 애니메이션 상태가 독립적인지는 미검증이다.
