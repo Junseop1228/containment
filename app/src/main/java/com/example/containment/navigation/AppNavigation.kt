@@ -88,6 +88,7 @@ import com.example.containment.ui.screens.apps.RecorderListScreen
 import com.example.containment.ui.screens.puzzles.P1PuzzleScreen
 import com.example.containment.ui.screens.puzzles.P2PuzzleScreen
 import com.example.containment.ui.screens.puzzles.P3PuzzleScreen
+import com.example.containment.ui.screens.puzzles.P4PuzzleScreen
 import com.example.containment.save.FirestoreGameBackupRemote
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
@@ -174,6 +175,7 @@ object Routes {
     const val PUZZLE_P1 = "puzzle/p1"
     const val PUZZLE_P2 = "puzzle/p2"
     const val PUZZLE_P3 = "puzzle/p3"
+    const val PUZZLE_P4 = "puzzle/p4"
     const val RECORDER = "recorder"
     const val RECORDER_DETAIL = "recorder_detail/{recordingId}"
     const val GALLERY = "gallery"
@@ -912,6 +914,34 @@ private fun ActualNavHost(
             }
         }
 
+        composable(Routes.PUZZLE_P4) { entry ->
+            if (repository == null || ready == null || !viewModel.isCurrent(ready)) return@composable
+            val screenRunId = rememberSaveable { runId.orEmpty() }
+            val canAccess = isCurrentGameplaySession(screenRunId) &&
+                WipAccessRules.canAccessPuzzle(snapshot.progress, PuzzleId.P4_VOICE)
+            if (canAccess) {
+                P4PuzzleScreen(
+                    repository = repository,
+                    onAbort = {
+                        safeNavigate {
+                            navController.popBackStack()
+                        }
+                    },
+                    onPuzzleSuccess = {
+                        if (isCurrentGameplayEntry(entry, screenRunId) &&
+                            committedGameplayRun(screenRunId)?.currentFacts?.wip?.progress?.p4Completed == true
+                        ) safeNavigate {
+                            navController.popBackStack(Routes.HOME, inclusive = false)
+                        }
+                    }
+                )
+            } else {
+                LaunchedEffect(Unit) {
+                    navController.popBackStack(Routes.HOME, inclusive = false)
+                }
+            }
+        }
+
         composable(Routes.RECORDER) { entry ->
             if (repository == null || ready == null || !viewModel.isCurrent(ready)) return@composable
             val screenRunId = rememberSaveable { runId.orEmpty() }
@@ -1023,9 +1053,24 @@ private fun ActualNavHost(
             if (isCurrentGameplaySession(screenRunId) &&
                 canAccess && (recordId == "CR-9092-B" || recordId == "CR-9093-C")
             ) {
+                val onRestoreVoice: (() -> Unit)? = if (recordId == "CR-9093-C") {
+                    {
+                        val progress = committedGameplayRun(screenRunId)?.currentFacts?.wip?.progress
+                        val recordWasSaved = progress?.thirdRecordViewed == true
+                        if (isCurrentGameplayEntry(backStackEntry, screenRunId) && recordWasSaved) {
+                            safeNavigate {
+                                navController.navigate(Routes.PUZZLE_P4) {
+                                    popUpTo(Routes.HOME) { inclusive = false }
+                                }
+                            }
+                        }
+                    }
+                } else null
+
                 RecordDetailScreen(
                     repository = repository,
                     recordId = recordId,
+                    onRestoreVoice = onRestoreVoice,
                     onClose = {
                         val progress = committedGameplayRun(screenRunId)?.currentFacts?.wip?.progress
                         val recordWasSaved = if (recordId == "CR-9093-C") {

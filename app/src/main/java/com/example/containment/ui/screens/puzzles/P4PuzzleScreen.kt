@@ -42,7 +42,12 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.containment.story.ProgressEvent
+import com.example.containment.story.ProgressRepository
+import com.example.containment.story.PuzzleId
 import com.example.containment.ui.components.PuzzleFrame
+import com.example.containment.ui.screens.ProgressSaveError
+import com.example.containment.ui.screens.rememberProgressAction
 import com.example.containment.ui.theme.AlertRed
 import com.example.containment.ui.theme.BorderDark
 import com.example.containment.ui.theme.ContainmentTheme
@@ -54,12 +59,18 @@ import com.example.containment.ui.theme.TextPrimary
 
 @Composable
 fun P4PuzzleScreen(
+    repository: ProgressRepository?,
     onAbort: () -> Unit,
-    onSolved: (heard: String) -> Unit,
+    onPuzzleSuccess: () -> Unit,
     viewModel: P4VoiceViewModel = viewModel()
 ) {
     val context = LocalContext.current
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val progressAction = rememberProgressAction(
+        repository,
+        ProgressEvent.PuzzleSucceeded(PuzzleId.P4_VOICE),
+        onSaved = onPuzzleSuccess
+    )
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -74,7 +85,7 @@ fun P4PuzzleScreen(
     LaunchedEffect(state) {
         val currentState = state
         if (currentState is P4VoiceUiState.Solved) {
-            onSolved(currentState.heard)
+            progressAction.submit()
         }
     }
 
@@ -93,6 +104,7 @@ fun P4PuzzleScreen(
 
     P4PuzzleContent(
         state = state,
+        saveError = { ProgressSaveError(progressAction) },
         onAbort = onAbort,
         onSpeakClicked = {
             val hasPermission = ContextCompat.checkSelfPermission(
@@ -120,6 +132,7 @@ fun P4PuzzleScreen(
 @Composable
 private fun P4PuzzleContent(
     state: P4VoiceUiState,
+    saveError: @Composable () -> Unit,
     onAbort: () -> Unit,
     onSpeakClicked: () -> Unit,
     onOpenSettingsClicked: () -> Unit
@@ -135,6 +148,8 @@ private fun P4PuzzleContent(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            saveError()
+
             // Instruction Panel
             Box(
                 modifier = Modifier
@@ -241,6 +256,7 @@ private fun P4PuzzleScreenPreview() {
     ContainmentTheme {
         P4PuzzleContent(
             state = P4VoiceUiState.Idle,
+            saveError = {},
             onAbort = {},
             onSpeakClicked = {},
             onOpenSettingsClicked = {}
