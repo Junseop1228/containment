@@ -534,7 +534,7 @@ A군 Repository는 PR #33의 `2a87cce` 규칙을 사용한다. 아래 조건은 
 - Firestore 기본 데이터베이스의 고정 문서는 `public_stats/ending_summary`다. 허용 필드는 `schema_version` (int 1), `generated_at` (UTC ISO 문자열, 밀리초 포함), `registered_users`, `users_with_confirmed_save`, `users_without_confirmed_save`, `users_with_clear`, `total_completed_runs`, `total_ending_discoveries` (음이 아닌 int)와 `completed_runs_by_ending`, `ending_player_counts`, `confirmed_save_ending_player_counts` (각각 정확히 9개의 엔딩 ID를 키로 하는 음이 아닌 int map)다.
 - 규칙은 Firebase에 로그인한 비익명 사용자의 지정 문서 단건 get만 허용한다. 추가 필드나 잘못된 타입이 있는 문서는 읽을 수 없다. 목록 조회와 일반 클라이언트의 모든 쓰기는 금지하고, 비공개 사용자 문서는 기존 규칙으로 보호한다.
 - 신뢰된 운영 담당자는 승인 후 `node scripts/play-stats-prod.mjs --project <project-id> --publish`로 집계한다. 기존 Google Cloud CLI IAM 인증을 사용하고, 실행 시작 때 읽은 버전과 일치할 때만 집계를 원자적으로 교체한다. `--aggregate`는 읽기 전용 미리보기다. 게시 주기는 수동이며 자동 집계나 예약 갱신은 없다. 생성 시각은 게시한 스냅샷의 시각이다.
-- Android는 `FirestoreEndingStatsProvider(firestore, auth).load()`를 호출해 서버의 집계를 읽고 `EndingStatsFeed`와 스키마 v1 파서로 검증한다. B군은 요청 전 `Loading`, `Available`은 기존 계산기로 `Success`, `NoDiscoveries`는 빈 상태, `Unavailable`은 문서 없음·비로그인 상태, `Failed`는 고정 오류 상태로 표시한다. 새로 열거나 재시도할 때 읽으며 운영 UI 연결 전에는 `Unconnected`를 유지한다. 합성 값을 운영 화면에 표시하지 않는다.
+- Android는 `FirestoreEndingStatsProvider(firestore, auth).load()`를 호출해 서버의 집계를 읽고 `EndingStatsFeed`와 스키마 v1 파서로 검증한다. B군은 실제 인증된 계정 세션에서 `EndingStatsViewModel`을 통해 `EndingResultScreen` 및 `EndingDetailScreen`(도감 상세/Replay)에 통계를 연결한다. B군은 `Loading`, `Available` 시 기존 계산기로 `Success`, `NoDiscoveries`는 전용 빈 상태 안내, `Unavailable`은 미게시 안내, `Failed`는 고정 오류 안내 및 재시도([ RETRY ]) 버튼으로 표시한다. 개발 세션 및 비로그인 상태는 `Unconnected`를 유지하고 합성 값을 운영 화면에 표시하지 않는다.
 - `EndingStatsFeed`는 원문이나 내부 예외를 화면에 전달하지 않고 코루틴 취소를 호출자에게 전파한다.
 
 ### 운영 배포 순서

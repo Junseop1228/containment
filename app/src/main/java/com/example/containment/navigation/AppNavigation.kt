@@ -38,6 +38,9 @@ import com.example.containment.save.FinalOperationRequest
 import com.example.containment.story.EndingId
 import com.example.containment.story.FinalProgressAccess
 import com.example.containment.story.FinalProgressRules
+import com.example.containment.save.FirestoreEndingStatsProvider
+import com.example.containment.ui.ending.EndingStatsState
+import com.example.containment.ui.ending.EndingStatsViewModel
 import com.example.containment.ui.screens.EndingCollectionScreen
 import com.example.containment.ui.screens.EndingDetailScreen
 import com.example.containment.ui.screens.EndingResultScreen
@@ -228,6 +231,15 @@ internal fun AppNavigationWithFinalOperation(
     }
 
     val ready = (saveState as? AccountSaveState.Ready)?.takeIf(viewModel::isCurrent)
+    val statsProvider = remember(uiState.authUser?.uid, uiState.isDevelopmentSession) {
+        if (uiState.isAuthenticated && !uiState.isDevelopmentSession && uiState.authUser != null) {
+            val app = FirebaseApp.getInstance()
+            FirestoreEndingStatsProvider(FirebaseFirestore.getInstance(app), FirebaseAuth.getInstance(app))
+        } else {
+            null
+        }
+    }
+
     key(ready, uiState.authUser?.uid, uiState.isDevelopmentSession) {
         // An injected controller survives this composition key. Give its new graph a separate identity.
         val graphRoute = remember { navController?.let { UUID.randomUUID().toString() } }
@@ -242,6 +254,7 @@ internal fun AppNavigationWithFinalOperation(
             googleAuth = googleAuth,
             userProfileStore = userProfileStore,
             authenticated = uiState.isAuthenticated,
+            statsProvider = statsProvider,
         )
     }
 }
@@ -260,8 +273,10 @@ private fun ActualNavHost(
     googleAuth: FirebaseGoogleAuthSession,
     userProfileStore: FirebaseUserProfileStore,
     authenticated: Boolean,
+    statsProvider: FirestoreEndingStatsProvider?,
 ) {
     val context = LocalContext.current
+    val statsViewModel: EndingStatsViewModel = viewModel()
     val repository = ready?.repository
     val runProgress = repository?.runProgress?.collectAsState()?.value
     val saveStatus = repository?.saveStatus?.collectAsState()?.value
@@ -1240,9 +1255,36 @@ private fun ActualNavHost(
             fun isCurrentResultEntry(): Boolean =
                 navController.currentBackStackEntry === entry && committedResult() == completed
 
+            val isConnected = statsProvider != null
+            val uid = uiState.authUser?.uid
+            val isDev = uiState.isDevelopmentSession
+
+            val feedResult by statsViewModel.feedResult.collectAsState()
+            val isLoading by statsViewModel.isLoading.collectAsState()
+
+            DisposableEffect(entry, completed, isConnected, uid, isDev) {
+                if (completed != null && isConnected) {
+                    statsViewModel.loadStatsIfNeeded(statsProvider, uid, isDev)
+                }
+                onDispose {
+                    statsViewModel.cancelActiveFetch()
+                }
+            }
+
+            val statsState = if (completed != null && isConnected) {
+                statsViewModel.statsStateFor(completed.ending, isConnected, feedResult, isLoading)
+            } else {
+                EndingStatsState.Unconnected
+            }
+
             EndingResultScreen(
                 endingId = completed.ending,
                 completedRun = completed,
+                isReplay = false,
+                statsState = statsState,
+                onRetryStats = if (statsState is EndingStatsState.Error) {
+                    { statsViewModel.retryStats(statsProvider, uid, isDev) }
+                } else null,
                 onViewMyEndings = { endingId ->
                     if (isCurrentResultEntry()) safeNavigate {
                         navController.navigate(Routes.ENDING_COLLECTION) {
@@ -1308,9 +1350,35 @@ private fun ActualNavHost(
                 ) returnToLobby()
             }
 
+            val isConnected = statsProvider != null
+            val uid = uiState.authUser?.uid
+            val isDev = uiState.isDevelopmentSession
+
+            val feedResult by statsViewModel.feedResult.collectAsState()
+            val isLoading by statsViewModel.isLoading.collectAsState()
+
+            DisposableEffect(entry, endingId, isConnected, uid, isDev) {
+                if (endingId != null && isConnected) {
+                    statsViewModel.loadStatsIfNeeded(statsProvider, uid, isDev)
+                }
+                onDispose {
+                    statsViewModel.cancelActiveFetch()
+                }
+            }
+
+            val statsState = if (endingId != null && isConnected) {
+                statsViewModel.statsStateFor(endingId, isConnected, feedResult, isLoading)
+            } else {
+                EndingStatsState.Unconnected
+            }
+
             if (endingId != null && completedRuns.values.any { it.ending == endingId }) {
                 EndingDetailScreen(
                     endingId = endingId,
+                    statsState = statsState,
+                    onRetryStats = if (statsState is EndingStatsState.Error) {
+                        { statsViewModel.retryStats(statsProvider, uid, isDev) }
+                    } else null,
                     onBackToCollection = ::returnToCollection,
                 )
             } else {

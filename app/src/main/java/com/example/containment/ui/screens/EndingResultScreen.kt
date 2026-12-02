@@ -77,6 +77,7 @@ fun EndingResultScreen(
     completedRun: CompletedRun? = null,
     isReplay: Boolean = false,
     statsState: EndingStatsState = EndingStatsState.Unconnected,
+    onRetryStats: (() -> Unit)? = null,
     onViewMyEndings: ((EndingId) -> Unit)? = null,
     onBackToLobby: (() -> Unit)? = null,
     onBackToDetail: (() -> Unit)? = null,
@@ -387,13 +388,46 @@ fun EndingResultScreen(
                                 fontSize = 12.sp
                             )
                         }
-                        is EndingStatsState.Error -> {
+                        is EndingStatsState.NoDiscoveries -> {
                             Text(
-                                text = "Unable to load statistics",
+                                text = "No ending discovery statistics collected yet.",
                                 color = TextMuted,
                                 fontFamily = FontFamily.Monospace,
-                                fontSize = 12.sp
+                                fontSize = 12.sp,
+                                textAlign = TextAlign.Center
                             )
+                        }
+                        is EndingStatsState.Unavailable -> {
+                            Text(
+                                text = "Ending statistics are not yet available.",
+                                color = TextMuted,
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 12.sp,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                        is EndingStatsState.Error -> {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(
+                                    text = "Unable to load statistics",
+                                    color = TextMuted,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 12.sp,
+                                    textAlign = TextAlign.Center
+                                )
+                                if (onRetryStats != null) {
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    TextButton(onClick = onRetryStats) {
+                                        Text(
+                                            text = "[ RETRY ]",
+                                            color = theme.primaryColor,
+                                            fontFamily = FontFamily.Monospace,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }

@@ -32,6 +32,10 @@ sealed interface EndingStatsState {
         }
     }
 
+    data object NoDiscoveries : EndingStatsState
+
+    data object Unavailable : EndingStatsState
+
     data class Error(val message: String) : EndingStatsState
 }
 

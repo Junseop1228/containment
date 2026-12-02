@@ -25,6 +25,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -57,6 +58,7 @@ import com.example.containment.ui.theme.TextPrimary
 fun EndingDetailScreen(
     endingId: EndingId,
     statsState: EndingStatsState = EndingStatsState.Unconnected,
+    onRetryStats: (() -> Unit)? = null,
     onBackToCollection: () -> Unit,
 ) {
     val definition = remember(endingId) { EndingCatalog.getDefinition(endingId) }
@@ -70,6 +72,7 @@ fun EndingDetailScreen(
             endingId = endingId,
             isReplay = true,
             statsState = statsState,
+            onRetryStats = onRetryStats,
             onBackToDetail = { isReplaying = false }
         )
         return
@@ -232,13 +235,46 @@ fun EndingDetailScreen(
                         fontSize = 12.sp
                     )
                 }
-                is EndingStatsState.Error -> {
+                is EndingStatsState.NoDiscoveries -> {
                     Text(
-                        text = "Unable to load statistics",
+                        text = "No ending discovery statistics collected yet.",
                         color = TextMuted,
                         fontFamily = FontFamily.Monospace,
-                        fontSize = 12.sp
+                        fontSize = 12.sp,
+                        textAlign = TextAlign.Center
                     )
+                }
+                is EndingStatsState.Unavailable -> {
+                    Text(
+                        text = "Ending statistics are not yet available.",
+                        color = TextMuted,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 12.sp,
+                        textAlign = TextAlign.Center
+                    )
+                }
+                is EndingStatsState.Error -> {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = "Unable to load statistics",
+                            color = TextMuted,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 12.sp,
+                            textAlign = TextAlign.Center
+                        )
+                        if (onRetryStats != null) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            TextButton(onClick = onRetryStats) {
+                                Text(
+                                    text = "[ RETRY ]",
+                                    color = theme.primaryColor,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }

@@ -21,6 +21,7 @@
 | TASK-A-FINAL-26 / 집계 공급자·게시 | 2026-12-01 | 7e62ad0 + 작업 트리 | Windows JVM·Node | 정상·빈·미게시·잘못된 문서, 권한·네트워크 오류, 게시 전제조건 | 집계만 표시·게시, 실패는 고정 상태 | 대상 JVM 63개, 전체 JVM 427개, Node 11개 통과. Debug APK 성공 | PASS / 운영 TODO(user) | 승인 후 게시하고 화면 연결에서 실제 계정 조회 확인 |
 | TASK-A-FINAL-26 / 집계·백업 규칙 | 2026-12-01 | 7e62ad0 + 작업 트리 | 로컬 Firestore Emulator | 비익명 사용자 단건 읽기, 익명·쓰기·목록 거절, 잘못된 필드 및 타 계정 데이터 거절, v6→v7 | 집계만 읽기 허용, 기존 소유권 보존 | firebase.json으로 운영용 규칙을 로드한 demo 프로젝트에서 47개 검사 통과 | Emulator PASS / 운영 TODO(user) | 규칙 적용 후 별도 테스트 계정의 백업과 집계 읽기 확인 |
 | TASK-A-FINAL-24 / 계약 14절 | 2026-12-01 | 3631715 + 로컬 통계 응답 어댑터 | Windows JVM | v1 정상·빈·잘못된 집계, 읽기 실패 후 재시도, 취소 | 고유 플레이어 수만 전달, 빈 집계와 실패 구분, 취소 전파 | EndingStatsFeedTest 5개 포함 대상 JVM 43개 통과 | JVM PASS / 운영 TODO(user) | 승인된 집계 URL 연결 후 결과·상세·재열람 화면에서 정상·빈 집계 및 오류 확인 |
+| TASK-B3-07 / 엔딩 통계 UI 연결 | 2026-12-01 | 317828b (origin/main) | Windows JVM | 정상 Success, NoDiscoveries, Unavailable, Failed & Retry, 동시 중복 탭, 계정 전환/화면 이탈 취소, 개발 세션 Unconnected | 실제 계정에서만 조회, 상태별 UI 및 재시도 제공, 로딩 실패가 메인 진행을 막지 않음 | EndingStatsViewModelTest 8개 포함 전체 JVM 435개 통과 및 assembleDebug 성공 | JVM·빌드 PASS / 실기기 TODO(user) | 실제 Firestore `public_stats/ending_summary` 게시 문서와 계정 로그인 후 통계 UI 실기기 확인 |
 
 ## 센서 실험 기록 (TASK-C1-01)
 

@@ -80,5 +80,14 @@
 - AC-B3-02 엔딩 재실행 후 저장 상태와 일치
 - AC-B3-03 발표 자료와 제출 빌드 동작 일치
 
+### TASK-B3-07 엔딩 통계 UI 및 Firestore 공급자 연결
+- 범위: `ui/ending/EndingStatsState.kt`, `ui/ending/EndingStatsViewModel.kt`, `ui/screens/EndingResultScreen.kt`, `ui/screens/EndingDetailScreen.kt`, `navigation/AppNavigation.kt`, `docs/tasks/B.md`, `docs/spec/contracts.md`, `docs/verification.md`.
+- 내용: `FirestoreEndingStatsProvider`에서 가져온 엔딩별 도달 통계를 `EndingResultScreen` 및 `EndingDetailScreen`(도감 상세/Replay)에 연결하고, 구체적인 상태별(Loading / Success / NoDiscoveries / Unavailable / Failed) UI 표현 및 재시도(Retry) 동작을 제공한다.
+- AC-B3-07-01: 실제 인증된 Google 계정 세션에서만 `FirestoreEndingStatsProvider`를 통해 통계를 조회하며, 비로그인 상태 및 개발 세션에서는 조회를 수행하지 않고 `EndingStatsState.Unconnected` 상태를 유지한다.
+- AC-B3-07-02: 조회 결과를 상태에 맞게 구분 표시한다. `Available` 시 `EndingStatsCalculator.calculateStats`로 도달 인원 수 및 비율(%)을 표시하고, `NoDiscoveries` 및 `Unavailable` 시 0명/0% 가공 없이 전용 빈 상태/미게시 안내 문구를 표시한다. `Failed` 시 오류 안내 및 재시도([ RETRY ]) 버튼을 제공한다.
+- AC-B3-07-03: 최초 화면 진입 및 [ RETRY ] 탭에서만 조회를 수행하며, 화면 회전/재구성 시 `EndingStatsViewModel`에 상태를 보관해 중복 조회를 방지한다. 진행 중인 동시 재시도는 한 번만 실행하고, 계정 변경/화면 이탈 시 이전 요청 결과를 무시하고 뷰모델 상태를 초기화한다.
+- AC-B3-07-04: 통계 조회 실패나 취소(`CancellationException`)가 엔딩 결과 확인, 완료 저장, 도감 열람, Replay 연출, 로비 복귀 등의 메인 진행을 막지 않으며, 통계 조회 동작은 게임 진행 상태를 변경하지 않는다.
+- 검증: `EndingStatsViewModelTest` 단위 테스트, Compose Preview, debug 빌드.
+
 ## 주차 목표
 - 2주차: WIP 실제 경로, P1 화면, WIP 자료 / 3주차: P2·P3 화면, 선택·엔딩 기본 화면 / 4주차: P4 화면, 두 엔딩 / 5주차: 연출·검증 / 6주차: 발표 제출 12/06
