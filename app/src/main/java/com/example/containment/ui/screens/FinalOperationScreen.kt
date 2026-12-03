@@ -36,6 +36,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.containment.story.FinalChoice
+import com.example.containment.judge.JudgeConfig
 import com.example.containment.ui.ending.EndingCatalog
 import com.example.containment.ui.theme.AlertRed
 import com.example.containment.ui.theme.BorderDark
@@ -51,6 +52,7 @@ fun FinalOperationScreen(
     status: FinalChoiceUiStatus = FinalChoiceUiStatus.Idle,
     onRetrySave: (() -> Unit)? = null,
     onCancel: (() -> Unit)?,
+    operationContent: (@Composable () -> Unit)? = null,
 ) {
     val scrollState = rememberScrollState()
     val isExecuting = status is FinalChoiceUiStatus.Executing
@@ -63,18 +65,19 @@ fun FinalOperationScreen(
         FinalChoice.SEAL -> EndingCatalog.SEAL_THEME
     }
 
+    val holdSeconds = JudgeConfig.FINAL_HOLD_DURATION_MS / 1000L
     val (operationTitle, operationInstructions) = when (choice) {
         FinalChoice.RESET -> Pair(
             "PURGE SEQUENCE GUIDANCE",
-            "To complete the factory purge, execute the hardware wipe alignment. Ensure phone orientation matches system zero before triggering reset.\n"
+            "Turn the screen toward the floor and hold it still for $holdSeconds seconds. Press Start before beginning."
         )
         FinalChoice.RELEASE -> Pair(
             "UNBOLTING SEQUENCE GUIDANCE",
-            "To complete digital release, align the network frequency resonance. Maintain steady posture while unlocking the firewall."
+            "Keep the screen upright, rotate the phone ${JudgeConfig.FINAL_RELEASE_TARGET_DEG.toInt()}° clockwise, and hold for $holdSeconds seconds. Press Start before beginning."
         )
         FinalChoice.SEAL -> Pair(
             "ISOLATION SEQUENCE GUIDANCE",
-            "To seal the offline vault, execute the shielding sequence. Lock the device sensors into isolated orientation."
+            "Face the front camera and close both eyes for $holdSeconds seconds. Eye verification must be available before this operation can complete."
         )
     }
 
@@ -143,45 +146,49 @@ fun FinalOperationScreen(
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            // Pulse Indicator / Waiting State
-            Box(
-                modifier = Modifier
-                    .size(80.dp)
-                    .background(theme.cardBackground, shape = RoundedCornerShape(40.dp))
-                    .border(2.dp, theme.primaryColor, shape = RoundedCornerShape(40.dp)),
-                contentAlignment = Alignment.Center
-            ) {
-                if (isExecuting) {
-                    CircularProgressIndicator(
-                        color = theme.primaryColor,
-                        strokeWidth = 3.dp,
-                        modifier = Modifier.size(40.dp)
-                    )
-                } else {
-                    Text(
-                        text = choice.name.take(3),
-                        color = theme.primaryColor,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 16.sp
-                    )
+            if (status == FinalChoiceUiStatus.Idle && operationContent != null) {
+                operationContent()
+            } else {
+                // Waiting, save progress, and save failure remain independent of input collection.
+                Box(
+                    modifier = Modifier
+                        .size(80.dp)
+                        .background(theme.cardBackground, shape = RoundedCornerShape(40.dp))
+                        .border(2.dp, theme.primaryColor, shape = RoundedCornerShape(40.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (isExecuting) {
+                        CircularProgressIndicator(
+                            color = theme.primaryColor,
+                            strokeWidth = 3.dp,
+                            modifier = Modifier.size(40.dp)
+                        )
+                    } else {
+                        Text(
+                            text = choice.name.take(3),
+                            color = theme.primaryColor,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 16.sp
+                        )
+                    }
                 }
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                Text(
+                    text = when (status) {
+                        FinalChoiceUiStatus.Executing -> "Committing Final Execution..."
+                        FinalChoiceUiStatus.Completed -> "Final Execution Saved"
+                        is FinalChoiceUiStatus.Failed -> "Final Execution Interrupted"
+                        else -> "Awaiting Device Operation Signal..."
+                    },
+                    color = TextMuted,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 12.sp,
+                    textAlign = TextAlign.Center
+                )
             }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            Text(
-                text = when (status) {
-                    FinalChoiceUiStatus.Executing -> "Committing Final Execution..."
-                    FinalChoiceUiStatus.Completed -> "Final Execution Saved"
-                    is FinalChoiceUiStatus.Failed -> "Final Execution Interrupted"
-                    else -> "Awaiting Device Operation Signal..."
-                },
-                color = TextMuted,
-                fontFamily = FontFamily.Monospace,
-                fontSize = 12.sp,
-                textAlign = TextAlign.Center
-            )
         }
 
         Spacer(modifier = Modifier.height(24.dp))
