@@ -1,8 +1,18 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     id("com.google.gms.google-services")
 }
+
+val localMapsKey = providers.fileContents(
+    rootProject.layout.projectDirectory.file("local.properties")
+).asText.map { contents ->
+    val properties = Properties()
+    contents.reader().use { properties.load(it) }
+    properties.getProperty("MAPS_API_KEY", "").trim()
+}.orElse("")
 
 android {
     namespace = "com.example.containment"
@@ -18,6 +28,11 @@ android {
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        val mapsKey = localMapsKey.get().ifBlank {
+            providers.gradleProperty("MAPS_API_KEY").orElse("").get().trim()
+        }
+        manifestPlaceholders["MAPS_API_KEY"] = mapsKey
+        buildConfigField("boolean", "MAPS_CONFIGURED", mapsKey.isNotBlank().toString())
     }
 
     buildFeatures {
@@ -49,6 +64,7 @@ dependencies {
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.coroutines.play.services)
     implementation(libs.play.services.location)
+    implementation(libs.maps.compose)
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.appcompat)

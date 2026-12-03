@@ -30,10 +30,16 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -48,6 +54,21 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.containment.BuildConfig
 import com.example.containment.judge.JudgeConfig
+import com.google.android.gms.maps.CameraUpdateFactory
+import com.google.android.gms.maps.model.CameraPosition
+import com.google.android.gms.maps.model.LatLng
+import com.google.android.gms.maps.model.LatLngBounds
+import com.google.maps.android.compose.Circle
+import com.google.maps.android.compose.GoogleMap
+import com.google.maps.android.compose.MapProperties
+import com.google.maps.android.compose.MapUiSettings
+import com.google.maps.android.compose.Marker
+import com.google.maps.android.compose.rememberCameraPositionState
+import com.google.maps.android.compose.rememberUpdatedMarkerState
+import java.text.DateFormat
+import java.util.Date
+import java.util.Locale
+import kotlin.math.roundToInt
 
 private val ScreenBackground = Color(0xFF08080A)
 private val PanelBackground = Color(0xFF13131A)
@@ -59,6 +80,7 @@ private val WarningRed = Color(0xFFFF5252)
 @Composable
 fun LocationTaskScreen(
     state: LocationTaskUiState,
+    mapReading: LocationMapReading? = null,
     onCheckClicked: () -> Unit,
     onPermissionResult: (fineGranted: Boolean, coarseGranted: Boolean, shouldShowRationale: Boolean) -> Unit,
     onSettingsResolutionResult: (ok: Boolean) -> Unit,
@@ -70,7 +92,9 @@ fun LocationTaskScreen(
     val context = LocalContext.current
 
     val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner) {
+    val isPreview = LocalInspectionMode.current
+    DisposableEffect(lifecycleOwner, isPreview) {
+        if (isPreview) return@DisposableEffect onDispose {}
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 val fineGranted = ContextCompat.checkSelfPermission(
@@ -152,7 +176,20 @@ fun LocationTaskScreen(
                 )
             }
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Text(
+                text = "Maps",
+                color = TextPrimary,
+                fontSize = 32.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Text(
+                text = "Frontier Hall · 1F",
+                color = TextSecondary,
+                fontSize = 15.sp,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(modifier = Modifier.height(14.dp))
 
             // Guidance Panel
             Box(
@@ -206,7 +243,30 @@ fun LocationTaskScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(32.dp))
+            Spacer(modifier = Modifier.height(12.dp))
+            LocationTaskMap(
+                reading = mapReading,
+                modifier = Modifier.fillMaxWidth().weight(1f)
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            Row(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("LAST CHECK", color = TextSecondary, fontSize = 11.sp)
+                    Text(
+                        mapReading?.let { DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(it.checkedAtMillis)) }
+                            ?: "Not checked yet",
+                        color = TextPrimary, fontSize = 14.sp
+                    )
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    Text("STRAIGHT-LINE DISTANCE", color = TextSecondary, fontSize = 11.sp)
+                    Text(
+                        mapReading?.let { formatDistance(it.distanceMeters) } ?: "—",
+                        color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(12.dp))
 
             // Main Action Area
             when (state) {
@@ -292,7 +352,7 @@ fun LocationTaskScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.weight(1f))
+            Spacer(modifier = Modifier.height(12.dp))
 
             // Open in Maps Button
             OutlinedButton(
@@ -309,6 +369,86 @@ fun LocationTaskScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text("OPEN IN MAPS", color = CyanAccent)
+            }
+        }
+    }
+}
+
+private fun formatDistance(meters: Double): String =
+    if (meters < 1000.0) "${meters.roundToInt()} m"
+    else String.format(Locale.getDefault(), "%.1f km", meters / 1000.0)
+
+@Composable
+private fun LocationTaskMap(reading: LocationMapReading?, modifier: Modifier = Modifier) {
+    val destination = remember {
+        LatLng(JudgeConfig.LOCATION_TARGET_LATITUDE, JudgeConfig.LOCATION_TARGET_LONGITUDE)
+    }
+    val camera = rememberCameraPositionState {
+        position = CameraPosition.fromLatLngZoom(destination, 17f)
+    }
+    var mapLoaded by remember { mutableStateOf(false) }
+    val isPreview = LocalInspectionMode.current
+
+    LaunchedEffect(reading, mapLoaded, isPreview) {
+        if (mapLoaded && reading != null && !isPreview) {
+            val current = LatLng(reading.latitude, reading.longitude)
+            val update = if (current == destination) {
+                CameraUpdateFactory.newLatLngZoom(destination, 17f)
+            } else {
+                CameraUpdateFactory.newLatLngBounds(
+                    LatLngBounds.builder().include(destination).include(current).build(), 72
+                )
+            }
+            camera.animate(update)
+        }
+    }
+
+    Box(
+        modifier = modifier.background(PanelBackground, RoundedCornerShape(22.dp)),
+        contentAlignment = Alignment.Center
+    ) {
+        if (isPreview || !BuildConfig.MAPS_CONFIGURED) {
+            Text(
+                if (isPreview) "Map preview · Frontier Hall" else "Map key not configured. Use Open in Maps below.",
+                color = TextSecondary,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(20.dp)
+            )
+        } else {
+            GoogleMap(
+                modifier = Modifier.fillMaxSize(),
+                cameraPositionState = camera,
+                properties = MapProperties(isMyLocationEnabled = false),
+                uiSettings = MapUiSettings(myLocationButtonEnabled = false, zoomControlsEnabled = false),
+                onMapLoaded = { mapLoaded = true }
+            ) {
+                Circle(
+                    center = destination,
+                    radius = JudgeConfig.LOCATION_RADIUS_METERS,
+                    fillColor = CyanAccent.copy(alpha = 0.16f),
+                    strokeColor = CyanAccent,
+                    strokeWidth = 3f
+                )
+                Marker(
+                    state = rememberUpdatedMarkerState(position = destination),
+                    title = "Frontier Hall · 1F",
+                    snippet = "Arrival radius: ${JudgeConfig.LOCATION_RADIUS_METERS.roundToInt()} m"
+                )
+                if (reading != null) {
+                    val current = LatLng(reading.latitude, reading.longitude)
+                    Circle(
+                        center = current,
+                        radius = reading.accuracyMeters.toDouble(),
+                        fillColor = Color(0xFF407BFF).copy(alpha = 0.16f),
+                        strokeColor = Color(0xFF407BFF),
+                        strokeWidth = 2f
+                    )
+                    Marker(
+                        state = rememberUpdatedMarkerState(position = current),
+                        title = "Last checked location",
+                        snippet = "Accuracy: ${reading.accuracyMeters.roundToInt()} m"
+                    )
+                }
             }
         }
     }
