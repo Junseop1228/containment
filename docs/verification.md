@@ -743,6 +743,40 @@ AC-C5-01 and AC-C5-04 were not re-verified in this review. UI touch handling and
 
 The device steps require the follow-up producer/UI integration; they have not been performed or marked passed. Record this work with the member's `agent-log` before submission.
 
+## 2026-12-03 — PR #63 QR 기록 연결 검증
+
+- 대상: PR #63 head `cecfe9037d2ae972d8d25e36f782d798e6cce243`. 로컬 HEAD와 원격 PR head 일치 확인. TASK-C6-01~04, DEC-08, 계약 11·13절을 검토했다.
+- 실행: `:app:testDebugUnitTest :app:assembleDebug --console=plain` 성공. 전체 JVM 489개, 실패/오류/건너뜀 0개. 최초 offline 시도는 신규 ZXing/code-scanner 캐시 부재로 실패했으며 온라인 의존성 해결 후 성공했다.
+- 임시 `Pr63LifecycleReviewTest.resumeAllowsRescanAfterLookupCompletesWhilePaused`: 실제 `AccountLocalSaves` 및 `AccountOptionalTaskEventSink`, 가짜 스캐너와 지연된 공개 조회를 사용했다. 조회 중 RESUMED guard를 false로 바꾸고 Found를 반환하면 NotAccepted가 된다. guard를 true로 복구한 뒤 retryRecord/startScan을 호출해도 스캔 횟수가 1에 머물러 기대값 2 검증이 실패했다(1개 실행, 1개 실패). 회차의 외부 기록 근거는 false로 보존됐다. 임시 테스트는 검증 후 제거했으며 제품 코드는 수정하지 않았다.
+- 결함: `RecordLinkStateHolder`가 일시적인 비활성 화면 거절까지 영구 NotAccepted로 처리하고 재시도·재스캔을 모두 막는다. `RecordLinkScreen`도 이 상태에서 버튼을 숨긴다. 조회 중 홈 버튼/잠금으로 백그라운드에 갔다가 복귀하면 화면을 나갔다 다시 들어오기 전까지 연결을 진행할 수 없다. 복귀 후 재검증 또는 재시도 가능한 상태 전환이 필요하다. 실제 카메라 Activity 결과 전달과 resume 시점의 순서는 기기에서 별도 확인해야 한다.
+- 문서/소유권: 신규 `task/record_link` 경로가 계약 1.1절 목록에 없고, 같은 절의 QR 미등록 설명도 남아 있다. 신규 ZXing/code-scanner는 DESIGN.md 외부 라이브러리 목록에 누락됐다. 기존 인증 및 홈 UI 변경은 B군 담당 리뷰가 필요하다.
+- ADB 기기 목록은 비어 있었다. 실제 QR 인식, Google scanner 모듈 다운로드/취소/회전, 운영 Firestore 공개 프로필 조회 및 권한은 확인하지 않았다. 공개 프로필 rules의 emulator 검증도 이번 실행에 포함하지 않았다.
+
+| AC/INT ID | 날짜 | 커밋/빌드 | 기기·Android | 사전 상태·입력 | 기대 | 실제 | 통과 | 결함·재검증 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| AC-C6-01 | 2026-12-03 | cecfe90 | Windows JVM | QrPayloadTest, RecordLinkStateHolderTest의 형식 오류·본인 QR·취소 입력 | 조회/성공 전달 및 진행 변경 없음 | 해당 단위 테스트 통과 | JVM PASS / 실기기 TODO(user) | 실제 계정으로 Link 진입, 본인 QR·일반 텍스트 QR·스캔 취소를 각각 수행하고 근거/엔딩 조건이 변하지 않는지 확인 |
+| AC-C6-02 | 2026-12-03 | cecfe90 | Windows JVM | PermanentAccountEvidenceTest의 같은 외부 이벤트 반복, 새 회차·재시작 | 최초 저장 후 중복 보상 없음, 계정 근거 유지 | 수신측 멱등성 테스트 통과 | JVM PASS / 실기기 TODO(user) | 두 테스트 계정으로 타인 QR 연결 후 같은 QR 재스캔, 앱 재실행·새 회차에서 근거 유지와 중복 보상 부재 확인 |
+| AC-C6-03 | 2026-12-03 | cecfe90 | Windows JVM | RecordLinkStateHolderTest의 ScannerUnavailable 입력 | 안내 표시, 조회/성공 없음 | 상태 전환 단위 테스트 통과; 실제 카메라/Play 서비스는 미확인 | TODO(user) | 카메라 미지원 또는 Play 서비스 미지원 테스트 기기에서 스캔을 눌러 안내와 진행 불변 확인 |
+| INT-C6-lifecycle | 2026-12-03 | cecfe90 | Windows JVM | 공개 조회 지연 → 화면 pause → Found → resume → 재시도/스캔 | 복귀 후 같은 화면에서 재시도 가능 | NotAccepted 고정, 스캔 횟수 expected 2 / actual 1 | FAIL (회귀 테스트) / 실기기 TODO(user) | 느린 네트워크에서 타인 QR 스캔 직후 홈/잠금, 조회 완료 후 복귀하여 버튼·연결 상태 확인. 수정 후 회귀 테스트 추가 필요 |
+
+## 2026-12-03 — Record Link Screen UI 보완 및 검증
+
+- 대상: `app/src/main/java/com/example/containment/ui/screens/tasks/RecordLinkScreen.kt` (완료 후 재스캔 버튼 복원, `QrPayload.encode("PreviewUser12345")` 규약 준수 샘플 페이로드 정의, 프리뷰 내 ZXing 오류 은닉 제거 및 **‘QR 프리뷰 미검증’** 처리, 실제 계정 QR 원본 유지).
+- 실행: `:app:testDebugUnitTest :app:assembleDebug` 성공. 전체 JVM 489개, 실패/오류/건너뜀 0개.
+- 시뮬레이션 렌더링: 앞선 실행에서 QR 없는 Idle·Linked 화면을 확인했다. QR 생성 시 프리뷰 클래스 연결 오류가 발생했으며 원인은 미확정이다. 현재 프리뷰는 ownQr=null로 **QR 프리뷰 미검증** 상태이며, 전체 상태·작은 화면·큰 글꼴 렌더링은 미확인이다.
+- 테스트 이력: 보완 도중 FinalOperationUiFlowTest.expiredSessionCannotDeliverAnOldGestureResult가 한 차례 실패(488 통과·1 실패)했고, 이후 전체 재실행은 489개 통과했다. 간헐 실패의 원인은 확인하지 않았다.
+- 실기기 검증: 사용자가 QR 표시·스캔 및 타인 기록 연결 완료, 본인 QR·다른 형식 QR의 안내 표시를 확인했다고 보고했다. 기기·Android·빌드 식별자와 재실행 후 저장 복원, 중복 보상, 미지원 기기, 백그라운드 복귀는 TODO(user)다.
+
+| AC/INT ID | 날짜 | 커밋/빌드 | 기기·Android | 사전 상태·입력 | 기대 | 실제 | 통과 | 결함·재검증 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| UI-RecordLink-Refine | 2026-12-03 | Local Edit | Windows JVM | RecordLinkScreen Linked 상태 재스캔 버튼 추가 및 전체 상태 프리뷰 렌더링 | 완료 상태(Linked)에서 '● LINKED'와 'SCAN QR' 버튼 동시 제공, 전체 상태별 프리뷰 렌더링 | 단위 테스트 489개 통과, 디버그 빌드 성공, 주요 프리뷰 렌더링 확인 (QR 프리뷰 미검증) | JVM PASS / 실기기 TODO(user) | 실기기에서 실제 카메라 스캔, 런타임 권한/동작 및 작은 화면 스크롤 동작 확인 필요 (`TODO(user)`) |
+
+검토 후 `agent-log` 스킬로 개인 주간 로그에 기록한다.
+
+| AC/INT ID | 날짜 | 커밋/빌드 | 기기·Android | 사전 상태·입력 | 기대 | 실제 | 통과 | 결함·재검증 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| UI-RecordLink / 타인 연결 | 2026-12-03 | 로컬 UI 보완 / 빌드 식별자 TODO(user) | TODO(user) | 실제 QR 표시·스캔 및 타인 기록 연결 | 본인 QR 표시, 타인 연결 완료 | 사용자 확인: QR 표시·스캔·연결 완료 | PASS(사용자 확인) | 재실행 후 복원·중복 보상·백그라운드 복귀는 미확인 |
+| AC-C6-01 / 본인·다른 형식 QR 안내 | 2026-12-03 | 로컬 UI 보완 / 빌드 식별자 TODO(user) | TODO(user) | 본인 QR 및 앱 전용 형식이 아닌 QR 스캔 | 각각의 오류 안내 | 사용자 확인: 두 경우의 안내 표시 | 안내 PASS(사용자 확인) | 취소 및 저장 근거 불변의 실기기 확인은 TODO(user) |
 ## 2026-12-03 — TASK-A-FINAL-30 PR #61 main integration
 
 - Integrated PR #61 `c2e70ce` with main `bfad118` (including PR #60). Resolved five story/test conflicts by retaining the verified P4 completion boundary and the compatible v8 format; kept dynamic future-version rejection tests.

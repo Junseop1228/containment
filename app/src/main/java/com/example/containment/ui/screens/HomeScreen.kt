@@ -59,6 +59,7 @@ fun HomeScreen(
     onOpenFinalChoice: (() -> Unit)? = null,
     onOpenWeatherTask: (() -> Unit)? = null,
     onOpenLocationTask: (() -> Unit)? = null,
+    onOpenRecordLink: (() -> Unit)? = null,
 ) {
     Column(
         modifier = Modifier
@@ -148,6 +149,12 @@ fun HomeScreen(
                     onClick = { onOpenLocationTask?.invoke() }
                 )
                 OneUiAppIcon(
+                    label = "Link",
+                    iconType = IconType.LINK,
+                    isCompleted = false,
+                    onClick = { onOpenRecordLink?.invoke() }
+                )
+                OneUiAppIcon(
                     label = "Archive",
                     iconType = IconType.ARCHIVE,
                     isCompleted = onOpenFinalChoice != null,
@@ -171,7 +178,7 @@ fun HomeScreen(
 }
 
 private enum class IconType {
-    MESSAGES, RECORDER, GALLERY, FILES, DEVICE_INFO, MAPS, ARCHIVE, CONTAINMENT_LOCKED, CONTAINMENT_UNLOCKED
+    MESSAGES, RECORDER, GALLERY, FILES, DEVICE_INFO, MAPS, LINK, ARCHIVE, CONTAINMENT_LOCKED, CONTAINMENT_UNLOCKED
 }
 
 @Composable
@@ -304,6 +311,24 @@ private fun OneUiAppIcon(
                         }
                         drawPath(path, color = iconColor, style = Stroke(width = 2.dp.toPx()))
                         drawCircle(color = iconColor, radius = 3.dp.toPx(), center = Offset(w * 0.5f, h * 0.35f))
+                    }
+
+                    IconType.LINK -> {
+                        // Two overlapping rounded chain links
+                        drawRoundRect(
+                            color = iconColor,
+                            topLeft = Offset(w * 0.1f, h * 0.15f),
+                            size = Size(w * 0.55f, h * 0.45f),
+                            cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx()),
+                            style = Stroke(width = 2.dp.toPx())
+                        )
+                        drawRoundRect(
+                            color = iconColor,
+                            topLeft = Offset(w * 0.35f, h * 0.4f),
+                            size = Size(w * 0.55f, h * 0.45f),
+                            cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx()),
+                            style = Stroke(width = 2.dp.toPx())
+                        )
                     }
 
                     IconType.ARCHIVE -> {

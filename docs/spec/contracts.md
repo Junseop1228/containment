@@ -489,7 +489,8 @@ val saved = repository.isWipEventSaved(screenRunId, event)
 - 계정 영구 근거의 저장은 13절을 따른다.
 
 ### 공개 QR 조회
-- 타인 계정 확인에는 공개용 필드만 반환하는 별도 조회 계약을 둔다. 비공개 `users/{uid}` 원본, 게임 저장, 엔딩 이력 원본, 영구 사실·검증 근거에는 타인 읽기 권한을 부여하지 않는다. 공개 엔딩 수집 정보의 포함 여부와 공개 필드·권한은 후속 리뷰에서 확정한다.
+- 타인 계정 확인에는 공개용 필드만 반환하는 별도 조회 계약을 둔다. 비공개 `users/{uid}` 원본, 게임 저장, 엔딩 이력 원본, 영구 사실·검증 근거에는 타인 읽기 권한을 부여하지 않는다. 공개 조회 문서는 `public_profiles/{uid}`이며 필드는 `user_id`(= 문서 ID)와 선택 `display_name`(40자 이하)뿐이다. 로그인 시 `FirebaseUserProfileStore`가 `users/{uid}` 저장 후 best-effort로 함께 쓴다. 규칙은 본인만 생성·수정, 로그인한 비익명 사용자의 단건 get만 허용하며 list·delete는 금지한다(2026-12-03 게시). 공개 엔딩 수집 정보는 포함하지 않는다.
+- QR 페이로드는 `CONTAINMENT:v1:<uid>`(uid는 `[A-Za-z0-9]{1,128}`)다. 홈 `Link` 아이콘의 Record Link 화면(`Routes.TASK_RECORD_LINK`)이 본인 QR을 표시하고 Google code scanner로 스캔한다. 형식 불일치·본인 QR·취소는 상태 불변이며, `public_profiles` 서버 조회가 `Found`일 때만 `ExternalRecordLinked(otherUid)`를 13절의 `EXTERNAL_RECORD` sink로 전달한다. 개발 세션에서는 화면이 안내만 표시한다.
 
 위치의 현재 회차 근거와 날씨·외부 기록의 계정 영구 근거 저장은 13절을 따른다.
 
