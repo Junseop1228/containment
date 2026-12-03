@@ -6,16 +6,44 @@ import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.Source
+import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.tasks.await
 
 /** Firestore transport. The caller supplies the SDK instances and owns when backups run. */
 internal class FirestoreGameBackupRemote(
     private val firestore: FirebaseFirestore,
     private val auth: FirebaseAuth,
-) : GameBackupRemote {
+) : GameBackupRemote, GameBackupRecoveryRemote {
+    override suspend fun readRecovery(uid: String, isCurrent: () -> Boolean): RecoveredGameBackup? {
+        fun checkSession() {
+            val user = auth.currentUser
+            if (!isCurrent() || user?.uid != uid || user.isAnonymous) {
+                throw FirebaseFirestoreException("Backup session is no longer active", FirebaseFirestoreException.Code.PERMISSION_DENIED)
+            }
+        }
+
+        checkSession()
+        val account = firestore.collection("users").document(uid.documentId())
+        val currentRef = account.collection("game_saves").document("current")
+        val first = currentRef.get(Source.SERVER).await().data
+        checkSession()
+        val history = account.collection("ending_history").limit(1001).get(Source.SERVER).await().documents
+        checkSession()
+        val last = currentRef.get(Source.SERVER).await().data
+        checkSession()
+        if (first != last) throw IOException("Backup changed during recovery. Retry.")
+        if (first == null) {
+            require(history.isEmpty()) { "Backup history has no current document." }
+            return null
+        }
+        require(history.size <= 1000 && first["updated_at"] is Timestamp) { "Invalid backup metadata." }
+        return decodeGameBackup(uid, first, history.associate { it.id to checkNotNull(it.data) })
+    }
+
     override suspend fun submit(request: GameBackupRequest, isCurrent: () -> Boolean): BackupReply {
         val context = currentCoroutineContext()
         val source = request.source
@@ -56,7 +84,7 @@ internal class FirestoreGameBackupRemote(
                 val replay = previous?.get("last_backup_request_id") == request.requestId
                 if (replay) {
                     if (previousVersion != nextVersion || previous["request_digest"] != request.digest ||
-                        previous.filterKeys { it !in serverFields } != current
+                        previous.filterKeys { it !in backupServerFields } != current
                     ) return@runTransaction BackupReply.Conflict
                 } else if (previousVersion != request.baseServerVersion ||
                     previous != null && (previous["local_revision"] as Long) > (current["local_revision"] as Long)
@@ -134,13 +162,13 @@ internal class FirestoreGameBackupRemote(
         }
         val stateKey = if (state == "active") "active_facts" else "completed_run_id"
         val expected = when (this["local_schema_version"]) {
-            6L -> currentFields + stateKey + serverFields
+            6L -> currentFields + stateKey + backupServerFields
             7L -> {
                 val evidence = this["account_evidence"] as? Map<*, *> ?: return false
                 if (evidence.keys != setOf("weather_clue", "other_record_linked") ||
                     evidence.values.any { it !is Boolean } || true !in evidence.values
                 ) return false
-                currentFields + stateKey + serverFields + "account_evidence"
+                currentFields + stateKey + backupServerFields + "account_evidence"
             }
             else -> return false
         }
@@ -158,6 +186,5 @@ internal class FirestoreGameBackupRemote(
             "user_id", "local_owner_id", "backup_schema_version", "source_id", "local_schema_version",
             "local_revision", "current_run_id", "current_state", "last_start",
         )
-        val serverFields = setOf("server_version", "last_backup_request_id", "request_digest", "updated_at")
     }
 }

@@ -48,11 +48,11 @@
 
 ## 2단계 서버 백업
 
-계정별 로컬 저장 이후 별도 PR에서 구현한다. Continue는 기존 로컬 저장만 사용한다. 자동 다운로드, 기기 간 이어하기, `permanent_facts`, QR 공개 조회는 후속 작업으로 둔다.
+Continue는 확정 로컬 저장을 사용한다. 새 설치의 서버 복원과 백업 재개는 contracts.md 1.5절을 따른다. 활성 회차 충돌 해결 UI, `permanent_facts`, QR 공개 조회는 후속 범위다.
 
 ### 문서 구조
 
-인증된 Firebase UID는 경로와 `user_id`로 고정하며 두 값은 일치해야 한다. `local_owner_id`는 `LocalRunOwner.id`를 보존한다. 아래의 `source_id`는 이 로컬 저장 계보의 백업 작성자를 식별하기 위해 최초 업로드 전에 영속화한 임의 ID다. 신규 설치나 백업 메타데이터 유실 시 기존 서버 문서를 자동 인수하지 않는다.
+인증된 Firebase UID는 경로와 `user_id`로 고정하며 두 값은 일치해야 한다. 최초 백업은 로컬 `LocalRunOwner.id`와 신규 `source_id`를 사용한다. 재설치 복원은 새로운 로컬 소유자 ID를 보존하고, 검증한 서버의 `local_owner_id`와 `source_id`를 백업 저널에 연결한다. 서버 버전과 wire revision 기준점을 함께 저장하므로 이후 업데이트에서도 서버 식별자와 이력을 변경하지 않는다.
 
 | 문서 | 서버 필드 | 로컬 원본과 규칙 |
 | --- | --- | --- |
