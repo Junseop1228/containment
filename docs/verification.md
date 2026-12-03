@@ -756,19 +756,3 @@ The device steps require the follow-up producer/UI integration; they have not be
 | AC-A3-01 / P4 persistence and compatibility | `P4CompletionIntegrationTest` 4 tests and `P4ProgressTest` 3 tests; the latter now checks genuine v7 bytes and rejects unverified raw events | PASS (JVM) | TODO(user): verify existing v7/v8 installation progress and completed history are retained. |
 
 Record the completed integration and eventual device results with `agent-log` before final acceptance.
-
-## 2026-12-03 — TASK-C4-03 map UI verification
-
-- Reviewed the uncommitted map UI changes on `feature/task-c4-03-map-ui`. No product code was changed by this verification. The diff adds display state from the existing one-shot fetch and disables the Maps SDK location layer; judge, location provider, story and save sources are unchanged.
-- Ran `:app:testDebugUnitTest :app:assembleDebug --offline --console=plain`: BUILD SUCCESSFUL; 498 tests, 0 failures/errors/skips. Location-related suites: LocationTaskJudgeTest 6, LocationFetcherTest 10, LocationTaskStateHolderTest 13, LocationMapReadingTest 4. `git diff --check` passed. The first sandboxed attempt could not access the Gradle wrapper cache; the permitted retry succeeded without changing build configuration.
-- No Compose Preview rendering or real-device execution was performed in this review. The pasted report and agent log claim both; those claims are not established by the supplied execution evidence. The user states API key setup is still needed, so successful in-app map rendering remains TODO(user).
-
-| AC / scope | Evidence | Result | Device check |
-| --- | --- | --- | --- |
-| AC-C4-01 | LocationTaskJudgeTest: distance, radius/accuracy boundaries, invalid input, one-shot event and antipodal calculation; judge/config unchanged | PASS (6 JVM tests) | TODO(user): check the configured Frontier Hall location and current radius/accuracy behavior on site. |
-| AC-C4-02 | LocationFetcherTest and LocationTaskStateHolderTest cover permission, approximate-only, disabled settings, timeout and completion delivery | PASS (JVM); device UI manual | TODO(user): deny permission, allow approximate only, disable location and force timeout; verify distinct guidance and no completion. |
-| AC-C4-03 | noFetchBeforeCheck_initialStateIsIdle and noLocationBeforeExplicitCheck_orAfterFailedFetch; SDK location layer disabled in source | PASS (JVM + source inspection); device manual | TODO(user): enter Maps without pressing Check; confirm no permission prompt/fetch; press Check once and verify one request. |
-| Map display state | LocationMapReadingTest: explicit fetch only, low-accuracy fix display, invalid-coordinate rejection, previous fix/timestamp preserved after failed refresh | PASS (4 JVM tests) | TODO(user): check two markers, arrival and accuracy circles, timestamp, straight-line distance and camera framing after a successful fix. |
-| Map setup and layout | Blank-key/Preview fallback and external geo action inspected in source; assembleDebug passed | TODO(user) | Build without a key and verify fallback/external map; configure an Android-restricted key with Maps SDK enabled, rebuild and verify tiles; test permission/error layouts and large text on a small device. |
-
-The proposed explicit "show both locations" control is absent; automatic framing runs after a new fix or map load. API authorization/network failures with a nonblank key have no dedicated in-app error state. These are UI follow-ups, not changes to puzzle judgment. Record confirmed device results with `agent-log` before final acceptance.
