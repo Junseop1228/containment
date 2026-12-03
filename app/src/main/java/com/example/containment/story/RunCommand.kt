@@ -36,6 +36,9 @@ internal data class ConfirmAccountEvidence(
     val condition: VerifiedRunCondition,
 ) : RunCommand
 
+/** Disk-first completion from the account-scoped, verified P4 answer boundary. */
+internal data class ConfirmP4Completion(override val expectedRunId: String) : RunCommand
+
 enum class RunCommandRejection {
     NOT_INITIALIZED, WRONG_RUN, COMPLETED, PENDING_SAVE, CONFLICT, PREREQUISITES,
     INVALID_REQUEST, STORAGE_VALIDATION, RECOVERY_REQUIRED, DIALOGUE_LOCKED,

@@ -6,8 +6,11 @@ import androidx.datastore.preferences.core.byteArrayPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.example.containment.judge.OptionalTaskEvent
+import com.example.containment.judge.P4AnswerJudge
+import com.example.containment.judge.P4AnswerResult
 import com.example.containment.story.AccountEndingConditions
 import com.example.containment.story.ConfirmAccountEvidence
+import com.example.containment.story.ConfirmP4Completion
 import com.example.containment.story.CurrentRun
 import com.example.containment.story.DataStoreProgressStorage
 import com.example.containment.story.DialogueAccess
@@ -20,16 +23,20 @@ import com.example.containment.story.LocalRunOwner
 import com.example.containment.story.MessageId
 import com.example.containment.story.ProgressRepository
 import com.example.containment.story.ProgressStorageConflictException
+import com.example.containment.story.PuzzleId
 import com.example.containment.story.RunCommand
 import com.example.containment.story.RunCommandRejection
 import com.example.containment.story.RunCommandResult
 import com.example.containment.story.RunProgressCodec
+import com.example.containment.story.SaveStatus
 import com.example.containment.story.SpecialChoice
 import com.example.containment.story.VerifiedRunCondition
+import com.example.containment.story.WipAccessRules
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -62,6 +69,13 @@ class OptionalRunTaskRequest internal constructor(
     internal val task: OptionalRunTask,
 )
 
+/** One listening attempt's account, run, and independently invalidated screen token. */
+class P4CompletionRequest internal constructor(
+    internal val ready: AccountSaveState.Ready,
+    internal val runId: String,
+    internal val entryActive: StateFlow<Boolean>,
+)
+
 /** Retain this request with the physical operation and any retry. */
 class FinalOperationRequest internal constructor(
     internal val ready: AccountSaveState.Ready,
@@ -79,6 +93,7 @@ sealed interface AccountSaveState {
         val session: SaveSession,
         val owner: LocalRunOwner,
         val repository: ProgressRepository,
+        internal val recoveryPending: Boolean = false,
     ) : AccountSaveState
     data object Conflict : AccountSaveState
     data object Error : AccountSaveState
@@ -106,6 +121,8 @@ class AccountLocalSaves(
     val state = mutableState.asStateFlow()
     private var opened: OpenSave? = null
     private var backupJob: kotlinx.coroutines.Job? = null
+    private var accountBackup: AccountGameBackup? = null
+    private val selections = AtomicLong()
 
     internal constructor(
         directory: File,
@@ -114,6 +131,7 @@ class AccountLocalSaves(
         maxHistoryPerRequest: Int = MAX_BACKUP_HISTORY_PER_REQUEST,
     ) : this(directory, authenticatedUid) {
         val backup = AccountGameBackup(directory, scope, this, authenticatedUid, remote, maxHistoryPerRequest)
+        accountBackup = backup
         backupJob = backup.startAutomatic(scope, state)
     }
 
@@ -149,12 +167,13 @@ class AccountLocalSaves(
     suspend fun select(
         session: SaveSession?,
         consentRequest: AccountSaveState.ConsentRequired? = null,
-    ) = selectLocked(session, consentRequest, state.value as? AccountSaveState.Ready)
+    ) = selectLocked(session, consentRequest, state.value as? AccountSaveState.Ready, selections.incrementAndGet())
 
     private suspend fun selectLocked(
         session: SaveSession?,
         consentRequest: AccountSaveState.ConsentRequired?,
         expectedReady: AccountSaveState.Ready?,
+        selection: Long,
     ) = mutex.withLock {
         if (consentRequest != null &&
             (consentRequest.session != session || mutableState.value !== consentRequest)
@@ -162,7 +181,7 @@ class AccountLocalSaves(
             return@withLock
         }
         val ready = state.value as? AccountSaveState.Ready
-        if (ready != null && ready.session == session) {
+        if (ready != null && ready.session == session && !ready.recoveryPending) {
             if (ready === expectedReady) retryReadyRead(ready)
             return@withLock
         }
@@ -170,7 +189,8 @@ class AccountLocalSaves(
         try {
             opened?.close()
             opened = null
-            mutableState.value = if (session == null) AccountSaveState.Inactive else prepare(session, consentRequest != null)
+            mutableState.value = if (session == null) AccountSaveState.Inactive
+                else prepare(session, consentRequest != null, selection)
         } catch (error: CancellationException) {
             throw error
         } catch (_: ProgressStorageConflictException) {
@@ -242,6 +262,37 @@ class AccountLocalSaves(
         command: RunCommand.Special,
     ): RunCommandResult = mutex.withLock {
         executeForCurrentRun(ready, command)
+    }
+
+    /** Bind before listening, using an entry token which is permanently false after exit or pause. */
+    fun beginP4Completion(
+        ready: AccountSaveState.Ready,
+        runId: String,
+        entryActive: StateFlow<Boolean>,
+    ): P4CompletionRequest? {
+        if (!entryActive.value || !isCurrent(ready)) return null
+        val repository = ready.repository
+        val facts = (repository.runProgress.value?.current as? CurrentRun.Active)?.facts ?: return null
+        if (facts.runId != runId || repository.initializationState.value !is InitializationState.Ready ||
+            repository.pendingSave.value != null || repository.saveStatus.value !is SaveStatus.Saved ||
+            !WipAccessRules.canAccessPuzzle(facts.wip.progress, PuzzleId.P4_VOICE)
+        ) return null
+        return P4CompletionRequest(ready, runId, entryActive)
+    }
+
+    /** No transcript is persisted. Retry a failed write with the same request and match. */
+    suspend fun confirmP4Completion(
+        request: P4CompletionRequest,
+        result: P4AnswerResult,
+    ): RunCommandResult = mutex.withLock {
+        val inactive = RunCommandResult.Rejected(RunCommandRejection.NOT_INITIALIZED)
+        fun entryIsCurrent() = request.entryActive.value && isCurrent(request.ready)
+        if (!entryIsCurrent()) return@withLock inactive
+        if (result !is P4AnswerResult.Match ||
+            P4AnswerJudge().evaluate(listOf(result.hypothesis)) !is P4AnswerResult.Match
+        ) return@withLock RunCommandResult.Rejected(RunCommandRejection.INVALID_REQUEST)
+        val committed = executeForCurrentRun(request.ready, ConfirmP4Completion(request.runId), ::entryIsCurrent)
+        if (entryIsCurrent()) committed else inactive
     }
 
     /** Binds an optional task to the exact Ready session and active run that started it. */
@@ -338,7 +389,7 @@ class AccountLocalSaves(
         mutableState.value === ready && (ready.session.development || authenticatedUid == null ||
             authenticatedUid.invoke() == ready.session.uid)
 
-    private suspend fun prepare(session: SaveSession, consent: Boolean): AccountSaveState {
+    private suspend fun prepare(session: SaveSession, consent: Boolean, selection: Long): AccountSaveState {
         val bindings = registry.data.first()
         val claimedBy = bindings[guestUid]
         if (session.development) {
@@ -387,7 +438,22 @@ class AccountLocalSaves(
         // also be left by interruption between initial creation and binding.
         val ready = load(session, account)
         registry.edit { it[ownerKey] = ready.owner.id }
-        return ready
+        val backup = accountBackup ?: return ready
+        fun isCurrentSelection() = selections.get() == selection && authenticatedUid?.invoke() == session.uid
+        if (!isCurrentSelection()) return AccountSaveState.Inactive
+        val recovered = try {
+            backup.recoverBeforeReady(
+                ready,
+                allowLocalFallback = existing?.let { it.revision > 0 || it.completedRuns.isNotEmpty() } == true,
+                isCurrent = ::isCurrentSelection,
+            )
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            if (!isCurrentSelection()) return AccountSaveState.Inactive
+            throw error
+        }
+        return if (isCurrentSelection()) ready.copy(recoveryPending = !recovered) else AccountSaveState.Inactive
     }
 
     private suspend fun finishTransfer(key: androidx.datastore.preferences.core.Preferences.Key<String>, owner: String) {

@@ -24,9 +24,11 @@ codeScanner = "16.1.0"
 orgJson = "20240303"
 work = "2.10.0"
 commonsText = "1.15.0"
+vosk = "0.3.75"
 
 [libraries]
 commons-text = { group = "org.apache.commons", name = "commons-text", version.ref = "commonsText" }
+vosk-android = { group = "com.alphacephei", name = "vosk-android", version.ref = "vosk" }
 orgjson = { group = "org.json", name = "json", version.ref = "orgJson" }
 androidx-credentials = { group = "androidx.credentials", name = "credentials", version.ref = "credentials" }
 androidx-credentials-play-services = { group = "androidx.credentials", name = "credentials-play-services-auth", version.ref = "credentials" }

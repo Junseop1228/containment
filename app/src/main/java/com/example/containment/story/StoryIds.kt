@@ -5,6 +5,7 @@ enum class PuzzleId {
     P1_TILT,
     P2_MORSE,
     P3_DARKROOM,
+    P4_VOICE,
 }
 
 /** The workshop photo and short memo form one record. */

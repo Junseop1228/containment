@@ -253,6 +253,7 @@ class ProgressRepository(
                 PuzzleId.P1_TILT -> progress.p1Completed
                 PuzzleId.P2_MORSE -> progress.p2Completed
                 PuzzleId.P3_DARKROOM -> progress.p3Completed
+                PuzzleId.P4_VOICE -> progress.p4Completed
             }
             is ProgressEvent.RecordViewed -> when (event.recordId) {
                 RecordId.FIRST_WORKSHOP_RECORD -> progress.firstRecordViewed
@@ -370,12 +371,15 @@ class ProgressRepository(
         if (mutableRun.value?.currentFacts?.runId != command.expectedRunId) {
             return@serial RunCommandResult.Rejected(RunCommandRejection.WRONG_RUN)
         }
-        executeLocked(command)
+        executeLocked(command, isCurrent)
     }
 
-    private suspend fun executeLocked(command: RunCommand): RunCommandResult {
+    private suspend fun executeLocked(
+        command: RunCommand,
+        isCurrent: () -> Boolean = { true },
+    ): RunCommandResult {
         fun reject(reason: RunCommandRejection) = RunCommandResult.Rejected(reason)
-        if (!reconcile() || !ready()) return reject(RunCommandRejection.NOT_INITIALIZED)
+        if (!reconcile() || !ready() || !isCurrent()) return reject(RunCommandRejection.NOT_INITIALIZED)
         pending?.let {
             if (it.key == command) return savePending()
             // Flush an unsaved WIP first; if it fails, the new command is not evaluated.
@@ -384,6 +388,7 @@ class ProgressRepository(
                 if (result !is RunCommandResult.Committed) return result
             } else return reject(RunCommandRejection.PENDING_SAVE)
         }
+        if (!isCurrent()) return reject(RunCommandRejection.NOT_INITIALIZED)
         val before = mutableRun.value!!
         if (command is RunCommand.Start && before.lastStart?.requestId == command.requestId) {
             return if (before.lastStart == RunStartReceipt(command.requestId, command.expectedRunId, command.newRunId)) {
@@ -417,6 +422,14 @@ class ProgressRepository(
         if (before.current is CurrentRun.Completed) return reject(RunCommandRejection.COMPLETED)
         var next = facts
         when (command) {
+            is ConfirmP4Completion -> {
+                val progress = facts.wip.progress
+                if (!WipAccessRules.canAccessPuzzle(progress, PuzzleId.P4_VOICE)) {
+                    return reject(RunCommandRejection.PREREQUISITES)
+                }
+                if (progress.p4Completed) return RunCommandResult.Committed(before, duplicate = true)
+                next = facts.copy(wip = ProgressSnapshot(progress.copy(p4Completed = true), facts.wip.pendingMessages))
+            }
             is RunCommand.ConfirmIntroMessageRead -> {
                 if (!facts.wip.progress.tutorialCompleted) return reject(RunCommandRejection.PREREQUISITES)
                 if (facts.introMessageRead) return RunCommandResult.Committed(before, true)
@@ -502,6 +515,27 @@ class ProgressRepository(
             is RunCommand.Start -> error("Start was handled above")
         }
         return begin(command, revised(before, CurrentRun.Active(next)), PendingOperation.RUN_COMMAND)
+    }
+
+    /** Only used during account preparation, before the repository is exposed as Ready. */
+    internal suspend fun installRecoveredBackup(
+        merged: RunProgress,
+        isCurrent: () -> Boolean,
+    ): RunProgress = serial {
+        val before = mutableRun.value ?: throw ProgressStorageConflictException()
+        if (!isCurrent() || !ready() || pending != null ||
+            merged.owner != before.owner || merged.revision != before.revision
+        ) throw ProgressStorageConflictException()
+        if (same(before, merged)) return@serial before
+        val recovered = revised(before, merged.current, merged.completedRuns, merged.lastStart, merged.accountEvidence)
+        if (!isCurrent()) throw ProgressStorageConflictException()
+        storage.writeData(recovered, before.revision)
+        if (isCurrent()) {
+            publish(recovered)
+            mutableSaveStatus.value = SaveStatus.Saved
+            mutableCommittedRevision.value = recovered.revision
+        }
+        recovered
     }
 
     /** Reads the last durable snapshot even when a newer in-memory candidate is pending. */
