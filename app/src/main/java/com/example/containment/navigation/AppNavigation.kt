@@ -1143,10 +1143,12 @@ private fun ActualNavHost(
                 factory = LocationTaskViewModel.factory(application, repository, screenRunId, sink)
             )
             val state by taskViewModel.state.collectAsState()
+            val mapReading by taskViewModel.mapReading.collectAsState()
             val task = taskViewModel.stateHolder
 
             LocationTaskScreen(
                 state = state,
+                mapReading = mapReading,
                 onCheckClicked = {
                     if (isCurrentGameplayEntry(entry, screenRunId)) task.check()
                 },

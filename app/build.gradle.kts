@@ -1,7 +1,15 @@
+import com.android.build.api.variant.BuildConfigField
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     id("com.google.gms.google-services")
+    alias(libs.plugins.maps.secrets)
+}
+
+secrets {
+    propertiesFileName = "secrets.properties"
+    defaultPropertiesFileName = "local.defaults.properties"
 }
 
 android {
@@ -39,6 +47,32 @@ android {
     }
 }
 
+androidComponents {
+    onVariants { variant ->
+        val mapsConfigured = variant.manifestPlaceholders.map { placeholders ->
+            val key = placeholders["MAPS_API_KEY"].orEmpty().trim()
+            key.isNotEmpty() && key != "DEFAULT_API_KEY" &&
+                key != "YOUR_GOOGLE_MAPS_API_KEY" && key != "YOUR_API_KEY"
+        }
+        checkNotNull(variant.buildConfigFields).put(
+            "MAPS_CONFIGURED",
+            mapsConfigured.map { BuildConfigField("boolean", it.toString(), null) }
+        )
+        if (variant.buildType == "release") {
+            val validateMapsKey = tasks.register("validate${variant.name.replaceFirstChar { it.uppercase() }}MapsKey") {
+                inputs.property("mapsConfigured", mapsConfigured)
+                doLast {
+                    check(inputs.properties["mapsConfigured"] == true) {
+                        "Set MAPS_API_KEY in the project root's secrets.properties before building release."
+                    }
+                }
+            }
+            tasks.matching { it.name == "pre${variant.name.replaceFirstChar { it.uppercase() }}Build" }
+                .configureEach { dependsOn(validateMapsKey) }
+        }
+    }
+}
+
 dependencies {
     implementation(libs.androidx.credentials)
     implementation(libs.androidx.credentials.play.services)
@@ -49,6 +83,7 @@ dependencies {
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.coroutines.play.services)
     implementation(libs.play.services.location)
+    implementation(libs.maps.compose)
     implementation(libs.zxing.core)
     implementation(libs.play.services.code.scanner)
     implementation(libs.androidx.datastore.preferences)

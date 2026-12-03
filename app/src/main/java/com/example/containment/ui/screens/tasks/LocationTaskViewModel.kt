@@ -46,6 +46,7 @@ class LocationTaskViewModel(
     )
 
     val state = stateHolder.state
+    val mapReading = stateHolder.mapReading
 
     companion object {
         fun factory(

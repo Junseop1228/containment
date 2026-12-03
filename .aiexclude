@@ -2,6 +2,8 @@
 local.properties
 keystore.properties
 secrets.properties
+debug.properties
+release.properties
 *.jks
 *.keystore
 .env
