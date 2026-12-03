@@ -85,6 +85,10 @@ import com.example.containment.ui.screens.TitleSignInScreen
 import com.example.containment.ui.screens.TutorialScreen
 import com.example.containment.ui.screens.apps.GalleryDetailScreen
 import com.example.containment.ui.screens.apps.GalleryListScreen
+import com.example.containment.ui.screens.apps.GalleryViewModel
+import com.example.containment.ui.screens.apps.GalleryAccessEffect
+import com.example.containment.ui.screens.apps.GalleryPermissionControls
+import com.example.containment.ui.screens.apps.GalleryStartupPermission
 import com.example.containment.ui.screens.apps.RecorderDetailScreen
 import com.example.containment.ui.screens.apps.RecorderListScreen
 import com.example.containment.ui.screens.puzzles.P1PuzzleScreen
@@ -287,6 +291,8 @@ private fun ActualNavHost(
 ) {
     val context = LocalContext.current
     val statsViewModel: EndingStatsViewModel = viewModel()
+    val galleryViewModel: GalleryViewModel = viewModel()
+    val galleryState by galleryViewModel.state.collectAsState()
     val repository = ready?.repository
     val runProgress = repository?.runProgress?.collectAsState()?.value
     val saveStatus = repository?.saveStatus?.collectAsState()?.value
@@ -432,6 +438,18 @@ private fun ActualNavHost(
                 }
             }
         }
+    }
+
+    val photoConsentEntry = currentBackStackEntry?.destination?.route in setOf(
+        Routes.INTRO, Routes.RESET_ERROR, Routes.TUTORIAL, Routes.HOME,
+        Routes.MESSAGES_PATTERN, Routes.RECORDER, Routes.GALLERY,
+    )
+    if (photoConsentEntry && ready != null && runId != null && viewModel.isCurrent(ready)) {
+        GalleryStartupPermission(galleryState, galleryViewModel)
+    }
+    val galleryEntry = currentBackStackEntry?.destination?.route in setOf(Routes.GALLERY, Routes.GALLERY_DETAIL)
+    if (galleryEntry && snapshot.progress.p3Completed && ready != null && viewModel.isCurrent(ready)) {
+        key(ready, runId) { GalleryAccessEffect(galleryViewModel) }
     }
 
     NavHost(
@@ -979,6 +997,9 @@ private fun ActualNavHost(
             val isP3Completed = snapshot.progress.p3Completed
             GalleryListScreen(
                 isP3Completed = isP3Completed,
+                loading = galleryState.loading,
+                photos = galleryState.photos,
+                permissionControls = { GalleryPermissionControls(galleryState, galleryViewModel) },
                 onSelectPhoto = { photoId ->
                     if (isCurrentGameplayEntry(entry, screenRunId) &&
                         committedGameplayRun(screenRunId)?.currentFacts?.wip?.progress?.p3Completed == true
@@ -1007,6 +1028,8 @@ private fun ActualNavHost(
             if (isP3Completed) {
                 GalleryDetailScreen(
                     photoId = photoId,
+                    loading = galleryState.loading,
+                    photo = galleryState.photos.firstOrNull { it.id == photoId },
                     isP3Completed = isP3Completed,
                     onBack = { safeNavigate { navController.popBackStack() } },
                     onNavigateToHome = ::returnHome

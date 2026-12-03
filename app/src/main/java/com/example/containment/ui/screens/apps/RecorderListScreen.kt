@@ -17,13 +17,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.containment.ui.theme.*
 
-data class RecordingItem(
-    val id: String,
-    val title: String,
-    val duration: String,
-    val date: String
-)
-
 @Composable
 fun RecorderListScreen(
     isP2Completed: Boolean,
@@ -31,11 +24,7 @@ fun RecorderListScreen(
     onOpenPuzzleP2: () -> Unit,
     onNavigateToHome: () -> Unit
 ) {
-    val recordings = listOf(
-        RecordingItem("rec_01", "Transmission_Signal_07.wav", "01:24", "Nov 3, 2024"),
-        RecordingItem("rec_02", "System_Diagnostic_Backup.m4a", "00:45", "Nov 2, 2024"),
-        RecordingItem("rec_03", "Unknown_Interference_Log.wav", "02:12", "Nov 1, 2024")
-    )
+    val recordings = sampleRecordings
 
     Column(
         modifier = Modifier

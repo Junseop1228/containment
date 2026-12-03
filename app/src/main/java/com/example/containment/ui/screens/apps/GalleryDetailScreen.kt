@@ -1,6 +1,5 @@
 package com.example.containment.ui.screens.apps
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -12,12 +11,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.containment.R
+import androidx.compose.ui.tooling.preview.Preview
 import com.example.containment.ui.theme.*
 
 @Composable
@@ -25,8 +23,12 @@ fun GalleryDetailScreen(
     photoId: String,
     isP3Completed: Boolean,
     onBack: () -> Unit,
-    onNavigateToHome: () -> Unit
+    onNavigateToHome: () -> Unit,
+    photo: GalleryPhoto? = null,
+    loading: Boolean = false,
 ) {
+    val displayedPhoto = photo ?: galleryPhotos(PhotoAccess.NONE, emptyList()).firstOrNull { it.id == photoId }
+        ?: GalleryPhoto("photo_01", 0)
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -87,14 +89,17 @@ fun GalleryDetailScreen(
                     .background(DarkBackground, RoundedCornerShape(12.dp)),
                 contentAlignment = Alignment.Center
             ) {
-                Image(
-                    painter = painterResource(id = R.drawable.office),
-                    contentDescription = null,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .clip(RoundedCornerShape(8.dp))
-                )
+                if (loading) {
+                    GalleryLoadingPlaceholder(Modifier.fillMaxSize())
+                } else {
+                    GalleryPhotoImage(
+                        photo = displayedPhoto,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clip(RoundedCornerShape(8.dp))
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(16.dp))
@@ -108,5 +113,13 @@ fun GalleryDetailScreen(
         }
 
         Spacer(modifier = Modifier.height(16.dp))
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun GalleryDetailPreview() {
+    ContainmentTheme {
+        GalleryDetailScreen("photo_03", true, {}, {})
     }
 }
