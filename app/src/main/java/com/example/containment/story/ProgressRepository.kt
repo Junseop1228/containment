@@ -253,6 +253,7 @@ class ProgressRepository(
                 PuzzleId.P1_TILT -> progress.p1Completed
                 PuzzleId.P2_MORSE -> progress.p2Completed
                 PuzzleId.P3_DARKROOM -> progress.p3Completed
+                PuzzleId.P4_VOICE -> progress.p4Completed
             }
             is ProgressEvent.RecordViewed -> when (event.recordId) {
                 RecordId.FIRST_WORKSHOP_RECORD -> progress.firstRecordViewed

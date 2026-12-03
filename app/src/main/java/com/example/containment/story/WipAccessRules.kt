@@ -8,6 +8,7 @@ object WipAccessRules {
             PuzzleId.P2_MORSE -> state.tutorialCompleted && state.p1Completed && state.firstRecordViewed
             PuzzleId.P3_DARKROOM -> state.tutorialCompleted && state.p1Completed && state.firstRecordViewed &&
                     state.p2Completed && state.secondRecordViewed
+            PuzzleId.P4_VOICE -> canAccessRecord(state, RecordId.THIRD_WORKSHOP_RECORD) && state.thirdRecordViewed
         }
 
     fun canAccessRecord(state: ProgressState, recordId: RecordId): Boolean =

@@ -33,7 +33,7 @@
 | `ending_detail/{endingId}` | 엔딩 상세 (`EndingDetailScreen`) | `endingId` (String, 예: `"CLEAN_SLATE"`) | 발견한 엔딩의 아트·서사와 읽기 전용 Replay Ending |
 
 - 경로 생성 헬퍼는 `Routes.messagesDetail(conversationId)`, `recorderDetail(recordingId)`, `galleryDetail(photoId)`, `recordDetail(recordId)`, `endingResult(runId)`, `endingDetail(endingId)`다. 결과 헬퍼는 run ID를 URI 인코딩한다. 작전의 방향은 요청 객체에 있다.
-- P4와 QR 스캔 경로는 현재 Navigation에 등록되지 않았다. 위치 화면 진입점은 홈 화면 Maps 아이콘으로 확정되었으며, 저장이 준비·확정된 활성 회차에서 홈 화면이 RESUMED일 때 별도 퍼즐 해금 조건 없이 이동할 수 있다.
+- QR 스캔 경로는 현재 Navigation에 등록되지 않았다. P4는 `Routes.PUZZLE_P4`(`puzzle/p4`)로 등록되었고, `CR-9093-C` 기록 상세의 "Restore Voice Fragment" 버튼으로 진입한다. 접근 조건은 `WipAccessRules.canAccessPuzzle(state, PuzzleId.P4_VOICE)`(세 번째 기록 열람 저장 완료)다. 위치 화면 진입점은 홈 화면 Maps 아이콘으로 확정되었으며, 저장이 준비·확정된 활성 회차에서 홈 화면이 RESUMED일 때 별도 퍼즐 해금 조건 없이 이동할 수 있다.
 
 ### 1.2 뒤로가기, 진입 목적 구분 및 게임 속 홈 이동 규칙 (Backstack & App Entry Rules)
 - **메시지 앱 진입 목적 및 경로 구분**:
@@ -503,7 +503,7 @@ A군 Repository는 PR #33의 `2a87cce` 규칙을 사용한다. 아래 조건은 
 | D5 | D4 선택 확정 |
 
 - B군은 확정 진행을 `DialogueAccessRules.status`로 표시한다. 운영 선택은 `MessagesScreen` → `ChatChoiceStateHolder.selectChoice` → `AccountLocalSaves.dialogueStatus` / `submitDialogueChoice(ready, RunCommand.Choose(runId, dialogueId, choiceId))`를 사용한다. 저장소는 현재 계정의 활성 회차, 선행 조건, 확정된 선택을 재검사한다. 동일 선택은 중복으로 처리하고 다른 선택으로 변경할 수 없다. 실패한 선택은 동일 명령으로 재시도한다. 확정된 선택과 후속 응답은 확정 저장에서 표시하며 Trust·Control은 `ChatChoiceRecord`와 `ChatScoreRules`에서 산출한다.
-- 튜토리얼 완료 저장 후 HOME으로 이동한다. 도입 UNKNOWN 읽음이 확정되면 P1을 열 수 있다. P1 성공은 `CR-9092-B` 상세로 이어지고 명시적 확인 저장이 P2 접근을 연다. P2 성공 후 Recorder의 `rec_01` 명시적 확인이 두 번째 기록을 저장해 P3 접근을 연다. P3 성공 후 `CR-9093-C` 명시적 확인이 세 번째 기록과 후속 UNKNOWN을 확정한다.
+- 튜토리얼 완료 저장 후 HOME으로 이동한다. 도입 UNKNOWN 읽음이 확정되면 P1을 열 수 있다. P1 성공은 `CR-9092-B` 상세로 이어지고 명시적 확인 저장이 P2 접근을 연다. P2 성공 후 Recorder의 `rec_01` 명시적 확인이 두 번째 기록을 저장해 P3 접근을 연다. P3 성공 후 `CR-9093-C` 명시적 확인이 세 번째 기록과 후속 UNKNOWN을 확정한다. 같은 화면의 "Restore Voice Fragment" 버튼은 같은 기록 확인을 저장한 뒤 HOME 대신 P4로 이동한다. P4 성공(`ProgressEvent.PuzzleSucceeded(PuzzleId.P4_VOICE)`)은 회차별 `p4Completed`로 저장되며(저장 스키마 v8 꼬리), 저장 확인 후 HOME으로 돌아간다. P4는 선택 퍼즐이다.
 - 도입 본문 표시 확인은 `ConfirmIntroMessageRead`를 사용한다. 후속 본문 확인의 기존 `acknowledgeMessage`는 워커에서 현재 Ready 계정을 검사한다. 확정 ACK 호출부는 원래 Ready·run ID·표시한 큐 첫 메시지 ID를 `AccountLocalSaves.confirmDisplayedMessage(ready, runId, messageId, entryActive)`에 전달한다. `entryActive`는 UI가 갱신하는 `StateFlow<Boolean>`이며, 화면 이탈·일시정지 시 해당 표시 세대 값을 false로 무효화한다. 재진입 시 이전 토큰을 다시 활성화하지 않는다. 워커에서는 Navigation·Compose 상태를 직접 읽지 않는다.
 - `FinalProgressRules.status`는 활성 회차 스냅샷의 튜토리얼, P1~P3와 각 기록 확인, D1~D5 선택을 평가한다. HOME 및 최종 선택 화면은 현재 계정·회차의 확정 저장을 확인한 뒤 `Available`을 요구한다. P4와 QR은 진입 조건에 포함되지 않는다.
 - `FinalOperationFlow.prepare(choice)`가 필요한 `ConfirmCondition(REQUIRED_PROGRESS)`와 `SelectFinal`을 저장한 뒤 `AccountLocalSaves.beginFinalOperation(ready, runId, choice)`로 요청을 발급받는다. 이미 확정된 방향은 유지한다. 준비 실패, 요청 발급 실패, 검증 실패, 검증 성공 뒤 저장 실패는 서로 다른 단계다.

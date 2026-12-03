@@ -1,5 +1,6 @@
 package com.example.containment.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -17,11 +18,15 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
@@ -46,11 +51,17 @@ import kotlinx.coroutines.launch
 fun RecordDetailScreen(
     repository: ProgressRepository?,
     recordId: String = "CR-9092-B",
+    onRestoreVoice: (() -> Unit)? = null,
     onClose: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
+    var openVoiceAfterSave by rememberSaveable { mutableStateOf(false) }
     val recordTarget = if (recordId == "CR-9093-C") RecordId.THIRD_WORKSHOP_RECORD else RecordId.FIRST_WORKSHOP_RECORD
-    val progressAction = rememberProgressAction(repository, ProgressEvent.RecordViewed(recordTarget), onSaved = onClose)
+    val progressAction = rememberProgressAction(
+        repository,
+        ProgressEvent.RecordViewed(recordTarget),
+        onSaved = { if (openVoiceAfterSave) onRestoreVoice?.invoke() else onClose() }
+    )
     val status by progressAction.status.collectAsState()
 
     Column(
@@ -155,30 +166,61 @@ fun RecordDetailScreen(
         }
 
         ProgressSaveError(progressAction)
-        // Only a durable record confirmation permits leaving this screen.
-        Button(
-            onClick = {
-                scope.launch {
-                    progressAction.submit()
-                }
-            },
-            enabled = status !is ProgressActionStatus.Saving && progressAction.isCurrentRun(),
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(52.dp),
-            shape = RoundedCornerShape(12.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = CyanAccent,
-                contentColor = DarkBackground
-            )
+
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text(
-                text = "Close Record & Return to Home",
-                color = DarkBackground,
-                fontFamily = FontFamily.SansSerif,
-                fontWeight = FontWeight.Bold,
-                fontSize = 14.sp
-            )
+            if (recordId == "CR-9093-C" && onRestoreVoice != null) {
+                OutlinedButton(
+                    onClick = {
+                        openVoiceAfterSave = true
+                        scope.launch {
+                            progressAction.submit()
+                        }
+                    },
+                    enabled = status !is ProgressActionStatus.Saving && progressAction.isCurrentRun(),
+                    border = BorderStroke(1.dp, CyanAccent),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text(
+                        text = "Restore Voice Fragment",
+                        color = CyanAccent,
+                        fontFamily = FontFamily.SansSerif,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp
+                    )
+                }
+            }
+
+            Button(
+                onClick = {
+                    openVoiceAfterSave = false
+                    scope.launch {
+                        progressAction.submit()
+                    }
+                },
+                enabled = status !is ProgressActionStatus.Saving && progressAction.isCurrentRun(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp),
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = CyanAccent,
+                    contentColor = DarkBackground
+                )
+            ) {
+                Text(
+                    text = "Close Record & Return to Home",
+                    color = DarkBackground,
+                    fontFamily = FontFamily.SansSerif,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp
+                )
+            }
         }
     }
 }
