@@ -41,6 +41,7 @@
 - Normalized Levenshtein is used because Jaro-Winkler's prefix bonus allowed partial phrases (e.g., "remember") to incorrectly pass as a match.
 - Every hypothesis in the n-best list is scored, and the best one is used.
 - Missing microphone permission, silence, or no recognition result must not count as a wrong answer; the player can simply retry.
+- Implementation (TASK-C3-03b/c, TASK-A-FINAL-30 integration): `speech/VoskSpeechRecognizer` loads `assets/model-en-us` once per process and listens with an 8 s timeout and up to 5 alternatives; `P4VoiceStateHolder` passes the judge's Match object to the UI; `P4CompletionStateHolder` binds recognition to the current account/run/entry and saves through `AccountLocalSaves.confirmP4Completion` (run schema v8). The raw `PuzzleSucceeded(P4_VOICE)` event cannot save completion. Entry: "Restore Voice Fragment" on record `CR-9093-C`.
 - AC: AC-C3-02
 
 ## DEC-05 Final operation (owner C)

@@ -740,3 +740,19 @@ AC-C5-01 and AC-C5-04 were not re-verified in this review. UI touch handling and
 | AC-C3-03 device portion | After producer integration, measure RESET faceDown transition against the current -5 m/s² threshold; verify RELEASE clockwise 80°/90°/100° acceptance and 79.9°/100.1° rejection; verify SEAL eye closure, missing face and pause/resume reset. Confirm only one completion reaches the same request's observer, including delayed input after success. | TODO(user) |
 
 The device steps require the follow-up producer/UI integration; they have not been performed or marked passed. Record this work with the member's `agent-log` before submission.
+
+## 2026-12-03 — TASK-A-FINAL-30 PR #61 main integration
+
+- Integrated PR #61 `c2e70ce` with main `bfad118` (including PR #60). Resolved five story/test conflicts by retaining the verified P4 completion boundary and the compatible v8 format; kept dynamic future-version rejection tests.
+- Preserved main's speech sources, offline model assets, and Vosk cancellation/timeout fixes unchanged. Replaced the P4 screen's rejected raw success event with a listening-attempt request and the judge's original Match object. Completion stays bound to Ready/run/entry; confirmed storage permits Home navigation; the same request and Match support an in-screen failed-write retry.
+- The user explicitly requested working PR #60 behavior during this integration; the necessary P4 UI/ViewModel/Navigation changes are included. Other UI and puzzle behavior was not redesigned.
+- Ran `:app:testDebugUnitTest :app:assembleDebug --console=plain`: BUILD SUCCESSFUL; 494 tests, 0 failures, 0 errors, 0 skipped. Debug APK generated. An initial JUnit initialization error in the new test was corrected by making its runBlocking result Unit; the complete suite then passed.
+- Existing PR #61 failed-write-then-exit recovery remains a separate follow-up; this change covers same-screen save retries and normal pause/re-entry without a pending failed write. No real-device result is marked passed.
+
+| AC / scope | Evidence | Result | Device check |
+| --- | --- | --- | --- |
+| AC-C3-02 / PR #60 speech behavior | `P4VoiceStateHolderTest` 6 tests; `VoskListenSessionTest` 7 tests; unchanged main speech sources/assets | PASS (JVM) | TODO(user): microphone grant/denial, silence, correct/near/wrong phrase, late phrase at timeout, pause and return. |
+| TASK-A-FINAL-30 / verified P4 handoff | `P4CompletionUiFlowTest` 3 tests using real DataStore: recognized Match commits once, wrong speech does not commit, paused attempt rejects a late Match, new attempt succeeds, failed save retries without recognition, already saved completion restores | PASS (JVM integration) | TODO(user): CR-9093-C -> Restore Voice Fragment -> Speak; verify durable success returns Home and survives restart. |
+| AC-A3-01 / P4 persistence and compatibility | `P4CompletionIntegrationTest` 4 tests and `P4ProgressTest` 3 tests; the latter now checks genuine v7 bytes and rejects unverified raw events | PASS (JVM) | TODO(user): verify existing v7/v8 installation progress and completed history are retained. |
+
+Record the completed integration and eventual device results with `agent-log` before final acceptance.

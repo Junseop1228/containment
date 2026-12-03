@@ -19,21 +19,21 @@
 | `puzzle/p1` | P1 기울기 퍼즐 (`P1PuzzleScreen`) | 없음 | P1 신호 정렬 퍼즐 |
 | `puzzle/p2` | P2 모스부호 디코더 퍼즐 (`P2PuzzleScreen`) | 없음 | P2 3단계 키워드 모스부호 해독 퍼즐 (진동/시각 신호, 수신기 복구, 종이 매뉴얼, 디버그/릴리즈 구분) |
 | `puzzle/p3` | P3 암실 조도 퍼즐 (`P3PuzzleScreen`, `docs/spec/p3-light-puzzle.md`) | 없음 | P3 갤러리 연동 밝기별 글자 발견 및 조합 퍼즐 |
-| `recorder` | 녹음기 앱 목록 화면 (`RecorderListScreen`) | 없음 | 가상 OS 녹음기 (P2 연동) |
+| `recorder` | 녹음기 앱 목록 화면 (`RecorderListScreen`) | 없음 | 가상 OS 녹음기 (P2 연동), 번들 WAV 3개 재생 |
 | `recorder_detail/{recordingId}` | 녹음 파일 상세/재생 화면 (`RecorderDetailScreen`) | `recordingId` (String) | 예: `rec_01` |
-| `gallery` | 갤러리 앱 목록 화면 (`GalleryListScreen`) | 없음 | 가상 OS 갤러리 추억 회상 (P3 연동) |
+| `gallery` | 갤러리 앱 목록 화면 (`GalleryListScreen`) | 없음 | P3 연동. 선택적 사진 권한과 허용된 사진 최대 4장·샘플 보충 |
 | `gallery_detail/{photoId}` | 사진 상세 화면 (`GalleryDetailScreen`) | `photoId` (String) | 예: `photo_01` |
 | `task/location` | 위치 과제 화면 (`LocationTaskScreen`) | 없음 | 진입점은 홈 화면의 Maps 아이콘 (`HomeScreen`). 현재 계정의 저장이 준비·확정된 활성 회차에서 홈 화면이 RESUMED일 때만 진입하며 별도 퍼즐 해금 조건 없음. 아이콘 탭 자체는 위치 권한 요청이나 위치 조회를 시작하지 않음 |
 | `task/weather` | 날씨 과제 화면 (`WeatherTaskScreen`) | 없음 | 진입점은 홈 날씨 카드이며, 화면 진입 시 보관한 `runId` 기준으로 판정 결과 전달 |
 | `record_detail/{recordId}` | 해금 기록 상세 화면 | `recordId` (String) | 예: `CR-9092-B` |
 | `final_choice` | 최종 선택 화면 (`FinalChoiceScreen`) | 없음 | 현재 계정과 활성 회차의 필수 진행이 확정된 경우 RESET / RELEASE / SEAL 선택 제공 |
-| `final_operation` | 최종 기기 조작 안내 (`FinalOperationScreen`) | 없음 | 화면 흐름이 보관한 `FinalOperationRequest` 사용. 실제 판정 생산자 미연결 |
+| `final_operation` | 최종 기기 조작 안내 (`FinalOperationScreen`) | 없음 | 보관한 `FinalOperationRequest` 사용. RESET·RELEASE는 조치 시작 후 실제 센서 판정, SEAL은 눈 입력 생산자 미연결 안내 |
 | `ending_result/{runId}` | 엔딩 결과 (`EndingResultScreen`) | `runId` (String) | 현재 결과 회차와 일치하는 확정 `CompletedRun` 표시 |
 | `ending_collection` | 엔딩 도감 (`EndingCollectionScreen`) | 없음 | 로비 또는 결과 화면에서 진입. 방향별 목록, 발견 수, `???` 잠금 카드 |
 | `ending_detail/{endingId}` | 엔딩 상세 (`EndingDetailScreen`) | `endingId` (String, 예: `"CLEAN_SLATE"`) | 발견한 엔딩의 아트·서사와 읽기 전용 Replay Ending |
 
 - 경로 생성 헬퍼는 `Routes.messagesDetail(conversationId)`, `recorderDetail(recordingId)`, `galleryDetail(photoId)`, `recordDetail(recordId)`, `endingResult(runId)`, `endingDetail(endingId)`다. 결과 헬퍼는 run ID를 URI 인코딩한다. 작전의 방향은 요청 객체에 있다.
-- P4와 QR 스캔 경로는 현재 Navigation에 등록되지 않았다. 위치 화면 진입점은 홈 화면 Maps 아이콘으로 확정되었으며, 저장이 준비·확정된 활성 회차에서 홈 화면이 RESUMED일 때 별도 퍼즐 해금 조건 없이 이동할 수 있다.
+- QR 스캔 경로는 현재 Navigation에 등록되지 않았다. P4는 `Routes.PUZZLE_P4`(`puzzle/p4`)로 등록되었고, `CR-9093-C` 기록 상세의 "Restore Voice Fragment" 버튼으로 진입한다. 접근 조건은 `WipAccessRules.canAccessPuzzle(state, PuzzleId.P4_VOICE)`(세 번째 기록 열람 저장 완료)다. 위치 화면 진입점은 홈 화면 Maps 아이콘으로 확정되었으며, 저장이 준비·확정된 활성 회차에서 홈 화면이 RESUMED일 때 별도 퍼즐 해금 조건 없이 이동할 수 있다.
 
 ### 1.2 뒤로가기, 진입 목적 구분 및 게임 속 홈 이동 규칙 (Backstack & App Entry Rules)
 - **메시지 앱 진입 목적 및 경로 구분**:
@@ -214,7 +214,7 @@ A2가 받는 것: 2절의 성공 이벤트만. 상태 값으로 진행을 바꾸
 - `FinalGestureJudge<T>.start(startTimeMs)`는 새 조작을 시작하고 타이머와 완료 이력을 초기화한다. 시작 전에는 `NOT_STARTED`이며 입력을 무시한다. 시작 시각보다 오래되거나 마지막 처리 시각보다 오래된 샘플도 진행에 반영하지 않는다.
 - `update(input)`은 불변 `FinalGestureState(status, progress, heldTicks, completedEvent)`를 반환한다. 상태는 `NOT_STARTED / WAITING / HOLDING / COMPLETED`, 진행률은 `[0, 1]`, `heldTicks`는 현재 연속 유지 시간의 1000ms 단위 누적 수다. tick 이벤트 스트림이 아니므로 후속 피드백 담당은 증가분만 처리한다.
 - 목표 조건을 연속 3000ms 이상 유지한 첫 update만 `completedEvent == true`다. 완료 후 모든 입력은 오래된 입력을 포함해 `COMPLETED`, 진행률 1, `completedEvent == false`를 반환한다. 새 `start` 전에는 완료 이벤트가 다시 발생하지 않는다. 목표 이탈은 완료 전에만 타이머를 초기화한다. `reset()`은 `NOT_STARTED`로 돌아간다.
-- 현재 판정기는 동기식 반환 API이며 StateFlow 어댑터·실제 진동·UI 연결은 후속 작업이다. 진행률이나 `status == COMPLETED`를 저장 성공 사건으로 사용하지 않는다. 후속 생산자는 선택 방향에 해당하는 판정기의 최초 완료 이벤트만 같은 `FinalOperationRequest`의 `FinalOperationObserver`에 전달하고, 저장·재시도는 12절의 기존 계약을 따른다.
+- C군 판정기는 동기식 반환 API다. B군 `FinalOperationInputStateHolder`가 RESET·RELEASE의 결과를 StateFlow로 표시하며, 실제 진동과 SEAL 카메라 생산자는 후속 작업이다. 진행률이나 `status == COMPLETED`를 저장 성공 사건으로 사용하지 않는다. 최초 완료 이벤트만 같은 `FinalOperationRequest`의 `FinalOperationObserver`에 전달하고, 저장·재시도는 12절의 기존 계약을 따른다.
 
 ## 5. 피드백 요청 (담당 미정)
 - 진동 패턴: 근접 강화(P3), 정렬 단진동, 뒤집기 진행 1초 간격, 완료 장진동, 오분류
@@ -503,15 +503,15 @@ A군 Repository는 PR #33의 `2a87cce` 규칙을 사용한다. 아래 조건은 
 | D5 | D4 선택 확정 |
 
 - B군은 확정 진행을 `DialogueAccessRules.status`로 표시한다. 운영 선택은 `MessagesScreen` → `ChatChoiceStateHolder.selectChoice` → `AccountLocalSaves.dialogueStatus` / `submitDialogueChoice(ready, RunCommand.Choose(runId, dialogueId, choiceId))`를 사용한다. 저장소는 현재 계정의 활성 회차, 선행 조건, 확정된 선택을 재검사한다. 동일 선택은 중복으로 처리하고 다른 선택으로 변경할 수 없다. 실패한 선택은 동일 명령으로 재시도한다. 확정된 선택과 후속 응답은 확정 저장에서 표시하며 Trust·Control은 `ChatChoiceRecord`와 `ChatScoreRules`에서 산출한다.
-- 튜토리얼 완료 저장 후 HOME으로 이동한다. 도입 UNKNOWN 읽음이 확정되면 P1을 열 수 있다. P1 성공은 `CR-9092-B` 상세로 이어지고 명시적 확인 저장이 P2 접근을 연다. P2 성공 후 Recorder의 `rec_01` 명시적 확인이 두 번째 기록을 저장해 P3 접근을 연다. P3 성공 후 `CR-9093-C` 명시적 확인이 세 번째 기록과 후속 UNKNOWN을 확정한다.
+- 튜토리얼 완료 저장 후 HOME으로 이동한다. 도입 UNKNOWN 읽음이 확정되면 P1을 열 수 있다. P1 성공은 `CR-9092-B` 상세로 이어지고 명시적 확인 저장이 P2 접근을 연다. P2 성공 후 Recorder의 `rec_01` 명시적 확인이 두 번째 기록을 저장해 P3 접근을 연다. P3 성공 후 `CR-9093-C` 명시적 확인이 세 번째 기록과 후속 UNKNOWN을 확정한다. 같은 화면의 "Restore Voice Fragment" 버튼은 같은 기록 확인을 저장한 뒤 HOME 대신 P4로 이동한다. P4는 선택 퍼즐이며, 판정기의 `P4AnswerResult.Match`를 `AccountLocalSaves.confirmP4Completion`으로 확인한 뒤 회차별 `p4Completed`로 저장한다(저장 스키마 v8 꼬리). 원시 `PuzzleSucceeded(P4_VOICE)` 이벤트는 완료를 저장하지 못한다. 저장 확인 후 HOME으로 돌아간다.
 - 도입 본문 표시 확인은 `ConfirmIntroMessageRead`를 사용한다. 후속 본문 확인의 기존 `acknowledgeMessage`는 워커에서 현재 Ready 계정을 검사한다. 확정 ACK 호출부는 원래 Ready·run ID·표시한 큐 첫 메시지 ID를 `AccountLocalSaves.confirmDisplayedMessage(ready, runId, messageId, entryActive)`에 전달한다. `entryActive`는 UI가 갱신하는 `StateFlow<Boolean>`이며, 화면 이탈·일시정지 시 해당 표시 세대 값을 false로 무효화한다. 재진입 시 이전 토큰을 다시 활성화하지 않는다. 워커에서는 Navigation·Compose 상태를 직접 읽지 않는다.
 - `FinalProgressRules.status`는 활성 회차 스냅샷의 튜토리얼, P1~P3와 각 기록 확인, D1~D5 선택을 평가한다. HOME 및 최종 선택 화면은 현재 계정·회차의 확정 저장을 확인한 뒤 `Available`을 요구한다. P4와 QR은 진입 조건에 포함되지 않는다.
 
 #### 선택 P4 검증·저장 연결 (TASK-A-FINAL-30)
 
-C군 원격 `feature/task-c3-03b-vosk-stt`의 계약에 따라 P4는 확정된 세 번째 기록 `CR-9093-C` 다음의 선택 과제다. D4·D5 및 최종 선택 조건은 현재 그대로다. `puzzle/p4` 화면과 내비게이션의 운영 연동은 B/C군이 담당한다.
+C군 원격 `feature/task-c3-03b-vosk-stt`의 계약에 따라 P4는 확정된 세 번째 기록 `CR-9093-C` 다음의 선택 과제다. D4·D5 및 최종 선택 조건은 현재 그대로다. main 통합 시 `P4PuzzleScreen`과 내비게이션을 아래 검증 API에 연결했다.
 
-B군은 현재 Ready와 화면이 보관한 run ID를 사용한다. C군의 `P4VoiceStateHolder.handleResult`에서 Vosk 가설을 판정한 **`P4AnswerResult.Match` 객체**를 호출부에 넘긴다. `SpeechRecognitionResult.Hypotheses`, 원시 문자열, 버튼, 애니메이션은 완료 입력으로 사용하지 않는다. 기존 `rememberProgressAction(PuzzleSucceeded(P4_VOICE))`는 다음 검증 경계로 교체한다.
+B군은 현재 Ready와 화면이 보관한 run ID를 사용한다. `P4VoiceStateHolder.handleResult`에서 Vosk 가설을 판정한 **`P4AnswerResult.Match` 객체**를 `Solved.match`로 넘긴다. `P4VoiceViewModel`이 보관하는 `P4CompletionStateHolder`는 듣기 직전에 요청을 만들고, 같은 Match와 요청으로 저장·재시도한다. `SpeechRecognitionResult.Hypotheses`, 원시 문자열, 버튼, 애니메이션은 완료 입력으로 사용하지 않는다. 기존 `rememberProgressAction(PuzzleSucceeded(P4_VOICE))` 대신 다음 검증 경계를 사용한다.
 
 ```kotlin
 // Capture immediately before starting this screen generation's recognition attempt.
@@ -535,6 +535,9 @@ suspend fun submitMatch(match: P4AnswerResult.Match) {
 `entryActive`는 화면 세대별 `MutableStateFlow<Boolean>`의 읽기 전용 뷰다. 일시정지·이탈·새 시도에서 이전 값을 false로 종료하고 되살리지 않는다. 복귀 후에는 새로운 토큰과 요청으로 듣기를 시작한다. UI는 같은 요청의 저장 호출을 동시에 실행하지 않으며, 이동 직전에도 현재 RESUMED 화면·같은 Ready·run ID를 대조한다. 저장 실패에서는 같은 요청과 판정 결과로만 재시도한다. 재실행 후 이미 완료된 P4는 확정 `p4Completed`로 표시한다. 원문 음성이나 가설은 저장하지 않는다.
 - `FinalOperationFlow.prepare(choice)`가 필요한 `ConfirmCondition(REQUIRED_PROGRESS)`와 `SelectFinal`을 저장한 뒤 `AccountLocalSaves.beginFinalOperation(ready, runId, choice)`로 요청을 발급받는다. 이미 확정된 방향은 유지한다. 준비 실패, 요청 발급 실패, 검증 실패, 검증 성공 뒤 저장 실패는 서로 다른 단계다.
 - 실제 C군 생산자는 같은 요청의 검증 성공을 `FinalOperationObserver`에 전달하는 계약이다. 수신부는 현재 계정·회차·화면과 요청을 확인한 뒤 `AccountLocalSaves.confirmFinalOperation(request, completedAtMillis)`를 호출한다. 저장 재시도에는 검증 성공 당시의 동일 요청과 첫 완료 timestamp를 사용한다. 선택 확정이나 요청 생성만으로는 `Complete`를 호출하지 않는다.
+- TASK-B3-09의 운영 observer는 조작 화면 안에서 C군 `SensorSampleEffect`와 `resetGestureJudge()` / `releaseGestureJudge()`를 연결한다. 사용자가 START DEVICE OPERATION을 누른 시각은 단조 증가 시각으로 판정기에 전달하며, 그 이후의 입력만 집계한다. RESUMED가 아니거나 계정·회차·entry·요청이 다르면 관찰하지 않는다. 화면 폐기 토큰으로 이미 대기 중인 지연 콜백도 무효화한다.
+- 조작 화면이 일시정지·이탈하면 센서를 해제하고 미완료 유지 시간을 폐기한다. 복귀에는 새 시작 버튼 입력이 필요하다. `FinalOperationFlowOwner`는 같은 Ready·회차의 요청과 검증 성공 시각을 Activity 재생성 동안 유지하므로 저장 재시도에 새로운 제스처나 timestamp를 사용하지 않는다. 계정·회차가 바뀌면 기존 흐름을 재사용하지 않는다.
+- 최종 방향은 main의 SelectFinal 규약대로 저장된다. 검증 전 최종 선택 화면으로 돌아가면 미완료 조작은 폐기되지만 저장된 방향은 바뀌지 않는다. UI는 다른 방향을 잠그고 같은 방향의 새 조작만 허용한다. SEAL의 실제 EyeSample 생산자는 없어 운영 진입점의 지원 방향은 RESET·RELEASE뿐이며 SEAL 신규 선택을 차단한다. 이미 SEAL 요청이 있는 경우에도 검증 불가 안내와 돌아가기를 제공하며 성공을 만들지 않는다.
 - `Complete`는 기존 `EndingRules`로 판정해 `CurrentRun.Completed`와 완료 이력을 같은 저장에서 확정한다. `FinalOperationFlow.deliver`는 같은 세션·회차의 `Committed`에 포함된 `CompletedRun`을 한 번 전달한다. 결과는 run ID, 엔딩, 점수, 완료 시각을 확정 기록에서 읽는다. 해당 결과가 없으면 기본 엔딩으로 대체하지 않는다. 도감과 재열람은 현재 계정의 확정 발견 이력만 읽는다.
 
 ## 13. 위치·날씨·타인 기록 검증 성공의 회차 저장
@@ -580,9 +583,20 @@ node scripts/play-stats-prod.mjs --project $releaseProject --publish
 
 ## 15. 통합 후속 작업과 검증 범위
 
-- 최종 작전의 요청·저장·결과 수신 계약과 C군의 순수 Kotlin RESET·RELEASE·SEAL 판정기는 구현돼 있다. 입력과 결과는 3.1·4.1절 및 DEC-05를 따른다. 운영 `AppNavigation`의 observer는 `null`이며 실제 센서/카메라 생산자와 UI·피드백·저장의 연결은 미완료다. RESET 각도·RELEASE 회전 부호와 SEAL 눈 감기 조건의 실기기 검증도 남아 있다.
+- 최종 작전은 RESET·RELEASE의 실제 센서 입력·B군 조작 화면·A군 완료 저장까지 연결한다(TASK-B3-09). 입력과 결과는 3.1·4.1·12절 및 DEC-05를 따른다. SEAL은 순수 판정기만 있고 카메라/눈 확률 생산자는 미연결이므로 완료할 수 없다. 실제 진동·RESET 각도·RELEASE 회전 부호·실기기 수명주기 검증은 남아 있다.
 - PR #47 위치 화면과 Settings 복귀 처리, PR #48 날씨 화면과 홈 카드 진입을 사용한다. 두 화면의 결과는 현재 Ready 계정과 활성 회차에 귀속된 어댑터로 전달한다. 위치 화면의 사용자 진입점은 홈 화면 Maps 아이콘으로 연결되었으며, 활성 회차에서 별도 퍼즐 해금 조건 없이 항상 진입할 수 있다.
 - A군 후속 메시지 ACK의 워커는 계정·회차를 검사하고, 확정 ACK API는 화면 토큰도 검사한다. 같은 메시지의 미확정 후보만 재시도하며 다른 메시지·진행 후보는 `PENDING_SAVE`로 거절한다. `Committed` 이전의 낙관적 큐 제거는 저장 성공이 아니다. B군 `MessageDisplayStateHolder`의 확정 ACK API 및 화면 토큰 연결은 남아 있다. 도감의 로딩·저장 오류 안내도 미해결이다.
 - 결과 애니메이션 상태는 현재 엔딩 ID와 재열람 여부를 키로 사용한다. 같은 엔딩의 서로 다른 회차에서 애니메이션 상태가 독립적인지는 미검증이다.
 - 날씨 과제의 오늘 목표 기온, 사용자 확인과 일치 판정은 TASK-C5-03과 DEC-10을 따른다. HOME 날씨 카드의 조회·새로고침은 과제 저장을 호출하지 않는다. GPS·위치 권한·날씨 API의 실기기 검증은 남아 있다. QR·외부 기록의 실제 검증 구현은 미확인이다.
 - Android 전체 사용자 통계의 읽기 공급자와 게시 CLI는 14절을 따른다. B군 화면 연결, 운영 규칙 배포, 실제 집계 게시는 별도 승인이 필요하다.
+
+## 16. 선택적 사진첩과 번들 녹음 재생 (TASK-B2-06)
+
+- 이번 사용자 요청에 따라 기존 가상 사진첩에 선택적 실제 사진 표시를 추가한다. 게임 첫 시작에 용도를 설명하고 샘플 사용 또는 OS 권한 요청을 선택한다. 조도 퍼즐 P3의 저장된 완료 전에는 회색 `?` 카드 4개만 표시하며 샘플 이미지·실제 사진을 로딩하거나 MediaStore를 조회하지 않는다. P3 완료 후 갤러리에서 처음 선택한 권한에 따라 허용된 사진 또는 샘플을 표시한다. 거절은 진행을 차단하지 않는다.
+- Android 11~12는 READ_EXTERNAL_STORAGE(maxSdkVersion 32), Android 13은 READ_MEDIA_IMAGES, Android 14+는 READ_MEDIA_IMAGES와 READ_MEDIA_VISUAL_USER_SELECTED를 함께 요청한다. 영상·위치 EXIF·녹음·연락처 권한은 요청하지 않는다.
+- FULL은 현재 접근 가능한 사진을 reservoir sampling으로 최대 4장 뽑는다. LIMITED는 OS가 허용한 사진만 같은 방식으로 뽑는다. NONE·0장·4장 미만·읽기 실패는 서로 다른 번들 샘플로 부족한 슬롯을 채운다.
+- photo_01~photo_04는 화면 슬롯 ID다. 같은 GalleryViewModel이 목록·상세 매핑을 공유한다. 접근 가능한 기존 선택은 같은 앱 세션과 Activity 재생성 동안 유지하며, 프로세스 종료 후에는 다시 뽑는다. 사진첩 목록·상세는 공통 수명주기 관찰을 사용하여 서로 이동할 때 재조회하거나 임시 샘플로 초기화하지 않는다. 앱 복귀 또는 사진첩 재진입 때 권한과 MediaStore를 재조회하고 삭제·철회된 URI를 제거한다. 조회·썸네일 디코딩 중에는 로딩 표시를 사용하고, 거절·부족·읽기 실패가 확인된 경우에만 샘플을 표시한다. 앱 일시정지·사진첩 이탈에는 개인 사진 표시를 숨기고 대기 중 조회를 무효화한다.
+- 사진 원본·사본·URI·EXIF는 영속 저장·게임 저장·서버·통계·로그에 남기지 않는다. 화면용 썸네일만 메모리에 디코딩한다. 설정에서 권한을 바꾸거나 선택 사진을 다시 허용할 수 있다. 실제 기기의 사진은 개발 중 에이전트가 열람하지 않는다.
+- rec_01~rec_03은 기존 기록 ID를 유지하고 번들 16-bit mono PCM WAV(12초·10초·14초)를 재생한다. 자동 재생하지 않으며 재생·일시정지·진행 시간과 오류를 표시한다. 화면 PAUSE·폐기·오디오 포커스 상실·이어폰 해제 시 정지하고 폐기 시 MediaPlayer를 해제한다. 녹음 접근·마이크 권한은 사용하지 않는다.
+- P2/P3 해금과 rec_01의 SECOND_WORKSHOP_RECORD 확인 저장은 기존 A군 계약을 유지한다. 미디어 재생·권한 선택·사진 열람 자체는 진행 저장을 변경하지 않는다.
+- 샘플 사진: 기존 office.jpg·officehallway.jpg와 imagegen으로 제작한 gallery_workbench.png·gallery_rooftop.png. 새 이미지는 가상의 게임 배경이며 실제 사용자 사진이 아니다. 음원은 scripts/generate-sample-audio.py로 만든 독자 합성 신호·진단·간섭음이며 외부 음원을 사용하지 않는다.

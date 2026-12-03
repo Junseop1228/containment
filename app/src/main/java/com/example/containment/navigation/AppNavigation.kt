@@ -36,6 +36,7 @@ import com.example.containment.story.CompletedRun
 import com.example.containment.story.CurrentRun
 import com.example.containment.save.FinalOperationRequest
 import com.example.containment.story.EndingId
+import com.example.containment.story.FinalChoice
 import com.example.containment.story.FinalProgressAccess
 import com.example.containment.story.FinalProgressRules
 import com.example.containment.save.FirestoreEndingStatsProvider
@@ -47,6 +48,7 @@ import com.example.containment.ui.screens.EndingResultScreen
 import com.example.containment.ui.screens.FinalChoiceScreen
 import com.example.containment.ui.screens.FinalChoiceUiStatus
 import com.example.containment.ui.screens.FinalOperationScreen
+import com.example.containment.ui.screens.FinalOperationInteraction
 import com.example.containment.ui.auth.FirebaseGoogleAuthSession
 import com.example.containment.ui.auth.FirebaseUserProfileStore
 import com.example.containment.ui.auth.GoogleTokenResult
@@ -83,11 +85,16 @@ import com.example.containment.ui.screens.TitleSignInScreen
 import com.example.containment.ui.screens.TutorialScreen
 import com.example.containment.ui.screens.apps.GalleryDetailScreen
 import com.example.containment.ui.screens.apps.GalleryListScreen
+import com.example.containment.ui.screens.apps.GalleryViewModel
+import com.example.containment.ui.screens.apps.GalleryAccessEffect
+import com.example.containment.ui.screens.apps.GalleryPermissionControls
+import com.example.containment.ui.screens.apps.GalleryStartupPermission
 import com.example.containment.ui.screens.apps.RecorderDetailScreen
 import com.example.containment.ui.screens.apps.RecorderListScreen
 import com.example.containment.ui.screens.puzzles.P1PuzzleScreen
 import com.example.containment.ui.screens.puzzles.P2PuzzleScreen
 import com.example.containment.ui.screens.puzzles.P3PuzzleScreen
+import com.example.containment.ui.screens.puzzles.P4PuzzleScreen
 import com.example.containment.save.FirestoreGameBackupRemote
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
@@ -174,6 +181,7 @@ object Routes {
     const val PUZZLE_P1 = "puzzle/p1"
     const val PUZZLE_P2 = "puzzle/p2"
     const val PUZZLE_P3 = "puzzle/p3"
+    const val PUZZLE_P4 = "puzzle/p4"
     const val RECORDER = "recorder"
     const val RECORDER_DETAIL = "recorder_detail/{recordingId}"
     const val GALLERY = "gallery"
@@ -200,7 +208,12 @@ object Routes {
 
 @Composable
 fun AppNavigation(navController: NavHostController? = null) {
-    AppNavigationWithFinalOperation(navController, observeFinalOperation = null)
+    AppNavigationWithFinalOperation(
+        navController,
+        supportedFinalChoices = setOf(FinalChoice.RESET, FinalChoice.RELEASE),
+    ) { request, onOutcome ->
+        FinalOperationInteraction(request.choice) { onOutcome(FinalOperationOutcome.VerifiedSuccess) }
+    }
 }
 
 internal sealed interface FinalOperationOutcome {
@@ -214,6 +227,7 @@ internal typealias FinalOperationObserver =
 @Composable
 internal fun AppNavigationWithFinalOperation(
     navController: NavHostController?,
+    supportedFinalChoices: Set<FinalChoice> = FinalChoice.entries.toSet(),
     observeFinalOperation: FinalOperationObserver?,
 ) {
     val context = LocalContext.current
@@ -249,6 +263,7 @@ internal fun AppNavigationWithFinalOperation(
             ready = ready,
             saves = saves,
             observeFinalOperation = observeFinalOperation,
+            supportedFinalChoices = supportedFinalChoices,
             saveState = saveState,
             viewModel = viewModel,
             googleAuth = googleAuth,
@@ -268,6 +283,7 @@ private fun ActualNavHost(
     ready: AccountSaveState.Ready?,
     saves: AccountLocalSaves,
     observeFinalOperation: FinalOperationObserver?,
+    supportedFinalChoices: Set<FinalChoice>,
     saveState: AccountSaveState,
     viewModel: TitleLobbyViewModel,
     googleAuth: FirebaseGoogleAuthSession,
@@ -277,16 +293,17 @@ private fun ActualNavHost(
 ) {
     val context = LocalContext.current
     val statsViewModel: EndingStatsViewModel = viewModel()
+    val galleryViewModel: GalleryViewModel = viewModel()
+    val galleryState by galleryViewModel.state.collectAsState()
     val repository = ready?.repository
     val runProgress = repository?.runProgress?.collectAsState()?.value
     val saveStatus = repository?.saveStatus?.collectAsState()?.value
     val pendingSave = repository?.pendingSave?.collectAsState()?.value
     val initializationState = repository?.initializationState?.collectAsState()?.value
     val runId = runProgress?.currentFacts?.runId
-    val finalFlow = remember(ready, runId) {
-        if (ready != null && runId != null) {
-            FinalOperationFlow(saves, ready, runId) { viewModel.isCurrent(ready) }
-        } else null
+    val finalFlowOwner: FinalOperationFlowOwner = viewModel()
+    val finalFlow = finalFlowOwner.bind(saves, ready, runId) {
+        ready != null && viewModel.isCurrent(ready)
     }
     val introMessageRead = runProgress?.currentFacts?.introMessageRead == true
     var snapshot by remember(runId) { mutableStateOf(ProgressSnapshot()) }
@@ -423,6 +440,18 @@ private fun ActualNavHost(
                 }
             }
         }
+    }
+
+    val photoConsentEntry = currentBackStackEntry?.destination?.route in setOf(
+        Routes.INTRO, Routes.RESET_ERROR, Routes.TUTORIAL, Routes.HOME,
+        Routes.MESSAGES_PATTERN, Routes.RECORDER, Routes.GALLERY,
+    )
+    if (photoConsentEntry && ready != null && runId != null && viewModel.isCurrent(ready)) {
+        GalleryStartupPermission(galleryState, galleryViewModel)
+    }
+    val galleryEntry = currentBackStackEntry?.destination?.route in setOf(Routes.GALLERY, Routes.GALLERY_DETAIL)
+    if (galleryEntry && snapshot.progress.p3Completed && ready != null && viewModel.isCurrent(ready)) {
+        key(ready, runId) { GalleryAccessEffect(galleryViewModel) }
     }
 
     NavHost(
@@ -912,6 +941,36 @@ private fun ActualNavHost(
             }
         }
 
+        composable(Routes.PUZZLE_P4) { entry ->
+            if (repository == null || ready == null || !viewModel.isCurrent(ready)) return@composable
+            val screenRunId = rememberSaveable { runId.orEmpty() }
+            val canAccess = isCurrentGameplaySession(screenRunId) &&
+                WipAccessRules.canAccessPuzzle(snapshot.progress, PuzzleId.P4_VOICE)
+            if (canAccess) {
+                P4PuzzleScreen(
+                    saves = saves,
+                    ready = ready,
+                    runId = screenRunId,
+                    onAbort = {
+                        safeNavigate {
+                            navController.popBackStack()
+                        }
+                    },
+                    onPuzzleSuccess = {
+                        if (isCurrentGameplayEntry(entry, screenRunId) &&
+                            committedGameplayRun(screenRunId)?.currentFacts?.wip?.progress?.p4Completed == true
+                        ) safeNavigate {
+                            navController.popBackStack(Routes.HOME, inclusive = false)
+                        }
+                    }
+                )
+            } else {
+                LaunchedEffect(Unit) {
+                    navController.popBackStack(Routes.HOME, inclusive = false)
+                }
+            }
+        }
+
         composable(Routes.RECORDER) { entry ->
             if (repository == null || ready == null || !viewModel.isCurrent(ready)) return@composable
             val screenRunId = rememberSaveable { runId.orEmpty() }
@@ -970,6 +1029,9 @@ private fun ActualNavHost(
             val isP3Completed = snapshot.progress.p3Completed
             GalleryListScreen(
                 isP3Completed = isP3Completed,
+                loading = galleryState.loading,
+                photos = galleryState.photos,
+                permissionControls = { GalleryPermissionControls(galleryState, galleryViewModel) },
                 onSelectPhoto = { photoId ->
                     if (isCurrentGameplayEntry(entry, screenRunId) &&
                         committedGameplayRun(screenRunId)?.currentFacts?.wip?.progress?.p3Completed == true
@@ -998,6 +1060,8 @@ private fun ActualNavHost(
             if (isP3Completed) {
                 GalleryDetailScreen(
                     photoId = photoId,
+                    loading = galleryState.loading,
+                    photo = galleryState.photos.firstOrNull { it.id == photoId },
                     isP3Completed = isP3Completed,
                     onBack = { safeNavigate { navController.popBackStack() } },
                     onNavigateToHome = ::returnHome
@@ -1023,9 +1087,24 @@ private fun ActualNavHost(
             if (isCurrentGameplaySession(screenRunId) &&
                 canAccess && (recordId == "CR-9092-B" || recordId == "CR-9093-C")
             ) {
+                val onRestoreVoice: (() -> Unit)? = if (recordId == "CR-9093-C") {
+                    {
+                        val progress = committedGameplayRun(screenRunId)?.currentFacts?.wip?.progress
+                        val recordWasSaved = progress?.thirdRecordViewed == true
+                        if (isCurrentGameplayEntry(backStackEntry, screenRunId) && recordWasSaved) {
+                            safeNavigate {
+                                navController.navigate(Routes.PUZZLE_P4) {
+                                    popUpTo(Routes.HOME) { inclusive = false }
+                                }
+                            }
+                        }
+                    }
+                } else null
+
                 RecordDetailScreen(
                     repository = repository,
                     recordId = recordId,
+                    onRestoreVoice = onRestoreVoice,
                     onClose = {
                         val progress = committedGameplayRun(screenRunId)?.currentFacts?.wip?.progress
                         val recordWasSaved = if (recordId == "CR-9093-C") {
@@ -1132,11 +1211,17 @@ private fun ActualNavHost(
                 status = flow.status,
                 isPrerequisitesMet = true,
                 isAlreadyCompleted = false,
+                committedDirection = runProgress?.currentFacts?.finalChoice,
+                supportedChoices = supportedFinalChoices,
                 onSelectDirection = { choice ->
-                    if (isCurrentGameplayEntry(entry, screenRunId) && (admitted || canEnterChoice())) {
+                    if (choice in supportedFinalChoices && isCurrentGameplayEntry(entry, screenRunId) &&
+                        (admitted || canEnterChoice())
+                    ) {
                         admitted = true
                         scope.launch {
-                            if (isCurrentGameplayEntry(entry, screenRunId)) flow.prepare(choice)
+                            if (choice in supportedFinalChoices && isCurrentGameplayEntry(entry, screenRunId)) {
+                                flow.prepare(choice)
+                            }
                         }
                     }
                 },
@@ -1166,26 +1251,6 @@ private fun ActualNavHost(
                     viewModel.isCurrent(ready) && flow.request === request &&
                     ready.repository.runProgress.value?.currentFacts?.runId == request.runId
 
-            if (observeFinalOperation != null && flow.status == FinalChoiceUiStatus.Idle &&
-                entryLifecycleState == Lifecycle.State.RESUMED && lifecycleState == Lifecycle.State.RESUMED &&
-                isCurrentOperationEntry()
-            ) {
-                key(request) {
-                    observeFinalOperation(request) { outcome ->
-                        val observedAtMillis = System.currentTimeMillis()
-                        scope.launch {
-                            if (!isCurrentOperationEntry()) return@launch
-                            when (outcome) {
-                                FinalOperationOutcome.VerifiedSuccess ->
-                                    flow.confirm(request, observedAtMillis)
-                                is FinalOperationOutcome.Failed ->
-                                    flow.reportOperationFailure(request, outcome.message)
-                            }
-                        }
-                    }
-                }
-            }
-
             LaunchedEffect(flow.result, entryLifecycleState, lifecycleState) {
                 flow.deliver { completed ->
                     isCurrentOperationEntry() && safeNavigate {
@@ -1198,6 +1263,29 @@ private fun ActualNavHost(
             }
             FinalOperationScreen(
                 choice = request.choice,
+                operationContent = {
+                    if (observeFinalOperation != null && flow.status == FinalChoiceUiStatus.Idle &&
+                        entryLifecycleState == Lifecycle.State.RESUMED && lifecycleState == Lifecycle.State.RESUMED &&
+                        isCurrentOperationEntry()
+                    ) {
+                        key(request) {
+                            val inputActive = remember(request) { java.util.concurrent.atomic.AtomicBoolean(true) }
+                            DisposableEffect(inputActive) {
+                                onDispose { inputActive.set(false) }
+                            }
+                            observeFinalOperation(request) { outcome ->
+                                val observedAtMillis = System.currentTimeMillis()
+                                scope.launch {
+                                    if (!inputActive.get() || !isCurrentOperationEntry()) return@launch
+                                    when (outcome) {
+                                        FinalOperationOutcome.VerifiedSuccess -> flow.confirm(request, observedAtMillis)
+                                        is FinalOperationOutcome.Failed -> flow.reportOperationFailure(request, outcome.message)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
                 status = if (observeFinalOperation == null) {
                     FinalChoiceUiStatus.Failed("Device operation verification is unavailable.")
                 } else flow.status,
