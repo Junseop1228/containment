@@ -74,7 +74,11 @@ internal fun decodeGameBackup(
 internal val backupServerFields = setOf("server_version", "last_backup_request_id", "request_digest", "updated_at")
 
 /** Recover a pristine installation or combine immutable archives while retaining local play. */
-internal fun mergeRecoveredBackup(local: RunProgress, server: RunProgress): RunProgress {
+internal fun mergeRecoveredBackup(
+    local: RunProgress,
+    server: RunProgress,
+    retainLocalCurrent: Boolean = false,
+): RunProgress {
     val localData = RunProgressMapping.store(local)
     val serverData = RunProgressMapping.store(server)
     val pristine = local.revision == 0L && localData.activeRun == StoredRunFacts(local.currentFacts.runId) &&
@@ -84,7 +88,9 @@ internal fun mergeRecoveredBackup(local: RunProgress, server: RunProgress): RunP
     for ((id, remote) in archivedRemote) {
         if (archivedLocal[id]?.let { it != remote } == true) throw ProgressStorageConflictException()
     }
-    if (!pristine && server.current is CurrentRun.Active && localData.activeRun != serverData.activeRun) {
+    if (!pristine && !retainLocalCurrent && server.current is CurrentRun.Active &&
+        localData.activeRun != serverData.activeRun
+    ) {
         throw ProgressStorageConflictException()
     }
 

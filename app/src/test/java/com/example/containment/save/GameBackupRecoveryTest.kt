@@ -1,6 +1,7 @@
 package com.example.containment.save
 
 import com.example.containment.story.CurrentRun
+import com.example.containment.story.ProgressEvent
 import com.example.containment.story.FinalChoice
 import com.example.containment.story.RunCommand
 import com.example.containment.story.RunCommandResult
@@ -9,7 +10,11 @@ import com.example.containment.story.playThroughRequiredRecordsAndChoices
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
@@ -27,6 +32,127 @@ import org.junit.rules.TemporaryFolder
 class GameBackupRecoveryTest {
     @get:Rule val folder = TemporaryFolder()
     private val account = SaveSession("recovery-alice", development = false)
+
+    @Test
+    fun confirmedJournalStillRestoresEndingsAddedAfterAnOlderInstallationSnapshot() = runBlocking {
+        val remote = Server()
+        val olderInstallation = folder.newFolder()
+        withManualBackup(olderInstallation, remote) { _, _, backup ->
+            assertEquals(BackupSyncResult.CONFIRMED, backup.syncOnce())
+        }
+        val ending = withAccount(folder.newFolder(), remote) { saves, ready ->
+            finish(saves, ready, FinalChoice.RESET).also { remote.awaitHistory(account.uid, 1) }
+        }
+        val reads = remote.reads
+
+        withAccount(olderInstallation, remote) { _, ready ->
+            assertEquals(reads + 1, remote.reads)
+            assertEquals(setOf(ending), ready.repository.restoreCommittedRun().completedRuns.keys)
+        }
+    }
+
+    @Test
+    fun confirmedSourceKeepsLocalProgressAheadOfItsLastServerBackup() = runBlocking {
+        val remote = Server()
+        val directory = folder.newFolder()
+        val run = withManualBackup(directory, remote) { _, ready, backup ->
+            assertEquals(BackupSyncResult.CONFIRMED, backup.syncOnce())
+            val id = ready.repository.restoreCommittedRun().currentFacts.runId
+            ready.repository.playThroughRequiredRecordsAndChoices(id)
+            id
+        }
+        val reads = remote.reads
+        withAccount(directory, remote) { _, ready ->
+            assertEquals(reads + 1, remote.reads)
+            val restored = ready.repository.restoreCommittedRun()
+            assertEquals(run, restored.currentFacts.runId)
+            assertTrue(restored.currentFacts.wip.progress.tutorialCompleted)
+        }
+    }
+
+    @Test
+    fun offlineKnownInstallationAllowsLocalPlayWithoutUploadingAndRetriesRecovery() = runBlocking {
+        val remote = Server()
+        val directory = folder.newFolder()
+        withManualBackup(directory, remote) { _, _, backup ->
+            assertEquals(BackupSyncResult.CONFIRMED, backup.syncOnce())
+        }
+        val serverBefore = remote.data.getValue(account.uid)
+        remote.beforeRead = { throw IOException("offline") }
+        withAccount(directory, remote) { saves, ready ->
+            assertTrue(ready.recoveryPending)
+            val run = ready.repository.restoreCommittedRun().currentFacts.runId
+            ready.repository.dispatch(run, ProgressEvent.TutorialCompleted)
+            assertTrue(ready.repository.restoreCommittedRun().currentFacts.wip.progress.tutorialCompleted)
+            assertEquals(serverBefore, remote.data.getValue(account.uid))
+            val reads = remote.reads
+            remote.beforeRead = {}
+            saves.select(account)
+            val recovered = saves.state.value as AccountSaveState.Ready
+            assertEquals(reads + 1, remote.reads)
+            assertTrue(!recovered.recoveryPending)
+            assertTrue(recovered.repository.restoreCommittedRun().currentFacts.wip.progress.tutorialCompleted)
+        }
+    }
+
+    @Test
+    fun offlineFallbackCannotSubmitEvenWhenCalledDirectly() = runBlocking {
+        val remote = Server()
+        val directory = folder.newFolder()
+        withManualBackup(directory, remote) { _, _, backup ->
+            assertEquals(BackupSyncResult.CONFIRMED, backup.syncOnce())
+        }
+        remote.beforeRead = { throw IOException("offline") }
+        val job = SupervisorJob()
+        withAccount(directory, remote) { saves, ready ->
+            try {
+                val backup = AccountGameBackup(folder.newFolder(), CoroutineScope(job + Dispatchers.IO),
+                    saves, { account.uid }, remote)
+                assertEquals(BackupSyncResult.INACTIVE, backup.syncOnce(ready))
+            } finally {
+                job.cancelAndJoin()
+            }
+        }
+    }
+
+    @Test
+    fun knownJournalDoesNotMaskInvalidServerData() = runBlocking {
+        val remote = Server()
+        val directory = folder.newFolder()
+        withManualBackup(directory, remote) { _, _, backup ->
+            assertEquals(BackupSyncResult.CONFIRMED, backup.syncOnce())
+        }
+        val original = remote.data.getValue(account.uid)
+        remote.beforeRead = { throw IllegalArgumentException("invalid server fixture") }
+        val saves = AccountLocalSaves(directory, { account.uid }, remote)
+        try {
+            saves.select(account)
+            assertEquals(AccountSaveState.Error, saves.state.value)
+            assertEquals(original, remote.data.getValue(account.uid))
+        } finally {
+            saves.close()
+        }
+    }
+
+    @Test
+    fun repeatedLoginReadsAgainWithoutDuplicatingCompletedEndings() = runBlocking {
+        val remote = Server()
+        val directory = folder.newFolder()
+        withAccount(directory, remote) { saves, ready ->
+            finish(saves, ready, FinalChoice.RESET)
+            remote.awaitHistory(account.uid, 1)
+        }
+        withAccount(directory, remote) { saves, ready ->
+            val original = ready.repository.restoreCommittedRun()
+            val reads = remote.reads
+            saves.select(null)
+            saves.select(account)
+            val refreshed = (saves.state.value as AccountSaveState.Ready).repository.restoreCommittedRun()
+            assertEquals(reads + 1, remote.reads)
+            assertEquals(original.completedRuns.keys, refreshed.completedRuns.keys)
+            assertEquals(original.revision, refreshed.revision)
+        }
+    }
 
     @Test
     fun reproducesLegacySourceConflictAndRecoversBothCompletedEndings() = runBlocking {
@@ -211,6 +337,24 @@ class GameBackupRecoveryTest {
         }
     }
 
+    private suspend fun <T> withManualBackup(
+        directory: File,
+        remote: GameBackupRemote,
+        block: suspend (AccountLocalSaves, AccountSaveState.Ready, AccountGameBackup) -> T,
+    ): T {
+        val job = SupervisorJob()
+        val saves = AccountLocalSaves(directory, authenticatedUid = { account.uid })
+        try {
+            saves.select(account)
+            val backup = AccountGameBackup(directory, CoroutineScope(job + Dispatchers.IO), saves,
+                { account.uid }, remote)
+            return block(saves, saves.state.value as AccountSaveState.Ready, backup)
+        } finally {
+            saves.close()
+            job.cancelAndJoin()
+        }
+    }
+
     private data class ServerSave(
         val current: Map<String, Any?>,
         val history: Map<String, Map<String, Any?>>,
@@ -221,9 +365,12 @@ class GameBackupRecoveryTest {
         @Volatile var data: Map<String, ServerSave> = emptyMap()
             private set
         var beforeRead: suspend () -> Unit = {}
+        var reads = 0
+            private set
         val conflict = CompletableDeferred<Unit>()
 
         override suspend fun readRecovery(uid: String, isCurrent: () -> Boolean): RecoveredGameBackup? {
+            reads++
             beforeRead()
             return data[uid]?.let { decodeGameBackup(uid, it.current, it.history) }
         }

@@ -93,6 +93,7 @@ sealed interface AccountSaveState {
         val session: SaveSession,
         val owner: LocalRunOwner,
         val repository: ProgressRepository,
+        internal val recoveryPending: Boolean = false,
     ) : AccountSaveState
     data object Conflict : AccountSaveState
     data object Error : AccountSaveState
@@ -180,7 +181,7 @@ class AccountLocalSaves(
             return@withLock
         }
         val ready = state.value as? AccountSaveState.Ready
-        if (ready != null && ready.session == session) {
+        if (ready != null && ready.session == session && !ready.recoveryPending) {
             if (ready === expectedReady) retryReadyRead(ready)
             return@withLock
         }
@@ -440,15 +441,19 @@ class AccountLocalSaves(
         val backup = accountBackup ?: return ready
         fun isCurrentSelection() = selections.get() == selection && authenticatedUid?.invoke() == session.uid
         if (!isCurrentSelection()) return AccountSaveState.Inactive
-        try {
-            backup.recoverBeforeReady(ready, ::isCurrentSelection)
+        val recovered = try {
+            backup.recoverBeforeReady(
+                ready,
+                allowLocalFallback = existing?.let { it.revision > 0 || it.completedRuns.isNotEmpty() } == true,
+                isCurrent = ::isCurrentSelection,
+            )
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
             if (!isCurrentSelection()) return AccountSaveState.Inactive
             throw error
         }
-        return if (isCurrentSelection()) ready else AccountSaveState.Inactive
+        return if (isCurrentSelection()) ready.copy(recoveryPending = !recovered) else AccountSaveState.Inactive
     }
 
     private suspend fun finishTransfer(key: androidx.datastore.preferences.core.Preferences.Key<String>, owner: String) {

@@ -51,7 +51,7 @@ private suspend fun AccountGameBackup.drainAccount(account: AccountSaveState.Rea
     }
 }
 
-private fun Exception.isTransientBackupFailure(): Boolean = when (this) {
+internal fun Exception.isTransientBackupFailure(): Boolean = when (this) {
     is FirebaseFirestoreException -> code in setOf(
         FirebaseFirestoreException.Code.UNAVAILABLE,
         FirebaseFirestoreException.Code.DEADLINE_EXCEEDED,

@@ -758,3 +758,18 @@ The device steps require the follow-up producer/UI integration; they have not be
 | AC-A3-01 / P4 persistence and compatibility | `P4CompletionIntegrationTest` 4 tests and `P4ProgressTest` 3 tests; the latter now checks genuine v7 bytes and rejects unverified raw events | PASS (JVM) | TODO(user): verify existing v7/v8 installation progress and completed history are retained. |
 
 Record the completed integration and eventual device results with `agent-log` before final acceptance.
+# TASK-A-FINAL-31 로그인 서버 엔딩 재조회 보완 — 2026-12-03
+
+- 기준: `origin/main` da89f78에 서버 복원 원본 9a64f10을 cherry-pick하고 로그인 재조회·오프라인 로컬 보호를 보완했다.
+- 수정 전: 새 회귀 테스트 2개가 서버 조회 횟수 검사에서 실패했다(7개 실행, 2개 실패). 기존 백업 성공 저널이 서버 조회를 생략하는 경우를 재현했다. 사용자가 보고한 실기기의 실제 원인을 확정한 결과는 아니다.
+- 명령: `./gradlew.bat :app:testDebugUnitTest :app:assembleDebug -x :app:processDebugGoogleServices --offline --console=plain` (ANDROID_HOME을 설치된 SDK로 지정). **BUILD SUCCESSFUL**. XML 기준 **505 tests, 0 failures, 0 errors, 0 skipped**. `GameBackupRecoveryTest` 11개 포함. 앞서 save/story 범위도 **205 tests, 0 failures, 0 errors**로 통과했다.
+- 실제 Firebase 설정은 읽거나 복사하지 않았다. 격리된 worktree에 `google-services.json`이 없어 일반 빌드가 설정 생성에서 중단됐고, 이후 해당 단계만 제외했다. 생성 APK는 컴파일/패키징 검증용이며 운영 로그인 검증 APK로 취급하지 않는다. 운영 Firestore/Emulator 및 실기기 실행은 미수행이다.
+
+| AC | 검증 | 결과 |
+| --- | --- | --- |
+| AC-A-FINAL-31-01 | `confirmedJournalStillRestoresEndingsAddedAfterAnOlderInstallationSnapshot`, `repeatedLoginReadsAgainWithoutDuplicatingCompletedEndings` | PASS (JVM) |
+| AC-A-FINAL-31-02 | `firstReinstallRestoresThenBacksUpAnotherEndingAndSecondReinstallRestoresBoth`, `confirmedSourceKeepsLocalProgressAheadOfItsLastServerBackup`, `divergentActiveRunsArePreservedAndNeverRebasedWithoutPolicy` | PASS (JVM) |
+| AC-A-FINAL-31-03 | `offlineKnownInstallationAllowsLocalPlayWithoutUploadingAndRetriesRecovery`, `offlineFallbackCannotSubmitEvenWhenCalledDirectly`, `networkFailureAndAccountSwitchCannotUploadAnUnrecoveredSave` | PASS (JVM) |
+| AC-A-FINAL-31-04 | `knownJournalDoesNotMaskInvalidServerData`, `restoreRejectsForeignIdentityWrongVersionAndMissingCompletedReference`, `networkFailureAndAccountSwitchCannotUploadAnUnrecoveredSave` | PASS (JVM) |
+| AC-A-FINAL-31-01/02 실기기 | 실제 Firebase 설정의 이 브랜치 APK로 서버 ending_history가 있는 동일 UID에 재설치 후 로그인 → 도감 해금·상세/Replay 확인. 로그아웃/재로그인·재시작에서 이력 유지 확인. | TODO(user) |
+| AC-A-FINAL-31-03 실기기 | 기존 정상 로컬 저장에서 오프라인으로 재실행 → 조회 실패 후 로컬 플레이 가능 확인. 네트워크 복구 후 재로그인/재시작 → 서버 이력 반영 및 백업 재개 확인. 신규 설치는 오프라인에서 빈 저장으로 우회하지 않는지 확인. | TODO(user) |

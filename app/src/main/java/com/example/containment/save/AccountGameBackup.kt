@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
+import com.example.containment.story.ProgressStorageConflictException
 import com.example.containment.story.RunProgress
 import com.example.containment.story.RunProgressCodec
 import java.io.File
@@ -77,9 +78,13 @@ internal class AccountGameBackup(
     }
     private val mutex = Mutex()
 
-    /** Resolve an unknown server identity before exposing Ready or starting automatic backup. */
-    suspend fun recoverBeforeReady(ready: AccountSaveState.Ready, isCurrent: () -> Boolean): Unit = mutex.withLock {
-        val recovery = remote as? GameBackupRecoveryRemote ?: return@withLock
+    /** Refresh the archive on account selection; false permits local play without uploads. */
+    suspend fun recoverBeforeReady(
+        ready: AccountSaveState.Ready,
+        allowLocalFallback: Boolean = false,
+        isCurrent: () -> Boolean,
+    ): Boolean = mutex.withLock {
+        val recovery = remote as? GameBackupRecoveryRemote ?: return@withLock true
         val uid = ready.session.uid
         fun checkCurrent() {
             if (!isCurrent() || authenticatedUid() != uid) throw IOException("Backup session changed.")
@@ -91,20 +96,40 @@ internal class AccountGameBackup(
         val before = journal.data.first()
         val previousSource = before[sourceKey]
         val previousKeys = previousSource?.let { BackupKeys(backupDigest(listOf(uid, ready.owner.id, it))) }
-        if (previousKeys != null && before[previousKeys.serverVersion] != null) return@withLock
-
-        val response = withTimeoutOrNull(15_000) { Result.success(recovery.readRecovery(uid, isCurrent)) }
-            ?: throw IOException("Backup recovery timed out.")
+        val confirmedVersion = previousKeys?.let { before[it.serverVersion] }
+        val server = try {
+            val response = withTimeoutOrNull(15_000) { Result.success(recovery.readRecovery(uid, isCurrent)) }
+                ?: throw IOException("Backup recovery timed out.")
+            response.getOrThrow()
+        } catch (error: Exception) {
+            checkCurrent()
+            if ((allowLocalFallback || confirmedVersion != null) && error.isTransientBackupFailure()) {
+                return@withLock false
+            }
+            throw error
+        }
         checkCurrent()
-        val server = response.getOrThrow() ?: return@withLock
+        if (server == null) {
+            if (confirmedVersion != null) throw ProgressStorageConflictException()
+            return@withLock true
+        }
         require(server.source.userId == uid)
-        if (previousKeys != null && previousSource == server.source.sourceId &&
-            (before[wireOwnerKey] ?: ready.owner.id) == server.source.localOwnerId &&
+        val sameSource = previousSource == server.source.sourceId &&
+            (before[wireOwnerKey] ?: ready.owner.id) == server.source.localOwnerId
+        if (previousKeys != null && sameSource &&
             before[previousKeys.requestId] == server.requestId && before[previousKeys.requestDigest] == server.digest
-        ) return@withLock // An initial commit succeeded, but its acknowledgement was lost.
+        ) return@withLock true // Replay the durable request to acknowledge its prior commit.
+
+        if (sameSource && confirmedVersion != null && server.serverVersion < confirmedVersion) {
+            throw ProgressStorageConflictException()
+        }
 
         val local = ready.repository.readBackupSnapshot()
-        val merged = mergeRecoveredBackup(local, server.snapshot)
+        val merged = mergeRecoveredBackup(
+            local,
+            server.snapshot,
+            retainLocalCurrent = sameSource && confirmedVersion != null,
+        )
         checkCurrent()
         val restored = ready.repository.installRecoveredBackup(merged, isCurrent)
         checkCurrent()
@@ -121,12 +146,14 @@ internal class AccountGameBackup(
             it[keys.confirmedCurrent] = backupDigest(payload.current)
             it[keys.confirmedHistory] = payload.history.values.map(::backupDigest).toSet()
         }
+        true
     }
 
     /** Submit at most one request. A subsequent call scans the latest disk state after confirmation. */
     suspend fun syncOnce(expectedReady: AccountSaveState.Ready? = null): BackupSyncResult = mutex.withLock {
         val ready = saves.state.value as? AccountSaveState.Ready
             ?: return@withLock BackupSyncResult.INACTIVE
+        if (ready.recoveryPending) return@withLock BackupSyncResult.INACTIVE
         if (expectedReady != null && ready !== expectedReady) return@withLock BackupSyncResult.INACTIVE
         val uid = ready.session.uid
         val ownerId = ready.owner.id
