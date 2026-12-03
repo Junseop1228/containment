@@ -10,7 +10,9 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -37,7 +39,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.text.font.FontFamily
@@ -245,6 +249,7 @@ fun LocationTaskScreen(
 
             Spacer(modifier = Modifier.height(12.dp))
             LocationTaskMap(
+                state = state,
                 reading = mapReading,
                 modifier = Modifier.fillMaxWidth().weight(1f)
             )
@@ -379,7 +384,11 @@ private fun formatDistance(meters: Double): String =
     else String.format(Locale.getDefault(), "%.1f km", meters / 1000.0)
 
 @Composable
-private fun LocationTaskMap(reading: LocationMapReading?, modifier: Modifier = Modifier) {
+private fun LocationTaskMap(state: LocationTaskUiState, reading: LocationMapReading?, modifier: Modifier = Modifier) {
+    if (state is LocationTaskUiState.PermissionDenied || state is LocationTaskUiState.PermissionPermanentlyDenied) {
+        LocationPermissionDeniedView(modifier = modifier)
+        return
+    }
     val destination = remember {
         LatLng(JudgeConfig.LOCATION_TARGET_LATITUDE, JudgeConfig.LOCATION_TARGET_LONGITUDE)
     }
@@ -454,6 +463,107 @@ private fun LocationTaskMap(reading: LocationMapReading?, modifier: Modifier = M
     }
 }
 
+@Composable
+private fun LocationPermissionDeniedView(modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .background(PanelBackground, RoundedCornerShape(22.dp))
+            .padding(24.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(120.dp)
+                    .background(Color(0xFF1B1B26), RoundedCornerShape(16.dp))
+                    .padding(12.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val width = size.width
+                    val height = size.height
+
+                    // 1. Broken map grid (dashed grid lines)
+                    val gridColor = Color.White.copy(alpha = 0.12f)
+                    val step = width / 4f
+                    for (i in 1..3) {
+                        val x = i * step
+                        drawLine(
+                            color = gridColor,
+                            start = Offset(x, 0f),
+                            end = Offset(x, height),
+                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f), 0f),
+                            strokeWidth = 2f
+                        )
+                        val y = i * step
+                        drawLine(
+                            color = gridColor,
+                            start = Offset(0f, y),
+                            end = Offset(width, y),
+                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f), 0f),
+                            strokeWidth = 2f
+                        )
+                    }
+
+                    // 2. Weak signal noise (static dots)
+                    val noiseColor = WarningRed.copy(alpha = 0.4f)
+                    drawCircle(noiseColor, radius = 3f, center = Offset(width * 0.3f, height * 0.25f))
+                    drawCircle(noiseColor, radius = 2f, center = Offset(width * 0.75f, height * 0.35f))
+                    drawCircle(noiseColor, radius = 2.5f, center = Offset(width * 0.4f, height * 0.7f))
+                    drawCircle(noiseColor, radius = 3f, center = Offset(width * 0.8f, height * 0.65f))
+
+                    // 3. Missing / Crossed Location Pin
+                    val pinColor = WarningRed
+                    val cx = width / 2f
+                    val cy = height / 2f
+                    val r = 18f
+                    drawCircle(
+                        color = pinColor.copy(alpha = 0.2f),
+                        radius = r,
+                        center = Offset(cx, cy)
+                    )
+                    drawLine(
+                        color = pinColor,
+                        start = Offset(cx - r * 0.7f, cy - r * 0.7f),
+                        end = Offset(cx + r * 0.7f, cy + r * 0.7f),
+                        strokeWidth = 3f
+                    )
+                    drawLine(
+                        color = pinColor,
+                        start = Offset(cx + r * 0.7f, cy - r * 0.7f),
+                        end = Offset(cx - r * 0.7f, cy + r * 0.7f),
+                        strokeWidth = 3f
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            Text(
+                text = "LOCATION SIGNAL UNAVAILABLE",
+                color = WarningRed,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = FontFamily.Monospace,
+                textAlign = TextAlign.Center
+            )
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            Text(
+                text = "Location access is required to verify your position.",
+                color = TextSecondary,
+                fontSize = 13.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(horizontal = 8.dp)
+            )
+        }
+    }
+}
+
 private fun getGuidanceText(state: LocationTaskUiState): String {
     return when (state) {
         LocationTaskUiState.Idle -> "Move to Frontier Hall 1F and press 'Check Location' to confirm your location."
@@ -521,6 +631,20 @@ private fun LocationTaskScreenOutsidePreview() {
 @Preview
 @Composable
 private fun LocationTaskScreenPermissionDeniedPreview() {
+    LocationTaskScreen(
+        state = LocationTaskUiState.PermissionDenied,
+        onCheckClicked = {},
+        onPermissionResult = { _, _, _ -> },
+        onSettingsResolutionResult = {},
+        onReturnedFromSettings = { _, _, _ -> },
+        onRetryRecordClicked = {},
+        onBackClicked = {}
+    )
+}
+
+@Preview
+@Composable
+private fun LocationTaskScreenPermissionPermanentlyDeniedPreview() {
     LocationTaskScreen(
         state = LocationTaskUiState.PermissionPermanentlyDenied,
         onCheckClicked = {},
