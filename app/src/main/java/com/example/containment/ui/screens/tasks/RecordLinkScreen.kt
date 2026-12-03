@@ -13,7 +13,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -33,6 +35,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.containment.qr.GmsQrScanner
+import com.example.containment.qr.QrPayload
 import com.example.containment.qr.QrScannerPort
 
 private val ScreenBackground = Color(0xFF08080A)
@@ -53,6 +56,7 @@ fun RecordLinkScreen(
 ) {
     val context = LocalContext.current
     val scanner = remember(context) { GmsQrScanner(context) }
+    val scrollState = rememberScrollState()
 
     Box(
         modifier = modifier
@@ -63,6 +67,7 @@ fun RecordLinkScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .verticalScroll(scrollState)
                 .padding(20.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
@@ -100,7 +105,10 @@ fun RecordLinkScreen(
                     .background(PanelBackground, RoundedCornerShape(16.dp))
                     .padding(20.dp)
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
                     Text(
                         text = "YOUR CODE",
                         color = TextPrimary,
@@ -113,15 +121,20 @@ fun RecordLinkScreen(
                     Spacer(modifier = Modifier.height(16.dp))
 
                     if (ownQr != null) {
-                        Image(
-                            bitmap = ownQr.asImageBitmap(),
-                            contentDescription = "Your QR Code",
+                        Box(
                             modifier = Modifier
                                 .size(180.dp)
-                                .background(Color.White, RoundedCornerShape(8.dp))
-                                .padding(8.dp)
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
+                                .background(Color.White, RoundedCornerShape(12.dp))
+                                .padding(12.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Image(
+                                bitmap = ownQr.asImageBitmap(),
+                                contentDescription = "Your QR Code",
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(12.dp))
                         Text(
                             text = "Show this to another player.",
                             color = TextSecondary,
@@ -148,7 +161,10 @@ fun RecordLinkScreen(
                     .background(PanelBackground, RoundedCornerShape(16.dp))
                     .padding(20.dp)
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
                     Text(
                         text = "LINK A RECORD",
                         color = TextPrimary,
@@ -191,9 +207,36 @@ fun RecordLinkScreen(
                         colors = ButtonDefaults.buttonColors(
                             containerColor = CyanAccent,
                             contentColor = ScreenBackground
-                        )
+                        ),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
                         Text("RETRY RECORDING", fontWeight = FontWeight.Bold)
+                    }
+                }
+                is RecordLinkUiState.Linked -> {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = "● LINKED",
+                            color = CyanAccent,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Button(
+                            onClick = { onScanClicked(scanner) },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = CyanAccent,
+                                contentColor = ScreenBackground
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("SCAN QR", fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
                 is RecordLinkUiState.NotAccepted,
@@ -206,14 +249,15 @@ fun RecordLinkScreen(
                         colors = ButtonDefaults.buttonColors(
                             containerColor = CyanAccent,
                             contentColor = ScreenBackground
-                        )
+                        ),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
                         Text("SCAN QR", fontWeight = FontWeight.Bold)
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.weight(1f))
+            Spacer(modifier = Modifier.height(32.dp))
         }
     }
 }
@@ -251,11 +295,50 @@ private fun getGuidanceTextColor(state: RecordLinkUiState) = when (state) {
     else -> TextSecondary
 }
 
+// Instruction 2: Preview sample payload matching QrPayload contract
+private val previewSamplePayload = QrPayload.encode("PreviewUser12345")
+
 @Preview
 @Composable
 private fun RecordLinkScreenIdlePreview() {
     RecordLinkScreen(
         state = RecordLinkUiState.Idle,
+        ownQr = null, // QR preview unverified in LayoutLib due to missing ZXing classpath
+        onScanClicked = {},
+        onRetryRecordClicked = {},
+        onBackClicked = {}
+    )
+}
+
+@Preview
+@Composable
+private fun RecordLinkScreenScanningPreview() {
+    RecordLinkScreen(
+        state = RecordLinkUiState.Scanning,
+        ownQr = null,
+        onScanClicked = {},
+        onRetryRecordClicked = {},
+        onBackClicked = {}
+    )
+}
+
+@Preview
+@Composable
+private fun RecordLinkScreenVerifyingPreview() {
+    RecordLinkScreen(
+        state = RecordLinkUiState.Verifying,
+        ownQr = null,
+        onScanClicked = {},
+        onRetryRecordClicked = {},
+        onBackClicked = {}
+    )
+}
+
+@Preview
+@Composable
+private fun RecordLinkScreenRecordingPreview() {
+    RecordLinkScreen(
+        state = RecordLinkUiState.Recording,
         ownQr = null,
         onScanClicked = {},
         onRetryRecordClicked = {},
@@ -268,6 +351,54 @@ private fun RecordLinkScreenIdlePreview() {
 private fun RecordLinkScreenLinkedPreview() {
     RecordLinkScreen(
         state = RecordLinkUiState.Linked("Alice"),
+        ownQr = null,
+        onScanClicked = {},
+        onRetryRecordClicked = {},
+        onBackClicked = {}
+    )
+}
+
+@Preview
+@Composable
+private fun RecordLinkScreenLookupFailedPreview() {
+    RecordLinkScreen(
+        state = RecordLinkUiState.LookupFailed("Connection timeout"),
+        ownQr = null,
+        onScanClicked = {},
+        onRetryRecordClicked = {},
+        onBackClicked = {}
+    )
+}
+
+@Preview
+@Composable
+private fun RecordLinkScreenRecordFailedPreview() {
+    RecordLinkScreen(
+        state = RecordLinkUiState.RecordFailed("Database write error"),
+        ownQr = null,
+        onScanClicked = {},
+        onRetryRecordClicked = {},
+        onBackClicked = {}
+    )
+}
+
+@Preview
+@Composable
+private fun RecordLinkScreenScannerUnavailablePreview() {
+    RecordLinkScreen(
+        state = RecordLinkUiState.ScannerUnavailable,
+        ownQr = null,
+        onScanClicked = {},
+        onRetryRecordClicked = {},
+        onBackClicked = {}
+    )
+}
+
+@Preview
+@Composable
+private fun RecordLinkScreenDevPreview() {
+    RecordLinkScreen(
+        state = RecordLinkUiState.UnavailableInDevelopment,
         ownQr = null,
         onScanClicked = {},
         onRetryRecordClicked = {},
