@@ -102,6 +102,9 @@ import com.example.containment.ui.screens.tasks.LocationTaskScreen
 import com.example.containment.ui.screens.tasks.LocationTaskViewModel
 import com.example.containment.ui.screens.tasks.WeatherTaskScreen
 import com.example.containment.ui.screens.tasks.WeatherTaskViewModel
+import com.example.containment.ui.screens.tasks.RecordLinkScreen
+import com.example.containment.ui.screens.tasks.RecordLinkViewModel
+import com.example.containment.ui.screens.tasks.RecordLinkUiState
 import com.example.containment.save.AccountOptionalTaskEventSink
 import com.example.containment.save.OptionalRunTask
 import kotlinx.coroutines.delay
@@ -187,6 +190,7 @@ object Routes {
     const val RECORD_DETAIL = "record_detail/{recordId}"
     const val TASK_LOCATION = "task/location"
     const val TASK_WEATHER = "task/weather"
+    const val TASK_RECORD_LINK = "task/record_link"
     const val FINAL_CHOICE = "final_choice"
     const val FINAL_OPERATION = "final_operation"
     const val ENDING_RESULT = "ending_result/{runId}"
@@ -798,6 +802,13 @@ private fun ActualNavHost(
                         navController.navigate(Routes.TASK_LOCATION) { launchSingleTop = true }
                     }
                 },
+                onOpenRecordLink = {
+                    if (isCurrentGameplayEntry(homeEntry, screenRunId) &&
+                        committedGameplayRun(screenRunId) != null
+                    ) safeNavigate {
+                        navController.navigate(Routes.TASK_RECORD_LINK) { launchSingleTop = true }
+                    }
+                },
                 onDismissNotification = { firstMessage = firstMessage.dismissBanner() },
                 onOpenNotification = {
                     if (isCurrentGameplayEntry(homeEntry, screenRunId)) safeNavigate {
@@ -1131,6 +1142,46 @@ private fun ActualNavHost(
                     if (isCurrentGameplayEntry(entry, screenRunId)) returnHome()
                 },
             )
+        }
+
+        composable(Routes.TASK_RECORD_LINK) { entry ->
+            if (repository == null || ready == null || !viewModel.isCurrent(ready)) return@composable
+            val screenRunId = rememberSaveable { runId.orEmpty() }
+
+            if (ready.session.development) {
+                RecordLinkScreen(
+                    state = RecordLinkUiState.UnavailableInDevelopment,
+                    ownQr = null,
+                    onScanClicked = {},
+                    onRetryRecordClicked = {},
+                    onBackClicked = {
+                        if (isCurrentGameplayEntry(entry, screenRunId)) returnHome()
+                    }
+                )
+            } else {
+                val sink = rememberOptionalTaskSink(saves, ready, entry, screenRunId, OptionalRunTask.EXTERNAL_RECORD)
+                    ?: return@composable
+                val application = LocalContext.current.applicationContext as android.app.Application
+                val taskViewModel: RecordLinkViewModel = viewModel(
+                    factory = RecordLinkViewModel.factory(application, repository, screenRunId, sink, ready.session.uid)
+                )
+                val state by taskViewModel.state.collectAsState()
+                val task = taskViewModel.stateHolder
+
+                RecordLinkScreen(
+                    state = state,
+                    ownQr = taskViewModel.ownQr,
+                    onScanClicked = { scanner ->
+                        if (isCurrentGameplayEntry(entry, screenRunId)) task.startScan(scanner)
+                    },
+                    onRetryRecordClicked = {
+                        if (isCurrentGameplayEntry(entry, screenRunId)) task.retryRecord()
+                    },
+                    onBackClicked = {
+                        if (isCurrentGameplayEntry(entry, screenRunId)) returnHome()
+                    }
+                )
+            }
         }
 
         composable(Routes.FINAL_CHOICE) { entry ->
