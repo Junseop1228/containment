@@ -68,6 +68,7 @@
 - 잘못된 형식, 본인 QR, 취소 시 상태 불변 및 이벤트 미발생
 - 동일 계정 재스캔 시 중복 보상 없음 (수신측 멱등성 보장)
 - 카메라 또는 Play 서비스 미지원 시 안내 문구만 표시
+- 구현 (TASK-C6-01~04): `qr/QrPayload`(`CONTAINMENT:v1:<uid>`), `qr/QrCodeMatrix`·`QrBitmap`(ZXing), `qr/GmsQrScanner`(Google code scanner, QR 전용·카메라 권한 불필요), `qr/FirestorePublicProfileLookup`(`public_profiles/{uid}` 서버 조회), `RecordLinkStateHolder`. 조회 결과가 `Found`일 때만 `ExternalRecordLinked`를 전달한다.
 
 ## DEC-09 위치 과제 판정 (담당 C)
 - 위치 측정 순서 (LocationFetcher): Play 서비스 확인 (PlayServicesUnavailable) → 위치 권한 확인 (Fine 미허용 시 PermissionDenied / Coarse 전용 시 ApproximateOnly) → 위치 설정 확인 (미충족 시 LocationDisabled) → FusedLocation 요청 (15초 타임아웃 / 실패 시 Timeout 또는 Unavailable) → 가짜 위치 검사 (MockLocationRejected) → 성공 (Success)
