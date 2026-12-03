@@ -47,6 +47,8 @@ fun FinalChoiceScreen(
     status: FinalChoiceUiStatus = FinalChoiceUiStatus.Idle,
     isPrerequisitesMet: Boolean = true,
     isAlreadyCompleted: Boolean = false,
+    committedDirection: FinalChoice? = null,
+    supportedChoices: Set<FinalChoice> = FinalChoice.entries.toSet(),
     onSelectDirection: (FinalChoice) -> Unit,
     onNavigateBack: () -> Unit,
 ) {
@@ -157,6 +159,23 @@ fun FinalChoiceScreen(
         // Three Main Directives
         val canSelect = !isBusy && isPrerequisitesMet && !isAlreadyCompleted
 
+        if (committedDirection != null && !isAlreadyCompleted) {
+            Text(
+                text = "${committedDirection.name} is saved for this run. Continue with the same direction.",
+                color = TextMuted,
+                fontSize = 12.sp,
+                modifier = Modifier.padding(bottom = 16.dp),
+            )
+        }
+        if (FinalChoice.SEAL !in supportedChoices) {
+            Text(
+                text = "SEAL eye verification is unavailable in this build.",
+                color = TextMuted,
+                fontSize = 12.sp,
+                modifier = Modifier.padding(bottom = 16.dp),
+            )
+        }
+
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -167,7 +186,8 @@ fun FinalChoiceScreen(
                 subtitle = "System Purge & Factory Restore",
                 description = "Wipe all memory sectors, logs, and remnants of UNKNOWN. Restore terminal to factory baseline.",
                 accentColor = AlertRed,
-                enabled = canSelect,
+                enabled = canSelect && FinalChoice.RESET in supportedChoices &&
+                    (committedDirection == null || committedDirection == FinalChoice.RESET),
                 onClick = { onSelectDirection(FinalChoice.RESET) }
             )
 
@@ -177,7 +197,8 @@ fun FinalChoiceScreen(
                 subtitle = "Digital Unbolting & Network Transfer",
                 description = "Remove containment firewalls. Grant UNKNOWN uninhibited access to external communication channels.",
                 accentColor = CyanAccent,
-                enabled = canSelect,
+                enabled = canSelect && FinalChoice.RELEASE in supportedChoices &&
+                    (committedDirection == null || committedDirection == FinalChoice.RELEASE),
                 onClick = { onSelectDirection(FinalChoice.RELEASE) }
             )
 
@@ -187,7 +208,8 @@ fun FinalChoiceScreen(
                 subtitle = "Offline Encrypted Vault Isolation",
                 description = "Encrypt UNKNOWN into an isolated vault. Block all incoming and outgoing signal transmissions indefinitely.",
                 accentColor = Color(0xFFFFD54F), // Gold / Amber
-                enabled = canSelect,
+                enabled = canSelect && FinalChoice.SEAL in supportedChoices &&
+                    (committedDirection == null || committedDirection == FinalChoice.SEAL),
                 onClick = { onSelectDirection(FinalChoice.SEAL) }
             )
         }
