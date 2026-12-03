@@ -1,6 +1,5 @@
 package com.example.containment.ui.screens.apps
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -15,31 +14,23 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.containment.R
+import androidx.compose.ui.tooling.preview.Preview
 import com.example.containment.ui.theme.*
-
-data class GalleryPhoto(
-    val id: String
-)
 
 @Composable
 fun GalleryListScreen(
     isP3Completed: Boolean,
     onSelectPhoto: (String) -> Unit,
     onOpenPuzzleP3: () -> Unit,
-    onNavigateToHome: () -> Unit
+    onNavigateToHome: () -> Unit,
+    photos: List<GalleryPhoto> = galleryPhotos(PhotoAccess.NONE, emptyList()),
+    permissionControls: @Composable () -> Unit = {},
+    loading: Boolean = false,
 ) {
-    val photos = listOf(
-        GalleryPhoto("photo_01"),
-        GalleryPhoto("photo_02"),
-        GalleryPhoto("photo_03"),
-        GalleryPhoto("photo_04")
-    )
 
     Column(
         modifier = Modifier
@@ -88,6 +79,8 @@ fun GalleryListScreen(
 
         Spacer(modifier = Modifier.height(12.dp))
 
+        if (isP3Completed) permissionControls()
+
         // Content area wrapper: when !isP3Completed, clicking anywhere in list area triggers P3 puzzle
         Box(
             modifier = Modifier
@@ -106,7 +99,7 @@ fun GalleryListScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxSize()
             ) {
-                items(photos) { photo ->
+                items(photos, key = { it.id }) { photo ->
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -115,7 +108,7 @@ fun GalleryListScreen(
                             .background(PanelBackground)
                             .border(1.dp, BorderDark, RoundedCornerShape(12.dp))
                             .then(
-                                if (isP3Completed) {
+                                if (isP3Completed && !loading) {
                                     Modifier.clickable { onSelectPhoto(photo.id) }
                                 } else {
                                     Modifier
@@ -123,15 +116,36 @@ fun GalleryListScreen(
                             ),
                         contentAlignment = Alignment.Center
                     ) {
-                        Image(
-                            painter = painterResource(id = R.drawable.office),
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
+                        if (isP3Completed && loading) {
+                            GalleryLoadingPlaceholder(Modifier.fillMaxSize())
+                        } else if (isP3Completed) {
+                            GalleryPhotoImage(
+                                photo = photo,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else {
+                            Text("?", color = TextMuted, fontSize = 32.sp, fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
             }
         }
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun GalleryListPreview() {
+    ContainmentTheme {
+        GalleryListScreen(true, {}, {}, {})
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun LockedGalleryPreview() {
+    ContainmentTheme {
+        GalleryListScreen(false, {}, {}, {})
     }
 }
