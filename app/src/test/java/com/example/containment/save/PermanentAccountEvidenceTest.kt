@@ -4,6 +4,7 @@ import com.example.containment.judge.OptionalTaskDelivery
 import com.example.containment.judge.OptionalTaskEvent
 import com.example.containment.story.AccountEndingConditions
 import com.example.containment.story.CurrentRun
+import com.example.containment.story.HistoricalRunFixtures
 import com.example.containment.story.LocalRunOwner
 import com.example.containment.story.RunCommand
 import com.example.containment.story.RunCommandResult
@@ -82,7 +83,7 @@ class PermanentAccountEvidenceTest {
             CurrentRun.Active(RunFacts("run", evidence = RunEvidence(true, true, true))),
         )
         val encoded = RunProgressCodec.encode(source)
-        val legacy = encoded.copyOf(encoded.size - 2).also { it[7] = 6 }
+        val legacy = HistoricalRunFixtures.v6(source)
         val restored = RunProgressCodec.decode(legacy)
         assertEquals(AccountEndingConditions(), restored.accountEvidence)
         assertEquals(source.currentFacts.evidence, restored.currentFacts.evidence)

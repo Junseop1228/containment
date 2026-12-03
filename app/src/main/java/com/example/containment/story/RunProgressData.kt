@@ -21,6 +21,7 @@ data class StoredRunFacts(
     val secondRecordViewed: Boolean = false,
     val p3Completed: Boolean = false,
     val thirdRecordViewed: Boolean = false,
+    val p4Completed: Boolean = false,
 )
 
 data class StoredCompletedRun(
@@ -43,7 +44,7 @@ data class RunProgressData(
 ) {
     companion object {
         /** Active binary format; v2 preparation payloads remain readable. */
-        const val SCHEMA_VERSION = 7
+        const val SCHEMA_VERSION = 8
     }
 }
 
@@ -96,6 +97,7 @@ object RunProgressMapping {
             (MessageId.SECOND_UNKNOWN_MESSAGE in pending && !data.secondRecordViewed) ||
             (data.p3Completed && !data.secondRecordViewed) ||
             (data.thirdRecordViewed && !data.p3Completed) ||
+            (data.p4Completed && !data.thirdRecordViewed) ||
             (MessageId.THIRD_UNKNOWN_MESSAGE in pending && !data.thirdRecordViewed) ||
             (data.evidence.requiredProgressCompleted && !data.firstRecordViewed)
         ) invalid(RunDataError.INVALID_PROGRESS)
@@ -105,7 +107,7 @@ object RunProgressMapping {
                 ProgressState(
                     data.tutorialCompleted, data.p1Completed, data.firstRecordViewed,
                     data.p2Completed, data.secondRecordViewed,
-                    data.p3Completed, data.thirdRecordViewed,
+                    data.p3Completed, data.thirdRecordViewed, data.p4Completed,
                 ),
                 pending,
             ),
@@ -143,6 +145,9 @@ object RunProgressMapping {
         if (data.schemaVersion < 7 && data.accountEvidence != AccountEndingConditions()) {
             invalid(RunDataError.INVALID_PROGRESS)
         }
+        if (data.schemaVersion < 8 && (data.activeRun?.p4Completed == true ||
+                data.completedRuns.any { it.facts.p4Completed })
+        ) invalid(RunDataError.INVALID_PROGRESS)
         id(data.localOwnerId)
         if ((data.activeRun == null) == (data.completedRunReference == null)) {
             invalid(RunDataError.INVALID_REFERENCE)
@@ -210,6 +215,7 @@ object RunProgressMapping {
         secondRecordViewed = facts.wip.progress.secondRecordViewed,
         p3Completed = facts.wip.progress.p3Completed,
         thirdRecordViewed = facts.wip.progress.thirdRecordViewed,
+        p4Completed = facts.wip.progress.p4Completed,
     )
 
     fun store(progress: RunProgress): RunProgressData {

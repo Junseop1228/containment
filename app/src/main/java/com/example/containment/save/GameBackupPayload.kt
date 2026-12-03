@@ -84,7 +84,7 @@ private fun StoredRunFacts.backupFields(): Map<String, Any?> = linkedMapOf(
     "final_choice" to finalChoice,
     "score_rules_version" to scoreRulesVersion.toLong(),
     "ending_rules_version" to endingRulesVersion.toLong(),
-)
+) + if (p4Completed) mapOf("p4_completed" to true) else emptyMap()
 
 /** Canonical schema-1 digest: typed values, UTF-8 strings, sorted map keys, ordered lists. */
 internal fun backupDigest(value: Any?): String {

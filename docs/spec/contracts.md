@@ -444,14 +444,14 @@ val saved = repository.isWipEventSaved(screenRunId, event)
 
 `saved=false`면 현재 화면을 유지하고 상태를 확인한다. 저장 실패의 재시도는 같은 `dispatch(screenRunId, event)`를 호출하고 조회를 반복한다. `retryLastSave()`는 화면이 담당한 후보임을 확인한 경우에만 사용한다. 회차가 바뀌면 이전 화면의 작업을 중단한다.
 
-### 활성 저장 v7와 마이그레이션
+### 활성 저장 v8와 마이그레이션
 - RunFacts.wip의 ProgressState가 유일한 현재 진행 원본이다. ProgressData(v1 호환 DTO)·StoredRunFacts·Mapping·Codec·DataStore 모두 P2 및 P3 사실(`p3Completed`, `thirdRecordViewed`)을 반영한다. 새 회차는 모든 사실/현재 큐를 false/빈 상태로 초기화하며 완료 이력은 보존한다.
-- 활성 저장의 외부 `schema_version`과 내부 버전은 7로 일치시킨다. v6까지의 본문과 목록 뒤에 계정 날씨 단서와 외부 기록 연결 boolean을 순서대로 추가한다. v1~v6에서는 두 계정 근거를 false로 읽고 기존 회차·완료 이력을 보존한다.
+- 활성 저장의 외부 `schema_version`과 내부 버전은 8로 일치시킨다. v7 계정 날씨·외부 기록 boolean 이후에 P4 완료 회차 ID 목록을 저장한다. v1~v7에는 P4 완료를 부여하지 않는다. 기존 활성 회차와 완료 이력, v7 계정 근거를 그대로 복원한다.
 - v2/v3/v4/v5의 기존 바이트 경계를 유지해 읽고 없는 P3 두 사실은 false로 둔다. v1의 P3 키 부재도 false이며 큐·화면·완료 엔딩에서 선행 사실을 추론하지 않는다. 기존 선택·완료 당시 결과·규칙 버전·시각·revision·Start receipt·도입 열람은 보존한다.
 - 팀원 Preferences(c232f88 및 4b4b394)의 일반 저장은 P3 미플레이 때도 `p3_completed`와 `third_record_viewed`를 false로 기록한다. P2 v5는 키 존재 자체를 거절했다. 로컬 v6는 두 키를 Boolean으로 읽어 유효한 false/true 값을 변환하며, 기존 P2 두 키도 같은 방식으로 검증한다.
 - 기존 큐는 순서대로 보존하며 마이그레이션으로 새 메시지를 등록하지 않는다. 기존 `secondRecordViewed=true`는 저장된 사실로 보존한다. 그 값으로 실제 확인 버튼을 눌렀는지 알 수는 없다.
 - 지원 키 제거와 포맷 승격은 한 DataStore edit에서 처리하고 관계없는 키는 유지한다. 모순된 선행 조건, 알 수 없는 메시지 ID, 잘못된 타입, 바이너리와 구형 키 혼합, 버전 불일치, I/O 실패는 원본 보존 대상으로 처리한다. 읽기·변환 실패 시 초기화 Error를 표시한다.
-- v7 전환은 단방향이다. 같은 설치에 데이터를 다루는 빌드는 지원 스키마와 저장 경로를 통일한다. 실기기에서 현재 회차 복원과 완료 이력 보존을 확인한다.
+- v8 전환은 단방향이다. 같은 설치를 사용하는 빌드는 v8 지원 저장 경로를 사용한다. Firestore 백업의 기존 v6/v7 문서 형식과 규칙은 유지한다. 완료 사실이 있는 회차의 기존 `active_facts` 또는 이력 `facts`에만 `p4_completed: true`를 기록한다.
 
 ### B군 UI 호출부 및 이벤트 규칙 (P3 확장)
 1. **P3 퍼즐 성공 (`PuzzleId.P3_DARKROOM`)**: `repository.dispatch(runId, ProgressEvent.PuzzleSucceeded(PuzzleId.P3_DARKROOM))`을 호출한다. 이 이벤트는 `p3Completed = true`만을 반영하며, 세 번째 기록 열람(`thirdRecordViewed`)을 자동으로 true로 설정하거나 메시지를 큐에 자동 등록하지 않는다.
@@ -506,6 +506,33 @@ A군 Repository는 PR #33의 `2a87cce` 규칙을 사용한다. 아래 조건은 
 - 튜토리얼 완료 저장 후 HOME으로 이동한다. 도입 UNKNOWN 읽음이 확정되면 P1을 열 수 있다. P1 성공은 `CR-9092-B` 상세로 이어지고 명시적 확인 저장이 P2 접근을 연다. P2 성공 후 Recorder의 `rec_01` 명시적 확인이 두 번째 기록을 저장해 P3 접근을 연다. P3 성공 후 `CR-9093-C` 명시적 확인이 세 번째 기록과 후속 UNKNOWN을 확정한다.
 - 도입 본문 표시 확인은 `ConfirmIntroMessageRead`를 사용한다. 후속 본문 확인의 기존 `acknowledgeMessage`는 워커에서 현재 Ready 계정을 검사한다. 확정 ACK 호출부는 원래 Ready·run ID·표시한 큐 첫 메시지 ID를 `AccountLocalSaves.confirmDisplayedMessage(ready, runId, messageId, entryActive)`에 전달한다. `entryActive`는 UI가 갱신하는 `StateFlow<Boolean>`이며, 화면 이탈·일시정지 시 해당 표시 세대 값을 false로 무효화한다. 재진입 시 이전 토큰을 다시 활성화하지 않는다. 워커에서는 Navigation·Compose 상태를 직접 읽지 않는다.
 - `FinalProgressRules.status`는 활성 회차 스냅샷의 튜토리얼, P1~P3와 각 기록 확인, D1~D5 선택을 평가한다. HOME 및 최종 선택 화면은 현재 계정·회차의 확정 저장을 확인한 뒤 `Available`을 요구한다. P4와 QR은 진입 조건에 포함되지 않는다.
+
+#### 선택 P4 검증·저장 연결 (TASK-A-FINAL-30)
+
+C군 원격 `feature/task-c3-03b-vosk-stt`의 계약에 따라 P4는 확정된 세 번째 기록 `CR-9093-C` 다음의 선택 과제다. D4·D5 및 최종 선택 조건은 현재 그대로다. `puzzle/p4` 화면과 내비게이션의 운영 연동은 B/C군이 담당한다.
+
+B군은 현재 Ready와 화면이 보관한 run ID를 사용한다. C군의 `P4VoiceStateHolder.handleResult`에서 Vosk 가설을 판정한 **`P4AnswerResult.Match` 객체**를 호출부에 넘긴다. `SpeechRecognitionResult.Hypotheses`, 원시 문자열, 버튼, 애니메이션은 완료 입력으로 사용하지 않는다. 기존 `rememberProgressAction(PuzzleSucceeded(P4_VOICE))`는 다음 검증 경계로 교체한다.
+
+```kotlin
+// Capture immediately before starting this screen generation's recognition attempt.
+val request = saves.beginP4Completion(ready, screenRunId, entryActive) ?: return
+
+// Call when the judge returns Match; retain the same request and match for a save retry.
+suspend fun submitMatch(match: P4AnswerResult.Match) {
+    when (val result = saves.confirmP4Completion(request, match)) {
+        is RunCommandResult.Committed -> {
+            if (entryActive.value && result.progress.currentFacts.wip.progress.p4Completed) {
+                onPuzzleSuccess()
+            }
+        }
+        is RunCommandResult.SaveFailed -> showRetry()
+        is RunCommandResult.ValidationFailed -> showStorageError()
+        is RunCommandResult.Rejected -> showRejected(result.reason)
+    }
+}
+```
+
+`entryActive`는 화면 세대별 `MutableStateFlow<Boolean>`의 읽기 전용 뷰다. 일시정지·이탈·새 시도에서 이전 값을 false로 종료하고 되살리지 않는다. 복귀 후에는 새로운 토큰과 요청으로 듣기를 시작한다. UI는 같은 요청의 저장 호출을 동시에 실행하지 않으며, 이동 직전에도 현재 RESUMED 화면·같은 Ready·run ID를 대조한다. 저장 실패에서는 같은 요청과 판정 결과로만 재시도한다. 재실행 후 이미 완료된 P4는 확정 `p4Completed`로 표시한다. 원문 음성이나 가설은 저장하지 않는다.
 - `FinalOperationFlow.prepare(choice)`가 필요한 `ConfirmCondition(REQUIRED_PROGRESS)`와 `SelectFinal`을 저장한 뒤 `AccountLocalSaves.beginFinalOperation(ready, runId, choice)`로 요청을 발급받는다. 이미 확정된 방향은 유지한다. 준비 실패, 요청 발급 실패, 검증 실패, 검증 성공 뒤 저장 실패는 서로 다른 단계다.
 - 실제 C군 생산자는 같은 요청의 검증 성공을 `FinalOperationObserver`에 전달하는 계약이다. 수신부는 현재 계정·회차·화면과 요청을 확인한 뒤 `AccountLocalSaves.confirmFinalOperation(request, completedAtMillis)`를 호출한다. 저장 재시도에는 검증 성공 당시의 동일 요청과 첫 완료 timestamp를 사용한다. 선택 확정이나 요청 생성만으로는 `Complete`를 호출하지 않는다.
 - `Complete`는 기존 `EndingRules`로 판정해 `CurrentRun.Completed`와 완료 이력을 같은 저장에서 확정한다. `FinalOperationFlow.deliver`는 같은 세션·회차의 `Committed`에 포함된 `CompletedRun`을 한 번 전달한다. 결과는 run ID, 엔딩, 점수, 완료 시각을 확정 기록에서 읽는다. 해당 결과가 없으면 기본 엔딩으로 대체하지 않는다. 도감과 재열람은 현재 계정의 확정 발견 이력만 읽는다.

@@ -79,6 +79,9 @@ class ProgressStore(
                         }
                         progress.copy(p3Completed = true)
                     }
+                    PuzzleId.P4_VOICE -> return ProgressEventResult.Rejected(
+                        ProgressEventResult.Prerequisite.VERIFIED_ANSWER_REQUIRED,
+                    )
                 }
 
                 is ProgressEvent.RecordViewed -> when (event.recordId) {

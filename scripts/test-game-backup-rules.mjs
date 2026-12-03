@@ -82,7 +82,8 @@ const get = (path, token, status, label) => check(`/${path}`, token, status, lab
 await commit(null, 403, 'Signed-out current write denied', currentWrite(1, 1));
 await commit(other.token, 403, 'Foreign current write denied', currentWrite(1, 1));
 await commit(owner.token, 403, 'First server version must be one', currentWrite(2, 1));
-await commit(owner.token, 200, 'Owner saves active run', currentWrite(1, 1));
+await commit(owner.token, 200, 'Owner saves v6 active run with P4 fact',
+  currentWrite(1, 1, 'active', { active_facts: { run_id: 'run-a', p4_completed: true } }));
 await get(current, owner.token, 200, 'Owner reads current');
 await get(`users/${guest.uid}/game_saves/current`, guest.token, 403, 'Anonymous account cannot access its backup');
 for (const [token, label] of [[null, 'Signed out'], [other.token, 'Other account']]) {
@@ -152,4 +153,13 @@ await commit('owner', 200, 'Emulator administrator seeds malformed ending counts
 }));
 await get(summary, owner.token, 403, 'Client cannot read a document with a noninteger ending count');
 
+const p4Evidence = { weather_clue: true, other_record_linked: true };
+await commit(owner.token, 200, 'v7 wire accepts P4 active facts without new rules',
+  currentWrite(5, 5, 'active', { ...v7, account_evidence: p4Evidence,
+    current_run_id: 'run-p4', active_facts: { run_id: 'run-p4', p4_completed: true } }));
+await commit(owner.token, 200, 'P4 history commits atomically under existing v7 rules',
+  currentWrite(6, 6, 'completed', { ...v7, account_evidence: p4Evidence,
+    current_run_id: 'run-p4', completed_run_id: 'run-p4' }),
+  historyWrite('run-p4', { facts: { run_id: 'run-p4', p4_completed: true } }));
+await get(history('run-p4'), other.token, 403, 'P4 archive remains private');
 console.log(`Game backup and aggregate security rules: ${checks} checks passed.`);
