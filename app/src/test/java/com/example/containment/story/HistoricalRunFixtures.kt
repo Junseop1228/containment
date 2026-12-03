@@ -11,12 +11,12 @@ internal object HistoricalRunFixtures {
         ),
     ))
 
-    /** No P4 facts; v7 ends before the empty v8 P4 list. */
+    /** No P4 facts; v7 ends before the empty v8 P4 list and v9 P4 result list. */
     fun v7(progress: RunProgress): ByteArray {
         require(!progress.currentFacts.wip.progress.p4Completed)
-        require(progress.completedRuns.values.none { it.facts.wip.progress.p4Completed })
+        require(!progress.currentFacts.wip.progress.p4ResultViewed)
         val bytes = RunProgressCodec.encode(progress)
-        return bytes.copyOf(bytes.size - 4).also { it[7] = 7 }
+        return bytes.copyOf(bytes.size - 12).also { it[7] = 7 }
     }
 
     /** No account ledger; v6 ends before the two v7 evidence flags. */

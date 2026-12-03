@@ -38,8 +38,8 @@ internal fun decodeGameBackup(
     val digest = current.text("request_digest")
     require(version > 0 && requestId.isNotBlank() && digest.matches(Regex("[a-f0-9]{64}")))
     val schema = current.number("local_schema_version")
-    require(schema == 6L || schema == 7L)
-    val evidence = if (schema == 7L) {
+    require(schema in 6L..9L)
+    val evidence = if (schema >= 7L && "account_evidence" in current) {
         val fields = current.obj("account_evidence")
         AccountEndingConditions(fields.flag("weather_clue"), fields.flag("other_record_linked"))
     } else AccountEndingConditions()
@@ -143,6 +143,8 @@ private fun Map<String, Any?>.facts(): StoredRunFacts {
         p3Completed = flag("p3_completed"),
         thirdRecordViewed = flag("third_record_viewed"),
         p4Completed = if ("p4_completed" in this) flag("p4_completed") else false,
+        p4ResultViewed = if ("p4_result_viewed" in this) flag("p4_result_viewed") else false,
+        notificationMask = if ("notification_mask" in this) int("notification_mask") else 0,
     )
 }
 

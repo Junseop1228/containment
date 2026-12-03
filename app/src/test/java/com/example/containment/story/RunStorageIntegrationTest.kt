@@ -116,7 +116,7 @@ class RunStorageIntegrationTest {
                 assertEquals(runId, run.currentFacts.runId)
                 assertEquals(DialogueAccess.Confirmed(ChoiceId.C), DialogueAccessRules.status(run, DialogueId.D2))
                 assertTrue(run.currentFacts.wip.progress.thirdRecordViewed)
-                assertEquals(MessageId.entries.toList(), run.currentFacts.wip.pendingMessages)
+                assertEquals(listOf(MessageId.FIRST_UNKNOWN_MESSAGE, MessageId.SECOND_UNKNOWN_MESSAGE, MessageId.THIRD_UNKNOWN_MESSAGE), run.currentFacts.wip.pendingMessages)
                 assertEquals(DialogueAccess.Available, DialogueAccessRules.status(run, DialogueId.D3))
                 assertTrue(repository.execute(RunCommand.Choose(runId, DialogueId.D3, ChoiceId.A))
                     is RunCommandResult.Committed)

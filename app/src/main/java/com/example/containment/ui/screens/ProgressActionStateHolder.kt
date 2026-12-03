@@ -22,11 +22,13 @@ class ProgressActionStateHolder(
     private val repository: ProgressRepository?,
     val runId: String,
     private val event: ProgressEvent,
+    private val isEntryCurrent: () -> Boolean = { true },
+    private val dispatchEvent: (suspend () -> ProgressEventResult)? = null,
 ) {
     private val mutableStatus = MutableStateFlow<ProgressActionStatus>(ProgressActionStatus.Idle)
     val status = mutableStatus.asStateFlow()
 
-    fun isCurrentRun(): Boolean = repository?.runProgress?.value?.let {
+    fun isCurrentRun(): Boolean = isEntryCurrent() && repository?.runProgress?.value?.let {
         it.current is CurrentRun.Active && it.currentFacts.runId == runId
     } == true
 
@@ -41,7 +43,7 @@ class ProgressActionStateHolder(
                 mutableStatus.value = ProgressActionStatus.Failed("This game session is no longer active.")
                 return
             }
-            val result = repository!!.dispatch(runId, event)
+            val result = dispatchEvent?.invoke() ?: repository!!.dispatch(runId, event)
             mutableStatus.value = when {
                 result is ProgressEventResult.Rejected ->
                     ProgressActionStatus.Failed("Progress was rejected: ${result.missingPrerequisite}")

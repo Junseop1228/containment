@@ -34,6 +34,9 @@ import com.example.containment.save.AccountLocalSaves
 import com.example.containment.save.AccountSaveState
 import com.example.containment.story.CompletedRun
 import com.example.containment.story.CurrentRun
+import com.example.containment.story.DialogueId
+import androidx.compose.foundation.layout.Box
+import com.example.containment.ui.screens.RunMessageNotifications
 import com.example.containment.save.FinalOperationRequest
 import com.example.containment.story.EndingId
 import com.example.containment.story.FinalChoice
@@ -95,6 +98,9 @@ import com.example.containment.ui.screens.puzzles.P1PuzzleScreen
 import com.example.containment.ui.screens.puzzles.P2PuzzleScreen
 import com.example.containment.ui.screens.puzzles.P3PuzzleScreen
 import com.example.containment.ui.screens.puzzles.P4PuzzleScreen
+import com.example.containment.ui.screens.puzzles.P4ResultScreen
+import com.example.containment.ui.screens.puzzles.P4ScreenAccess
+import com.example.containment.ui.screens.puzzles.P4ScreenAccessRules
 import com.example.containment.save.FirestoreGameBackupRemote
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
@@ -185,6 +191,7 @@ object Routes {
     const val PUZZLE_P2 = "puzzle/p2"
     const val PUZZLE_P3 = "puzzle/p3"
     const val PUZZLE_P4 = "puzzle/p4"
+    const val PUZZLE_P4_RESULT = "puzzle/p4/result"
     const val RECORDER = "recorder"
     const val RECORDER_DETAIL = "recorder_detail/{recordingId}"
     const val GALLERY = "gallery"
@@ -458,6 +465,8 @@ private fun ActualNavHost(
         key(ready, runId) { GalleryAccessEffect(galleryViewModel) }
     }
 
+    // The graph and its single message presenter share one overlay container.
+    Box {
     NavHost(
         navController = navController,
         startDestination = startDestination,
@@ -713,6 +722,11 @@ private fun ActualNavHost(
 
             MessagesScreen(
                 initialConversationId = conversationId,
+                onRestoreVoice = {
+                    if (canConfirmInEntry() && committedGameplayRun(screenRunId)?.currentFacts?.let(WipAccessRules::canAccessP4) == true) {
+                        safeNavigate { navController.navigate(Routes.PUZZLE_P4) { launchSingleTop = true } }
+                    }
+                },
                 hasUnreadMessage = firstMessage.hasUnreadMessage || messageSnapshot.pendingMessages.isNotEmpty(),
                 arrivalTimeMillis = firstMessage.arrivedAtMillis ?: 0L,
                 hasPostP1Message = hasPostP1Message,
@@ -781,7 +795,7 @@ private fun ActualNavHost(
             }
 
             FirstContactScreen(
-                showNotification = firstMessage.showBanner || snapshot.pendingMessages.isNotEmpty(),
+                showNotification = firstMessage.showBanner,
                 notificationPreview = notificationPreview,
                 hasUnreadMessage = firstMessage.hasUnreadMessage || snapshot.pendingMessages.isNotEmpty(),
                 isP1Unlocked = isP1Unlocked,
@@ -955,9 +969,20 @@ private fun ActualNavHost(
         composable(Routes.PUZZLE_P4) { entry ->
             if (repository == null || ready == null || !viewModel.isCurrent(ready)) return@composable
             val screenRunId = rememberSaveable { runId.orEmpty() }
-            val canAccess = isCurrentGameplaySession(screenRunId) &&
-                WipAccessRules.canAccessPuzzle(snapshot.progress, PuzzleId.P4_VOICE)
-            if (canAccess) {
+            val access = P4ScreenAccessRules.evaluate(
+                lastCommittedGameplayRun, screenRunId, isCurrentGameplaySession(screenRunId),
+            )
+            if (access is P4ScreenAccess.Allowed && access.completed) {
+                LaunchedEffect(entry, screenRunId, entryLifecycleState, saveStatus, pendingSave) {
+                    if (isCurrentGameplayEntry(entry, screenRunId) &&
+                        committedGameplayRun(screenRunId)?.currentFacts?.wip?.progress?.p4Completed == true
+                    ) safeNavigate {
+                        navController.navigate(Routes.PUZZLE_P4_RESULT) {
+                            popUpTo(Routes.PUZZLE_P4) { inclusive = true }
+                        }
+                    }
+                }
+            } else if (access is P4ScreenAccess.Allowed) {
                 P4PuzzleScreen(
                     saves = saves,
                     ready = ready,
@@ -971,13 +996,38 @@ private fun ActualNavHost(
                         if (isCurrentGameplayEntry(entry, screenRunId) &&
                             committedGameplayRun(screenRunId)?.currentFacts?.wip?.progress?.p4Completed == true
                         ) safeNavigate {
-                            navController.popBackStack(Routes.HOME, inclusive = false)
+                            navController.navigate(Routes.PUZZLE_P4_RESULT) {
+                                popUpTo(Routes.PUZZLE_P4) { inclusive = true }
+                            }
                         }
                     }
                 )
-            } else {
-                LaunchedEffect(Unit) {
-                    navController.popBackStack(Routes.HOME, inclusive = false)
+            } else if (access is P4ScreenAccess.Denied) {
+                LaunchedEffect(entry, screenRunId, access, entryLifecycleState) {
+                    if (isCurrentGameplayEntry(entry, screenRunId)) returnHome()
+                }
+            }
+        }
+
+        composable(Routes.PUZZLE_P4_RESULT) { entry ->
+            if (repository == null || ready == null || !viewModel.isCurrent(ready)) return@composable
+            val screenRunId = rememberSaveable { runId.orEmpty() }
+            val access = P4ScreenAccessRules.evaluate(
+                lastCommittedGameplayRun, screenRunId, isCurrentGameplaySession(screenRunId), resultScreen = true,
+            )
+            if (access is P4ScreenAccess.Allowed) {
+                P4ResultScreen(
+                    repository = repository,
+                    runId = screenRunId,
+                    saves = saves,
+                    ready = ready,
+                    onClose = {
+                        if (isCurrentGameplayEntry(entry, screenRunId)) returnHome()
+                    },
+                )
+            } else if (access is P4ScreenAccess.Denied) {
+                LaunchedEffect(entry, screenRunId, access, entryLifecycleState) {
+                    if (isCurrentGameplayEntry(entry, screenRunId)) returnHome()
                 }
             }
         }
@@ -1018,6 +1068,9 @@ private fun ActualNavHost(
                 RecorderDetailScreen(
                     repository = repository,
                     recordingId = recordingId,
+                    saves = saves,
+                    ready = ready,
+                    runId = screenRunId,
                     onBack = {
                         if (isCurrentGameplayEntry(backStackEntry, screenRunId)) {
                             safeNavigate { navController.popBackStack() }
@@ -1102,7 +1155,9 @@ private fun ActualNavHost(
                     {
                         val progress = committedGameplayRun(screenRunId)?.currentFacts?.wip?.progress
                         val recordWasSaved = progress?.thirdRecordViewed == true
-                        if (isCurrentGameplayEntry(backStackEntry, screenRunId) && recordWasSaved) {
+                        val facts = committedGameplayRun(screenRunId)?.currentFacts
+                        if (isCurrentGameplayEntry(backStackEntry, screenRunId) && recordWasSaved &&
+                            facts?.let(WipAccessRules::canAccessP4) == true) {
                             safeNavigate {
                                 navController.navigate(Routes.PUZZLE_P4) {
                                     popUpTo(Routes.HOME) { inclusive = false }
@@ -1115,6 +1170,10 @@ private fun ActualNavHost(
                 RecordDetailScreen(
                     repository = repository,
                     recordId = recordId,
+                    saves = saves,
+                    ready = ready,
+                    runId = screenRunId,
+                    canRestoreVoice = committedGameplayRun(screenRunId)?.currentFacts?.let(WipAccessRules::canAccessP4) == true,
                     onRestoreVoice = onRestoreVoice,
                     onClose = {
                         val progress = committedGameplayRun(screenRunId)?.currentFacts?.wip?.progress
@@ -1124,7 +1183,7 @@ private fun ActualNavHost(
                         if (isCurrentGameplayEntry(backStackEntry, screenRunId) && recordWasSaved) {
                             safeNavigate { navController.popBackStack(Routes.HOME, inclusive = false) }
                         }
-                    }
+                    },
                 )
             } else {
                 LaunchedEffect(Unit) {
@@ -1528,5 +1587,14 @@ private fun ActualNavHost(
                 }
             }
         }
+    }
+    val notificationRoute = currentBackStackEntry?.destination?.route
+    val notificationEnabled = navigationIsResumed() && ready?.let(viewModel::isCurrent) == true &&
+        notificationRoute in setOf(Routes.HOME, Routes.RECORD_DETAIL, Routes.RECORDER_DETAIL, Routes.PUZZLE_P4_RESULT)
+    RunMessageNotifications(saves, ready, lastCommittedGameplayRun, notificationEnabled) {
+        safeNavigate {
+            navController.navigate(Routes.messagesDetail("UNKNOWN")) { launchSingleTop = true }
+        }
+    }
     }
 }

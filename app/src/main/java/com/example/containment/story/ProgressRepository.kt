@@ -260,6 +260,7 @@ class ProgressRepository(
                 RecordId.SECOND_WORKSHOP_RECORD -> progress.secondRecordViewed
                 RecordId.THIRD_WORKSHOP_RECORD -> progress.thirdRecordViewed
             }
+            ProgressEvent.P4ResultViewed -> progress.p4ResultViewed
         }
     }
 
@@ -269,9 +270,15 @@ class ProgressRepository(
         return dispatch(captured ?: "", event)
     }
 
-    suspend fun dispatch(expectedRunId: String, event: ProgressEvent): ProgressEventResult = serial {
+    suspend fun dispatch(expectedRunId: String, event: ProgressEvent): ProgressEventResult =
+        dispatchForCurrentRun(expectedRunId, event) { true }
+
+    internal suspend fun dispatchForCurrentRun(
+        expectedRunId: String, event: ProgressEvent, isCurrent: () -> Boolean,
+    ): ProgressEventResult = serial {
         fun rejected(reason: ProgressEventResult.Prerequisite) = ProgressEventResult.Rejected(reason)
-        if (!reconcile() || !ready()) return@serial rejected(ProgressEventResult.Prerequisite.NOT_INITIALIZED)
+        if (!isCurrent() || !reconcile() || !ready() || !isCurrent())
+            return@serial rejected(ProgressEventResult.Prerequisite.NOT_INITIALIZED)
         val before = mutableRun.value!!
         if (before.currentFacts.runId != expectedRunId) return@serial rejected(ProgressEventResult.Prerequisite.WRONG_RUN)
         val request = WipRequest(expectedRunId, event)
@@ -284,6 +291,9 @@ class ProgressRepository(
         }
         val facts = (before.current as? CurrentRun.Active)?.facts
             ?: return@serial rejected(ProgressEventResult.Prerequisite.RUN_COMPLETED)
+        if (event == ProgressEvent.P4ResultViewed && DialogueId.D4 !in facts.record.choices) {
+            return@serial rejected(ProgressEventResult.Prerequisite.D4_CONFIRMED)
+        }
         // Ephemeral transition calculation only; no ProgressStore is retained as an operating owner.
         val transition = ProgressStore(facts.wip)
         val result = transition.dispatch(event)
@@ -424,7 +434,7 @@ class ProgressRepository(
         when (command) {
             is ConfirmP4Completion -> {
                 val progress = facts.wip.progress
-                if (!WipAccessRules.canAccessPuzzle(progress, PuzzleId.P4_VOICE)) {
+                if (!WipAccessRules.canAccessP4(facts)) {
                     return reject(RunCommandRejection.PREREQUISITES)
                 }
                 if (progress.p4Completed) return RunCommandResult.Committed(before, duplicate = true)
@@ -434,6 +444,14 @@ class ProgressRepository(
                 if (!facts.wip.progress.tutorialCompleted) return reject(RunCommandRejection.PREREQUISITES)
                 if (facts.introMessageRead) return RunCommandResult.Committed(before, true)
                 next = facts.copy(introMessageRead = true)
+            }
+            is RunCommand.NotificationShown -> {
+                if (!WipAccessRules.canAccessMessage(facts.wip.progress, command.messageId)) {
+                    return reject(RunCommandRejection.PREREQUISITES)
+                }
+                val bit = 1 shl command.messageId.ordinal
+                if (facts.notificationMask and bit != 0) return RunCommandResult.Committed(before, true)
+                next = facts.copy(notificationMask = facts.notificationMask or bit)
             }
             is RunCommand.Choose -> {
                 when (val access = DialogueAccessRules.status(before, command.dialogue)) {

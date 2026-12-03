@@ -19,6 +19,8 @@
 | `puzzle/p1` | P1 기울기 퍼즐 (`P1PuzzleScreen`) | 없음 | P1 신호 정렬 퍼즐 |
 | `puzzle/p2` | P2 모스부호 디코더 퍼즐 (`P2PuzzleScreen`) | 없음 | P2 3단계 키워드 모스부호 해독 퍼즐 (진동/시각 신호, 수신기 복구, 종이 매뉴얼, 디버그/릴리즈 구분) |
 | `puzzle/p3` | P3 암실 조도 퍼즐 (`P3PuzzleScreen`, `docs/spec/p3-light-puzzle.md`) | 없음 | P3 갤러리 연동 밝기별 글자 발견 및 조합 퍼즐 |
+| `puzzle/p4` | 음성 조각 복원 (`P4PuzzleScreen`) | 없음 | 세 번째 기록 및 D4 선택 확정 후 진입 |
+| `puzzle/p4/result` | 복원 결과 (`P4ResultScreen`) | 없음 | P4 완료 저장 후 표시, 본문 열람 저장으로 D5 해금 |
 | `recorder` | 녹음기 앱 목록 화면 (`RecorderListScreen`) | 없음 | 가상 OS 녹음기 (P2 연동), 번들 WAV 3개 재생 |
 | `recorder_detail/{recordingId}` | 녹음 파일 상세/재생 화면 (`RecorderDetailScreen`) | `recordingId` (String) | 예: `rec_01` |
 | `gallery` | 갤러리 앱 목록 화면 (`GalleryListScreen`) | 없음 | P3 연동. 선택적 사진 권한과 허용된 사진 최대 4장·샘플 보충 |
@@ -33,7 +35,7 @@
 | `ending_detail/{endingId}` | 엔딩 상세 (`EndingDetailScreen`) | `endingId` (String, 예: `"CLEAN_SLATE"`) | 발견한 엔딩의 아트·서사와 읽기 전용 Replay Ending |
 
 - 경로 생성 헬퍼는 `Routes.messagesDetail(conversationId)`, `recorderDetail(recordingId)`, `galleryDetail(photoId)`, `recordDetail(recordId)`, `endingResult(runId)`, `endingDetail(endingId)`다. 결과 헬퍼는 run ID를 URI 인코딩한다. 작전의 방향은 요청 객체에 있다.
-- QR 스캔 경로는 현재 Navigation에 등록되지 않았다. P4는 `Routes.PUZZLE_P4`(`puzzle/p4`)로 등록되었고, `CR-9093-C` 기록 상세의 "Restore Voice Fragment" 버튼으로 진입한다. 접근 조건은 `WipAccessRules.canAccessPuzzle(state, PuzzleId.P4_VOICE)`(세 번째 기록 열람 저장 완료)다. 위치 화면 진입점은 홈 화면 Maps 아이콘으로 확정되었으며, 저장이 준비·확정된 활성 회차에서 홈 화면이 RESUMED일 때 별도 퍼즐 해금 조건 없이 이동할 수 있다.
+- QR 스캔 경로는 현재 Navigation에 등록되지 않았다. P4는 `Routes.PUZZLE_P4`(`puzzle/p4`)로 등록되었고, `CR-9093-C` 기록 상세의 "Restore Voice Fragment" 버튼으로 진입한다. 접근 조건은 `WipAccessRules.canAccessP4(facts)`(세 번째 기록 열람 저장 및 D4 선택 확정)다. UNKNOWN 대화방에도 같은 진입 버튼을 제공한다. 위치 화면 진입점은 홈 화면 Maps 아이콘으로 확정되었으며, 저장이 준비·확정된 활성 회차에서 홈 화면이 RESUMED일 때 별도 퍼즐 해금 조건 없이 이동할 수 있다.
 
 ### 1.2 뒤로가기, 진입 목적 구분 및 게임 속 홈 이동 규칙 (Backstack & App Entry Rules)
 - **메시지 앱 진입 목적 및 경로 구분**:
@@ -504,16 +506,19 @@ A군 Repository는 PR #33의 `2a87cce` 규칙을 사용한다. 아래 조건은 
 | D2 | D1 선택 확정, P1 완료, 첫 기록 `CR-9092-B` 확인 |
 | D3 | D2 선택 확정, P2 완료, 두 번째 기록 `rec_01` 확인 |
 | D4 | D3 선택 확정, P3 완료, 세 번째 기록 `CR-9093-C` 확인 |
-| D5 | D4 선택 확정 |
+| D5 | D4 선택 확정, P4 완료, 복원 결과 본문 열람 저장 |
 
 - B군은 확정 진행을 `DialogueAccessRules.status`로 표시한다. 운영 선택은 `MessagesScreen` → `ChatChoiceStateHolder.selectChoice` → `AccountLocalSaves.dialogueStatus` / `submitDialogueChoice(ready, RunCommand.Choose(runId, dialogueId, choiceId))`를 사용한다. 저장소는 현재 계정의 활성 회차, 선행 조건, 확정된 선택을 재검사한다. 동일 선택은 중복으로 처리하고 다른 선택으로 변경할 수 없다. 실패한 선택은 동일 명령으로 재시도한다. 확정된 선택과 후속 응답은 확정 저장에서 표시하며 Trust·Control은 `ChatChoiceRecord`와 `ChatScoreRules`에서 산출한다.
-- 튜토리얼 완료 저장 후 HOME으로 이동한다. 도입 UNKNOWN 읽음이 확정되면 P1을 열 수 있다. P1 성공은 `CR-9092-B` 상세로 이어지고 명시적 확인 저장이 P2 접근을 연다. P2 성공 후 Recorder의 `rec_01` 명시적 확인이 두 번째 기록을 저장해 P3 접근을 연다. P3 성공 후 `CR-9093-C` 명시적 확인이 세 번째 기록과 후속 UNKNOWN을 확정한다. 같은 화면의 "Restore Voice Fragment" 버튼은 같은 기록 확인을 저장한 뒤 HOME 대신 P4로 이동한다. P4는 선택 퍼즐이며, 판정기의 `P4AnswerResult.Match`를 `AccountLocalSaves.confirmP4Completion`으로 확인한 뒤 회차별 `p4Completed`로 저장한다(저장 스키마 v8 꼬리). 원시 `PuzzleSucceeded(P4_VOICE)` 이벤트는 완료를 저장하지 못한다. 저장 확인 후 HOME으로 돌아간다.
+- 튜토리얼 완료 저장 후 HOME으로 이동한다. 도입 UNKNOWN 읽음이 확정되면 P1을 열 수 있다. P1 성공 후 `CR-9092-B`, P2 성공 후 Recorder의 `rec_01`, P3 성공 후 `CR-9093-C`의 본문이 화면에 실제 표시되고 RESUMED 프레임을 지난 시점에 `AccountLocalSaves.confirmDisplayedRecord(ready, runId, RecordViewed(...), entryActive)`로 열람을 저장한다. 홈 복귀나 확인 버튼을 기다리지 않는다. 저장 실패에서는 알림을 생성하지 않고 동일 사건으로 재시도한다. 녹음의 재생 완료는 열람 조건이 아니다.
+- D4 선택 확정 뒤 `WipAccessRules.canAccessP4(facts)`로 P4를 연다. 세 번째 기록과 UNKNOWN 대화방의 Restore Voice Fragment 진입점은 같은 조건을 사용하며, `beginP4Completion` 및 Repository의 `ConfirmP4Completion`도 재검사한다. 기존 `P4AnswerResult.Match` 검증·음성 인식 기준은 변경하지 않는다.
+- P4 완료를 저장한 뒤 `puzzle/p4/result`로 이동한다. 결과 화면은 기존 `JudgeConfig.P4_ANSWER_PHRASE`를 복원 문구로 표시하며 새 음성·서사를 합성하지 않는다. 본문이 실제 보인 RESUMED 프레임 이후 `P4ResultViewed`를 계정·회차·화면에 묶어 저장한다. 처음 저장할 때만 `FOURTH_UNKNOWN_MESSAGE`를 대기열에 추가해 D5 도착을 알린다. P4만 완료하고 결과를 열람하지 않으면 새 D5 선택은 거절한다. 완료된 P4에 다시 진입하면 재인식 대신 결과를 연다.
+- 기존 닫기·홈 버튼은 화면 이동만 담당한다. 기록 열람 사실의 저장과 메시지 본문 읽음은 별개다. 원시 `PuzzleSucceeded(P4_VOICE)`나 애니메이션으로 P4를 완료할 수 없다.
 - 도입 본문 표시 확인은 `ConfirmIntroMessageRead`를 사용한다. 후속 본문 확인의 기존 `acknowledgeMessage`는 워커에서 현재 Ready 계정을 검사한다. 확정 ACK 호출부는 원래 Ready·run ID·표시한 큐 첫 메시지 ID를 `AccountLocalSaves.confirmDisplayedMessage(ready, runId, messageId, entryActive)`에 전달한다. `entryActive`는 UI가 갱신하는 `StateFlow<Boolean>`이며, 화면 이탈·일시정지 시 해당 표시 세대 값을 false로 무효화한다. 재진입 시 이전 토큰을 다시 활성화하지 않는다. 워커에서는 Navigation·Compose 상태를 직접 읽지 않는다.
-- `FinalProgressRules.status`는 활성 회차 스냅샷의 튜토리얼, P1~P3와 각 기록 확인, D1~D5 선택을 평가한다. HOME 및 최종 선택 화면은 현재 계정·회차의 확정 저장을 확인한 뒤 `Available`을 요구한다. P4와 QR은 진입 조건에 포함되지 않는다.
+- `FinalProgressRules.status`는 활성 회차 스냅샷의 튜토리얼, P1~P3와 각 기록 확인, D1~D5 선택을 평가한다. HOME 및 최종 선택 화면은 현재 계정·회차의 확정 저장을 확인한 뒤 `Available`을 요구한다. 신규 D5 선택은 P4 완료·결과 열람 이후에만 가능하므로 새 회차는 P4를 우회해 최종 선택에 진입할 수 없다. 이미 확정된 과거 D5·완료 엔딩에는 새 선행 조건을 소급하지 않는다. QR은 최종 진입 필수 조건이 아니다.
 
-#### 선택 P4 검증·저장 연결 (TASK-A-FINAL-30)
+#### P4 검증·저장 연결 (TASK-A-FINAL-30 / TASK-A2-06 후속)
 
-C군 원격 `feature/task-c3-03b-vosk-stt`의 계약에 따라 P4는 확정된 세 번째 기록 `CR-9093-C` 다음의 선택 과제다. D4·D5 및 최종 선택 조건은 현재 그대로다. main 통합 시 `P4PuzzleScreen`과 내비게이션을 아래 검증 API에 연결했다.
+기존 TASK-A-FINAL-30 통합에서는 P4가 선택 과제였으나, 2026-12-03 사용자 승인 후반 흐름은 D4 → P4 → 복원 결과 열람 → D5다. 인식과 Match 저장 API는 아래 기존 경계를 재사용한다.
 
 B군은 현재 Ready와 화면이 보관한 run ID를 사용한다. `P4VoiceStateHolder.handleResult`에서 Vosk 가설을 판정한 **`P4AnswerResult.Match` 객체**를 `Solved.match`로 넘긴다. `P4VoiceViewModel`이 보관하는 `P4CompletionStateHolder`는 듣기 직전에 요청을 만들고, 같은 Match와 요청으로 저장·재시도한다. `SpeechRecognitionResult.Hypotheses`, 원시 문자열, 버튼, 애니메이션은 완료 입력으로 사용하지 않는다. 기존 `rememberProgressAction(PuzzleSucceeded(P4_VOICE))` 대신 다음 검증 경계를 사용한다.
 
@@ -543,6 +548,19 @@ suspend fun submitMatch(match: P4AnswerResult.Match) {
 - 조작 화면이 일시정지·이탈하면 센서를 해제하고 미완료 유지 시간을 폐기한다. 복귀에는 새 시작 버튼 입력이 필요하다. `FinalOperationFlowOwner`는 같은 Ready·회차의 요청과 검증 성공 시각을 Activity 재생성 동안 유지하므로 저장 재시도에 새로운 제스처나 timestamp를 사용하지 않는다. 계정·회차가 바뀌면 기존 흐름을 재사용하지 않는다.
 - 최종 방향은 main의 SelectFinal 규약대로 저장된다. 검증 전 최종 선택 화면으로 돌아가면 미완료 조작은 폐기되지만 저장된 방향은 바뀌지 않는다. UI는 다른 방향을 잠그고 같은 방향의 새 조작만 허용한다. SEAL의 실제 EyeSample 생산자는 없어 운영 진입점의 지원 방향은 RESET·RELEASE뿐이며 SEAL 신규 선택을 차단한다. 이미 SEAL 요청이 있는 경우에도 검증 불가 안내와 돌아가기를 제공하며 성공을 만들지 않는다.
 - `Complete`는 기존 `EndingRules`로 판정해 `CurrentRun.Completed`와 완료 이력을 같은 저장에서 확정한다. `FinalOperationFlow.deliver`는 같은 세션·회차의 `Committed`에 포함된 `CompletedRun`을 한 번 전달한다. 결과는 run ID, 엔딩, 점수, 완료 시각을 확정 기록에서 읽는다. 해당 결과가 없으면 기본 엔딩으로 대체하지 않는다. 도감과 재열람은 현재 계정의 확정 발견 이력만 읽는다.
+
+
+#### P4 저장 중 화면 유지
+
+- P4 및 복원 결과 화면의 유지 여부는 현재 계정·활성 회차와 `lastCommittedGameplayRun`의 확정된 선행 조건을 `P4ScreenAccessRules`로 검사한다. 완료/열람/배너 표시 저장이 Saving 또는 SaveFailed로 바뀌어도 기존 화면과 저장 재시도를 유지한다. 최초 확정 스냅샷이 준비되기 전에는 Waiting이며 권한 거절로 처리해 HOME으로 이동하지 않는다.
+- P4 결과로 새로 이동할 때는 여전히 `committedGameplayRun`으로 저장 성공을 확인한다. 확정되지 않은 P4 완료를 화면 유지용 스냅샷으로 사용하지 않는다. 계정·run ID가 달라지면 이전 화면 유지 권한도 거절한다.
+
+#### 기록 알림의 단일 표시와 v9 저장 (2026-12-03)
+
+- `RunMessageNotifications`가 HOME·기록 상세·녹음 상세·P4 결과 위에서 후속 배너를 한 곳에서 표시한다. 큐 첫 항목 중 아직 알리지 않은 메시지를 순서대로 표시한다. 첫 도입 배너는 기존 FirstMessageUiState 경로를 유지한다. 실제 Android 시스템 알림은 추가하지 않는다.
+- 배너가 렌더링된 프레임 뒤 `RunCommand.NotificationShown(runId, messageId)`를 계정 API로 저장한다. 회차별 `notificationMask`의 MessageId ordinal 비트를 사용한다(FIRST=1, SECOND=2, THIRD=4, FOURTH=8). 닫기·배너 탭은 표시 상태만 변경하며 pendingMessages를 소비하지 않는다. Messages의 실제 본문 표시 확인만 기존 읽음 ACK를 수행한다. 표시 저장 실패 시 같은 배너의 저장 재시도 버튼을 제공한다.
+- 활성 로컬 형식은 v9다. v8 P4 목록 뒤에 결과 열람 run ID 목록, 알림 mask가 0이 아닌 (run ID, int mask) 목록을 추가한다. v1~v8은 새 사실을 추론하지 않고 기본 false/0으로 보존한다. 과거 선택·완료 이력은 새 해금 조건으로 무효화하지 않는다.
+- 기존 백업 wire v6/v7과 대기 요청 digest를 유지한다. facts의 `p4_result_viewed`는 true일 때, `notification_mask`는 0이 아닐 때만 추가한다. 복원기는 두 선택 필드를 검증하고 로컬 v9로 복원한다. false/0에서는 필드를 생략하여 기존 문서의 정규형과 digest를 유지한다. 운영 규칙 배포·서버 데이터 직접 변경은 수행하지 않는다.
 
 ## 13. 위치·날씨·타인 기록 검증 성공의 회차 저장
 

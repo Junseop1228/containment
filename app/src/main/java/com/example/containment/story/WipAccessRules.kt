@@ -2,6 +2,10 @@ package com.example.containment.story
 
 /** Pure access calculations; no event handling, delivery, or persistence. */
 object WipAccessRules {
+    fun canAccessP4(facts: RunFacts): Boolean =
+        canAccessPuzzle(facts.wip.progress, PuzzleId.P4_VOICE) &&
+            DialogueId.D4 in facts.record.choices
+
     fun canAccessPuzzle(state: ProgressState, puzzleId: PuzzleId): Boolean =
         when (puzzleId) {
             PuzzleId.P1_TILT -> state.tutorialCompleted
@@ -30,5 +34,7 @@ object WipAccessRules {
                 canAccessRecord(state, RecordId.SECOND_WORKSHOP_RECORD) && state.secondRecordViewed
             MessageId.THIRD_UNKNOWN_MESSAGE ->
                 canAccessRecord(state, RecordId.THIRD_WORKSHOP_RECORD) && state.thirdRecordViewed
+            MessageId.FOURTH_UNKNOWN_MESSAGE ->
+                state.p4Completed && state.p4ResultViewed
         }
 }

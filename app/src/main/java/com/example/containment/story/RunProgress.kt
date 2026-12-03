@@ -24,6 +24,7 @@ data class RunFacts(
     val scoreRulesVersion: Int = ChatScoreRules.VERSION,
     val endingRulesVersion: Int = EndingRules.VERSION,
     val introMessageRead: Boolean = false,
+    val notificationMask: Int = 0,
 ) {
     fun endingConditions() = EndingConditions(
         runStartHistory,

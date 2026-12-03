@@ -130,7 +130,7 @@ class P4CompletionUiFlowTest {
         select(SaveSession("p4-ui-test", development = false))
         val ready = state.value as AccountSaveState.Ready
         val runId = ready.repository.restoreCommittedRun().currentFacts.runId
-        ready.repository.playThroughRequiredRecordsAndChoices(runId)
+        ready.repository.playThroughRequiredRecordsAndChoices(runId, stopBeforeP4 = true)
         return ready
     }
 

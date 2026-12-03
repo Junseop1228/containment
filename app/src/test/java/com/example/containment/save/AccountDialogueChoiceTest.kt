@@ -56,6 +56,11 @@ class AccountDialogueChoiceTest {
                     repository.dispatch(runId, ProgressEvent.PuzzleSucceeded(puzzle))
                     repository.dispatch(runId, ProgressEvent.RecordViewed(record))
                 }
+                if (dialogue == DialogueId.D5) {
+                    assertTrue(repository.execute(com.example.containment.story.ConfirmP4Completion(runId)) is RunCommandResult.Committed)
+                    assertEquals(com.example.containment.story.ProgressEventResult.Applied,
+                        repository.dispatch(runId, ProgressEvent.P4ResultViewed))
+                }
                 assertEquals(DialogueAccess.Available, saves.dialogueStatus(ready, runId, dialogue))
                 val command = d1.copy(dialogue = dialogue)
                 val before = repository.committedRevision.value!!

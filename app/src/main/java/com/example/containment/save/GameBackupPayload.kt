@@ -84,7 +84,9 @@ private fun StoredRunFacts.backupFields(): Map<String, Any?> = linkedMapOf(
     "final_choice" to finalChoice,
     "score_rules_version" to scoreRulesVersion.toLong(),
     "ending_rules_version" to endingRulesVersion.toLong(),
-) + if (p4Completed) mapOf("p4_completed" to true) else emptyMap()
+) + (if (p4Completed) mapOf("p4_completed" to true) else emptyMap()) +
+    (if (p4ResultViewed) mapOf("p4_result_viewed" to true) else emptyMap()) +
+    (if (notificationMask != 0) mapOf("notification_mask" to notificationMask.toLong()) else emptyMap())
 
 /** Canonical schema-1 digest: typed values, UTF-8 strings, sorted map keys, ordered lists. */
 internal fun backupDigest(value: Any?): String {
@@ -117,16 +119,22 @@ private fun DataOutputStream.writeBackupValue(value: Any?) {
         is List<*> -> {
             writeByte(4)
             writeInt(value.size)
-            value.forEach(::writeBackupValue)
+            for (item in value) {
+                writeBackupValue(item)
+            }
         }
         is Map<*, *> -> {
             writeByte(5)
-            writeInt(value.size)
-            value.keys.map { it as String }.sorted().forEach { key ->
-                writeBackupValue(key)
-                writeBackupValue(value[key])
+            val entries = value.entries.toList().sortedBy { (key, _) -> key.toString() }
+            writeInt(entries.size)
+            for ((key, v) in entries) {
+                require(key is String)
+                val bytes = key.toByteArray(Charsets.UTF_8)
+                writeInt(bytes.size)
+                write(bytes)
+                writeBackupValue(v)
             }
         }
-        else -> error("Unsupported backup field type")
+        else -> throw IllegalArgumentException("Unsupported backup value type: ${value?.javaClass?.name}")
     }
 }

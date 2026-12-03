@@ -116,15 +116,23 @@ class ProgressStore(
                         progress.copy(thirdRecordViewed = true)
                     }
                 }
+
+                ProgressEvent.P4ResultViewed -> {
+                    if (progress.p4ResultViewed) return ProgressEventResult.IgnoredDuplicate
+                    if (!progress.p4Completed) {
+                        return ProgressEventResult.Rejected(ProgressEventResult.Prerequisite.P4_COMPLETED)
+                    }
+                    progress.copy(p4ResultViewed = true)
+                }
             }
-            val pending = if (event is ProgressEvent.RecordViewed) {
-                before.pendingMessages + when (event.recordId) {
+            val pending = when (event) {
+                is ProgressEvent.RecordViewed -> before.pendingMessages + when (event.recordId) {
                     RecordId.FIRST_WORKSHOP_RECORD -> MessageId.FIRST_UNKNOWN_MESSAGE
                     RecordId.SECOND_WORKSHOP_RECORD -> MessageId.SECOND_UNKNOWN_MESSAGE
                     RecordId.THIRD_WORKSHOP_RECORD -> MessageId.THIRD_UNKNOWN_MESSAGE
                 }
-            } else {
-                before.pendingMessages
+                ProgressEvent.P4ResultViewed -> before.pendingMessages + MessageId.FOURTH_UNKNOWN_MESSAGE
+                else -> before.pendingMessages
             }
             val after = ProgressSnapshot(nextProgress, pending)
             if (mutableState.compareAndSet(before, after)) {

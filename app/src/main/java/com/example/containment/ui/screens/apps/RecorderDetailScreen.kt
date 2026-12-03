@@ -12,6 +12,9 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import com.example.containment.ui.screens.recordBodyVisibility
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
@@ -38,11 +41,15 @@ fun RecorderDetailScreen(
     repository: ProgressRepository?,
     recordingId: String,
     onBack: () -> Unit,
-    onNavigateToHome: () -> Unit
+    onNavigateToHome: () -> Unit,
+    saves: com.example.containment.save.AccountLocalSaves? = null,
+    ready: com.example.containment.save.AccountSaveState.Ready? = null,
+    runId: String = repository?.runProgress?.value?.currentFacts?.runId.orEmpty(),
 ) {
-    val scope = rememberCoroutineScope()
-    val progressAction = rememberProgressAction(
-        repository, ProgressEvent.RecordViewed(RecordId.SECOND_WORKSHOP_RECORD), onSaved = onBack,
+    val bodyVisible = remember { mutableStateOf(false) }
+    val progressAction = com.example.containment.ui.screens.rememberDisplayedRecord(
+        repository, runId, ProgressEvent.RecordViewed(RecordId.SECOND_WORKSHOP_RECORD),
+        saves, ready, enabled = recordingId == "rec_01" && bodyVisible.value,
     )
     val status by progressAction.status.collectAsState()
     val isSaving = status is ProgressActionStatus.Saving
@@ -104,6 +111,7 @@ fun RecorderDetailScreen(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
+                modifier = recordBodyVisibility(bodyVisible),
                 text = recording?.title ?: "Recording unavailable",
                 color = TextPrimary,
                 fontFamily = FontFamily.SansSerif,
@@ -156,9 +164,7 @@ fun RecorderDetailScreen(
                 Button(
                     onClick = {
                         if (isSaving) return@Button
-                        scope.launch {
-                            progressAction.submit()
-                        }
+                        onBack()
                     },
                     enabled = !isSaving && progressAction.isCurrentRun(),
                     modifier = Modifier
@@ -171,7 +177,7 @@ fun RecorderDetailScreen(
                     )
                 ) {
                     Text(
-                        text = if (isSaving) "SAVING..." else "Confirm & Mark Recording Viewed",
+                        text = if (isSaving) "SAVING..." else "BACK TO RECORDINGS",
                         color = DarkBackground,
                         fontFamily = FontFamily.SansSerif,
                         fontWeight = FontWeight.Bold,

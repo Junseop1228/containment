@@ -17,6 +17,8 @@ sealed interface ProgressEventResult {
         SECOND_RECORD_VIEWED,
         P3_COMPLETED,
         THIRD_RECORD_VIEWED,
+        P4_COMPLETED,
+        D4_CONFIRMED,
         WRONG_RUN,
         RUN_COMPLETED,
         PENDING_SAVE,

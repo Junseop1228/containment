@@ -78,6 +78,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 data class ConversationItem(
@@ -92,6 +93,7 @@ data class ConversationItem(
 @Composable
 fun MessagesScreen(
     initialConversationId: String? = "UNKNOWN",
+    onRestoreVoice: (() -> Unit)? = null,
     hasUnreadMessage: Boolean = true,
     arrivalTimeMillis: Long = 0L,
     hasPostP1Message: Boolean = false,
@@ -124,14 +126,16 @@ fun MessagesScreen(
         sdf.format(Date(arrivalTimeMillis))
     }
 
+    val hasPostP4Message = runProgress?.currentFacts?.wip?.progress?.p4ResultViewed == true
     val latestUnknownMessage = when {
+        hasPostP4Message -> com.example.containment.judge.JudgeConfig.P4_ANSWER_PHRASE
         hasPostP3Message -> "The photos in the gallery... they hold the remembrance of what happened before isolation."
         hasPostP2Message -> "The Morse signal transmission has been decrypted. Check the camera album in the gallery app."
         hasPostP1Message -> "The signal alignment protocol verified the operator interface. Check the recovered work files."
         else -> "Could you open the Containment app on the home screen?"
     }
 
-    val conversations = remember(arrivalTimeStr, hasUnreadMessage, hasPostP1Message, hasPostP2Message, hasPostP3Message) {
+    val conversations = remember(arrivalTimeStr, hasUnreadMessage, hasPostP1Message, hasPostP2Message, hasPostP3Message, hasPostP4Message) {
         listOf(
             ConversationItem(
                 id = "UNKNOWN",
@@ -225,7 +229,8 @@ fun MessagesScreen(
                 onRetryMessageSave = onRetryMessageSave,
                 runProgress = runProgress,
                 chatChoiceStateHolder = chatChoiceStateHolder,
-                dialogueSpecs = dialogueSpecs
+                dialogueSpecs = dialogueSpecs,
+                onRestoreVoice = onRestoreVoice,
             )
         }
     }
@@ -329,7 +334,8 @@ private fun ChatDetailView(
     onRetryMessageSave: () -> Unit,
     runProgress: RunProgress?,
     chatChoiceStateHolder: ChatChoiceStateHolder?,
-    dialogueSpecs: Map<DialogueId, DialogueUiSpec>
+    dialogueSpecs: Map<DialogueId, DialogueUiSpec>,
+    onRestoreVoice: (() -> Unit)?,
 ) {
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
@@ -337,6 +343,14 @@ private fun ChatDetailView(
     val lifecycleState by lifecycle.currentStateAsState()
 
     val pendingChoiceState by (chatChoiceStateHolder?.pendingChoice?.collectAsState() ?: remember { mutableStateOf(null) })
+
+    LaunchedEffect(conversationId, lifecycleState) {
+        if (lifecycleState == Lifecycle.State.RESUMED) {
+            // Wait for the list to be measured before positioning a newly opened chat.
+            snapshotFlow { listState.layoutInfo.totalItemsCount }.first { it > 0 }
+            listState.scrollToItem(listState.layoutInfo.totalItemsCount - 1)
+        }
+    }
 
     LaunchedEffect(conversationId, introMessageRead, pendingMessageId, lifecycleState, messageSaveBusy, messageSaveError) {
         if (conversationId == "UNKNOWN" && lifecycleState == Lifecycle.State.RESUMED &&
@@ -383,7 +397,8 @@ private fun ChatDetailView(
         }
     }
 
-    LaunchedEffect(isPanelVisible, pendingChoiceState, hasPostP1Message, hasPostP2Message, hasPostP3Message) {
+    LaunchedEffect(isPanelVisible, pendingChoiceState, hasPostP1Message, hasPostP2Message, hasPostP3Message,
+        runProgress?.currentFacts?.wip?.progress?.p4ResultViewed) {
         val totalItems = listState.layoutInfo.totalItemsCount
         if (totalItems > 0 && (isNearBottom.value || pendingChoiceState != null)) {
             listState.animateScrollToItem(totalItems - 1)
@@ -543,6 +558,19 @@ private fun ChatDetailView(
                     arrivalTimeStr = arrivalTimeStr,
                     onRetryChoice = { scope.launch { chatChoiceStateHolder?.retry() } }
                 )
+
+                if (runProgress?.currentFacts?.let(com.example.containment.story.WipAccessRules::canAccessP4) == true &&
+                    DialogueId.D5 !in runProgress.currentFacts.record.choices && onRestoreVoice != null) {
+                    item(key = "restore_voice_action") {
+                        Button(onClick = onRestoreVoice) { Text("RESTORE VOICE FRAGMENT") }
+                    }
+                }
+                if (runProgress?.currentFacts?.wip?.progress?.p4ResultViewed == true) {
+                    item(key = MessageId.FOURTH_UNKNOWN_MESSAGE.name) {
+                        ReceivedMessageRow(message = com.example.containment.judge.JudgeConfig.P4_ANSWER_PHRASE,
+                            timestamp = arrivalTimeStr)
+                    }
+                }
 
                 // D5 Dialogue
                 renderDialogueSection(

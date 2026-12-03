@@ -21,6 +21,8 @@ import com.example.containment.story.FinalChoice
 import com.example.containment.story.InitializationState
 import com.example.containment.story.LocalRunOwner
 import com.example.containment.story.MessageId
+import com.example.containment.story.ProgressEvent
+import com.example.containment.story.ProgressEventResult
 import com.example.containment.story.ProgressRepository
 import com.example.containment.story.ProgressStorageConflictException
 import com.example.containment.story.PuzzleId
@@ -227,6 +229,30 @@ class AccountLocalSaves(
         if (isCurrentEntry()) result else inactive
     }
 
+    /** Called only after a record body is rendered in the captured resumed entry. */
+    suspend fun confirmDisplayedRecord(
+        ready: AccountSaveState.Ready,
+        runId: String,
+        event: ProgressEvent,
+        entryActive: StateFlow<Boolean>,
+    ): ProgressEventResult = mutex.withLock {
+        fun current() = isCurrent(ready) && entryActive.value
+        if (!current()) return@withLock ProgressEventResult.Rejected(ProgressEventResult.Prerequisite.NOT_INITIALIZED)
+        if (event !is ProgressEvent.RecordViewed &&
+            event != ProgressEvent.P4ResultViewed) {
+            return@withLock ProgressEventResult.Rejected(
+                ProgressEventResult.Prerequisite.STORAGE_VALIDATION)
+        }
+        ready.repository.dispatchForCurrentRun(runId, event, ::current)
+    }
+
+    suspend fun confirmNotificationShown(
+        ready: AccountSaveState.Ready, runId: String, messageId: MessageId,
+        entryActive: StateFlow<Boolean>,
+    ): RunCommandResult = mutex.withLock {
+        executeForCurrentRun(ready, RunCommand.NotificationShown(runId, messageId)) { entryActive.value }
+    }
+
     /** Returns null when the conversation screen's session or run is no longer current. */
     fun dialogueStatus(ready: AccountSaveState.Ready, runId: String, dialogue: DialogueId): DialogueAccess? {
         if (!isCurrent(ready)) return null
@@ -275,7 +301,7 @@ class AccountLocalSaves(
         val facts = (repository.runProgress.value?.current as? CurrentRun.Active)?.facts ?: return null
         if (facts.runId != runId || repository.initializationState.value !is InitializationState.Ready ||
             repository.pendingSave.value != null || repository.saveStatus.value !is SaveStatus.Saved ||
-            !WipAccessRules.canAccessPuzzle(facts.wip.progress, PuzzleId.P4_VOICE)
+            !WipAccessRules.canAccessP4(facts)
         ) return null
         return P4CompletionRequest(ready, runId, entryActive)
     }

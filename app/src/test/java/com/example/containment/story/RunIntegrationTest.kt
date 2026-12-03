@@ -12,6 +12,7 @@ import org.junit.Test
 internal suspend fun ProgressRepository.playThroughRequiredRecordsAndChoices(
     runId: String,
     choices: List<ChoiceId> = List(DialogueId.entries.size) { ChoiceId.A },
+    stopBeforeP4: Boolean = false,
 ) {
     require(choices.size == DialogueId.entries.size)
     suspend fun choose(dialogue: DialogueId) {
@@ -33,7 +34,11 @@ internal suspend fun ProgressRepository.playThroughRequiredRecordsAndChoices(
         assertEquals(ProgressEventResult.Applied, dispatch(runId, ProgressEvent.RecordViewed(record)))
         choose(dialogue)
     }
-    choose(DialogueId.D5)
+    if (!stopBeforeP4) {
+        assertTrue(execute(ConfirmP4Completion(runId)) is RunCommandResult.Committed)
+        assertEquals(ProgressEventResult.Applied, dispatch(runId, ProgressEvent.P4ResultViewed))
+        choose(DialogueId.D5)
+    }
 }
 
 class RunIntegrationTest {
