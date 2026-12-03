@@ -190,8 +190,9 @@ object RunProgressMapping {
             LocalRunOwner(data.localOwnerId), current, completed, data.revision, data.lastStart, data.accountEvidence,
         )
         val runEvidence = progress.currentFacts.evidence
-        if (data.accountEvidence.weatherClueOwned && !runEvidence.weatherClue ||
-            data.accountEvidence.otherRecordLinked && !runEvidence.otherRecordLinked
+        if (current is CurrentRun.Active &&
+            (data.accountEvidence.weatherClueOwned && !runEvidence.weatherClue ||
+                data.accountEvidence.otherRecordLinked && !runEvidence.otherRecordLinked)
         ) invalid(RunDataError.INVALID_PROGRESS)
         return progress
     }

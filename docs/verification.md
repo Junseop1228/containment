@@ -22,6 +22,8 @@
 | TASK-A-FINAL-26 / 집계·백업 규칙 | 2026-12-01 | 7e62ad0 + 작업 트리 | 로컬 Firestore Emulator | 비익명 사용자 단건 읽기, 익명·쓰기·목록 거절, 잘못된 필드 및 타 계정 데이터 거절, v6→v7 | 집계만 읽기 허용, 기존 소유권 보존 | firebase.json으로 운영용 규칙을 로드한 demo 프로젝트에서 47개 검사 통과 | Emulator PASS / 운영 TODO(user) | 규칙 적용 후 별도 테스트 계정의 백업과 집계 읽기 확인 |
 | TASK-A-FINAL-30 / AC-A3-01·03 / AC-A3-WIP-02·03·04 | 2026-12-03 | 4d4c55d + A군 P4 작업 트리 | Windows JVM | 기록 확인 전·비검증·중복·이전 화면 및 회차·계정, 실패 후 재시도, v1~v8 복원·새 게임·이력·영구 근거 | 검증된 P4만 저장 성공 후 확정, 기존 진행·엔딩 보존 | 대상 183개, 전체 440개 통과. assembleDebug 성공 | JVM·빌드 PASS / 실기기 TODO(user) | B/C 연동 후 별도 테스트 저장으로 실제 음성 정답·오답, 재실행 및 회차 교체 확인 |
 | TASK-A-FINAL-30 / P4 백업 호환 | 2026-12-03 | 4d4c55d + A군 P4 작업 트리 | 로컬 Firebase Emulator | v6/v7 현재 회차 및 v7 P4 완료 이력, 다른 계정 접근 | 기존 규칙에서 백업 확정, 다른 계정 거절 | demo 프로젝트 규칙 검사 50개 통과 | Emulator PASS | 운영 Firebase 미접속 |
+| TASK-A-FINAL-31 / BUG-A-01·02 | 2026-12-03 | c2e70ce + 복원 작업 트리 | Windows JVM | 재설치 후 기존 이력 조회 및 새 엔딩 백업, 재설치 반복, 전환·재시도·충돌 | 두 엔딩 및 영구 단서 복원, 충돌 시 데이터 보존 | 대상 87개, 전체 445개 통과, 실패·건너뜀 0개. assembleDebug 성공 | JVM·빌드 PASS / 실기기 TODO(user) | 분리된 테스트 설치와 계정으로 Google 로그인 및 재설치 두 차례 확인 |
+| TASK-A-FINAL-31 / 서버 식별자·원자적 백업 | 2026-12-03 | c2e70ce + 복원 작업 트리 | 로컬 Firebase Emulator | 기존 문서에 새 식별자 전송, 다른 계정 목록 조회, 기존 식별자로 신규 완료 기록과 current 동시 커밋 | 식별자 교체와 타계정 접근 거절, 기존 이력 및 신규 이력 유지 | demo 프로젝트 규칙 검사 57개 통과 | Emulator PASS | 실기기 Firebase SDK 통합 재검증 TODO(user) |
 | TASK-A-FINAL-24 / 계약 14절 | 2026-12-01 | 3631715 + 로컬 통계 응답 어댑터 | Windows JVM | v1 정상·빈·잘못된 집계, 읽기 실패 후 재시도, 취소 | 고유 플레이어 수만 전달, 빈 집계와 실패 구분, 취소 전파 | EndingStatsFeedTest 5개 포함 대상 JVM 43개 통과 | JVM PASS / 운영 TODO(user) | 승인된 집계 URL 연결 후 결과·상세·재열람 화면에서 정상·빈 집계 및 오류 확인 |
 | TASK-B3-07 / 엔딩 통계 UI 연결 | 2026-12-01 | 317828b (origin/main) | Windows JVM | 정상 Success, NoDiscoveries, Unavailable, Failed & Retry, 동시 중복 탭, 계정 전환/화면 이탈 취소, 개발 세션 Unconnected | 실제 계정에서만 조회, 상태별 UI 및 재시도 제공, 로딩 실패가 메인 진행을 막지 않음 | EndingStatsViewModelTest 8개 포함 전체 JVM 435개 통과 및 assembleDebug 성공 | JVM·빌드 PASS / 실기기 TODO(user) | 실제 Firestore `public_stats/ending_summary` 게시 문서와 계정 로그인 후 통계 UI 실기기 확인 |
 
@@ -756,3 +758,18 @@ The device steps require the follow-up producer/UI integration; they have not be
 | AC-A3-01 / P4 persistence and compatibility | `P4CompletionIntegrationTest` 4 tests and `P4ProgressTest` 3 tests; the latter now checks genuine v7 bytes and rejects unverified raw events | PASS (JVM) | TODO(user): verify existing v7/v8 installation progress and completed history are retained. |
 
 Record the completed integration and eventual device results with `agent-log` before final acceptance.
+# TASK-A-FINAL-31 로그인 서버 엔딩 재조회 보완 — 2026-12-03
+
+- 기준: `origin/main` da89f78에 서버 복원 원본 9a64f10을 cherry-pick하고 로그인 재조회·오프라인 로컬 보호를 보완했다.
+- 수정 전: 새 회귀 테스트 2개가 서버 조회 횟수 검사에서 실패했다(7개 실행, 2개 실패). 기존 백업 성공 저널이 서버 조회를 생략하는 경우를 재현했다. 사용자가 보고한 실기기의 실제 원인을 확정한 결과는 아니다.
+- 명령: `./gradlew.bat :app:testDebugUnitTest :app:assembleDebug -x :app:processDebugGoogleServices --offline --console=plain` (ANDROID_HOME을 설치된 SDK로 지정). **BUILD SUCCESSFUL**. XML 기준 **505 tests, 0 failures, 0 errors, 0 skipped**. `GameBackupRecoveryTest` 11개 포함. 앞서 save/story 범위도 **205 tests, 0 failures, 0 errors**로 통과했다.
+- 실제 Firebase 설정은 읽거나 복사하지 않았다. 격리된 worktree에 `google-services.json`이 없어 일반 빌드가 설정 생성에서 중단됐고, 이후 해당 단계만 제외했다. 생성 APK는 컴파일/패키징 검증용이며 운영 로그인 검증 APK로 취급하지 않는다. 운영 Firestore/Emulator 및 실기기 실행은 미수행이다.
+
+| AC | 검증 | 결과 |
+| --- | --- | --- |
+| AC-A-FINAL-31-01 | `confirmedJournalStillRestoresEndingsAddedAfterAnOlderInstallationSnapshot`, `repeatedLoginReadsAgainWithoutDuplicatingCompletedEndings` | PASS (JVM) |
+| AC-A-FINAL-31-02 | `firstReinstallRestoresThenBacksUpAnotherEndingAndSecondReinstallRestoresBoth`, `confirmedSourceKeepsLocalProgressAheadOfItsLastServerBackup`, `divergentActiveRunsArePreservedAndNeverRebasedWithoutPolicy` | PASS (JVM) |
+| AC-A-FINAL-31-03 | `offlineKnownInstallationAllowsLocalPlayWithoutUploadingAndRetriesRecovery`, `offlineFallbackCannotSubmitEvenWhenCalledDirectly`, `networkFailureAndAccountSwitchCannotUploadAnUnrecoveredSave` | PASS (JVM) |
+| AC-A-FINAL-31-04 | `knownJournalDoesNotMaskInvalidServerData`, `restoreRejectsForeignIdentityWrongVersionAndMissingCompletedReference`, `networkFailureAndAccountSwitchCannotUploadAnUnrecoveredSave` | PASS (JVM) |
+| AC-A-FINAL-31-01/02 실기기 | 실제 Firebase 설정의 이 브랜치 APK로 서버 ending_history가 있는 동일 UID에 재설치 후 로그인 → 도감 해금·상세/Replay 확인. 로그아웃/재로그인·재시작에서 이력 유지 확인. | TODO(user) |
+| AC-A-FINAL-31-03 실기기 | 기존 정상 로컬 저장에서 오프라인으로 재실행 → 조회 실패 후 로컬 플레이 가능 확인. 네트워크 복구 후 재로그인/재시작 → 서버 이력 반영 및 백업 재개 확인. 신규 설치는 오프라인에서 빈 저장으로 우회하지 않는지 확인. | TODO(user) |

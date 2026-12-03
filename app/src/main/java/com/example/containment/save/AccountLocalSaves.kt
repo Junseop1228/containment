@@ -36,6 +36,7 @@ import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -92,6 +93,7 @@ sealed interface AccountSaveState {
         val session: SaveSession,
         val owner: LocalRunOwner,
         val repository: ProgressRepository,
+        internal val recoveryPending: Boolean = false,
     ) : AccountSaveState
     data object Conflict : AccountSaveState
     data object Error : AccountSaveState
@@ -119,6 +121,8 @@ class AccountLocalSaves(
     val state = mutableState.asStateFlow()
     private var opened: OpenSave? = null
     private var backupJob: kotlinx.coroutines.Job? = null
+    private var accountBackup: AccountGameBackup? = null
+    private val selections = AtomicLong()
 
     internal constructor(
         directory: File,
@@ -127,6 +131,7 @@ class AccountLocalSaves(
         maxHistoryPerRequest: Int = MAX_BACKUP_HISTORY_PER_REQUEST,
     ) : this(directory, authenticatedUid) {
         val backup = AccountGameBackup(directory, scope, this, authenticatedUid, remote, maxHistoryPerRequest)
+        accountBackup = backup
         backupJob = backup.startAutomatic(scope, state)
     }
 
@@ -162,12 +167,13 @@ class AccountLocalSaves(
     suspend fun select(
         session: SaveSession?,
         consentRequest: AccountSaveState.ConsentRequired? = null,
-    ) = selectLocked(session, consentRequest, state.value as? AccountSaveState.Ready)
+    ) = selectLocked(session, consentRequest, state.value as? AccountSaveState.Ready, selections.incrementAndGet())
 
     private suspend fun selectLocked(
         session: SaveSession?,
         consentRequest: AccountSaveState.ConsentRequired?,
         expectedReady: AccountSaveState.Ready?,
+        selection: Long,
     ) = mutex.withLock {
         if (consentRequest != null &&
             (consentRequest.session != session || mutableState.value !== consentRequest)
@@ -175,7 +181,7 @@ class AccountLocalSaves(
             return@withLock
         }
         val ready = state.value as? AccountSaveState.Ready
-        if (ready != null && ready.session == session) {
+        if (ready != null && ready.session == session && !ready.recoveryPending) {
             if (ready === expectedReady) retryReadyRead(ready)
             return@withLock
         }
@@ -183,7 +189,8 @@ class AccountLocalSaves(
         try {
             opened?.close()
             opened = null
-            mutableState.value = if (session == null) AccountSaveState.Inactive else prepare(session, consentRequest != null)
+            mutableState.value = if (session == null) AccountSaveState.Inactive
+                else prepare(session, consentRequest != null, selection)
         } catch (error: CancellationException) {
             throw error
         } catch (_: ProgressStorageConflictException) {
@@ -382,7 +389,7 @@ class AccountLocalSaves(
         mutableState.value === ready && (ready.session.development || authenticatedUid == null ||
             authenticatedUid.invoke() == ready.session.uid)
 
-    private suspend fun prepare(session: SaveSession, consent: Boolean): AccountSaveState {
+    private suspend fun prepare(session: SaveSession, consent: Boolean, selection: Long): AccountSaveState {
         val bindings = registry.data.first()
         val claimedBy = bindings[guestUid]
         if (session.development) {
@@ -431,7 +438,22 @@ class AccountLocalSaves(
         // also be left by interruption between initial creation and binding.
         val ready = load(session, account)
         registry.edit { it[ownerKey] = ready.owner.id }
-        return ready
+        val backup = accountBackup ?: return ready
+        fun isCurrentSelection() = selections.get() == selection && authenticatedUid?.invoke() == session.uid
+        if (!isCurrentSelection()) return AccountSaveState.Inactive
+        val recovered = try {
+            backup.recoverBeforeReady(
+                ready,
+                allowLocalFallback = existing?.let { it.revision > 0 || it.completedRuns.isNotEmpty() } == true,
+                isCurrent = ::isCurrentSelection,
+            )
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            if (!isCurrentSelection()) return AccountSaveState.Inactive
+            throw error
+        }
+        return if (isCurrentSelection()) ready.copy(recoveryPending = !recovered) else AccountSaveState.Inactive
     }
 
     private suspend fun finishTransfer(key: androidx.datastore.preferences.core.Preferences.Key<String>, owner: String) {
