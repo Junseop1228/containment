@@ -1,6 +1,7 @@
 package com.example.containment.save
 
 import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.byteArrayPreferencesKey
@@ -11,11 +12,13 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import com.example.containment.story.RunProgress
 import com.example.containment.story.RunProgressCodec
 import java.io.File
+import java.io.IOException
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 
 internal class GameBackupRequest(
     val source: BackupSource,
@@ -74,6 +77,52 @@ internal class AccountGameBackup(
     }
     private val mutex = Mutex()
 
+    /** Resolve an unknown server identity before exposing Ready or starting automatic backup. */
+    suspend fun recoverBeforeReady(ready: AccountSaveState.Ready, isCurrent: () -> Boolean): Unit = mutex.withLock {
+        val recovery = remote as? GameBackupRecoveryRemote ?: return@withLock
+        val uid = ready.session.uid
+        fun checkCurrent() {
+            if (!isCurrent() || authenticatedUid() != uid) throw IOException("Backup session changed.")
+        }
+        checkCurrent()
+        val identity = backupDigest(listOf(uid, ready.owner.id))
+        val sourceKey = stringPreferencesKey("source_$identity")
+        val wireOwnerKey = stringPreferencesKey("wire_owner_$identity")
+        val before = journal.data.first()
+        val previousSource = before[sourceKey]
+        val previousKeys = previousSource?.let { BackupKeys(backupDigest(listOf(uid, ready.owner.id, it))) }
+        if (previousKeys != null && before[previousKeys.serverVersion] != null) return@withLock
+
+        val response = withTimeoutOrNull(15_000) { Result.success(recovery.readRecovery(uid, isCurrent)) }
+            ?: throw IOException("Backup recovery timed out.")
+        checkCurrent()
+        val server = response.getOrThrow() ?: return@withLock
+        require(server.source.userId == uid)
+        if (previousKeys != null && previousSource == server.source.sourceId &&
+            (before[wireOwnerKey] ?: ready.owner.id) == server.source.localOwnerId &&
+            before[previousKeys.requestId] == server.requestId && before[previousKeys.requestDigest] == server.digest
+        ) return@withLock // An initial commit succeeded, but its acknowledgement was lost.
+
+        val local = ready.repository.readBackupSnapshot()
+        val merged = mergeRecoveredBackup(local, server.snapshot)
+        checkCurrent()
+        val restored = ready.repository.installRecoveredBackup(merged, isCurrent)
+        checkCurrent()
+        val offset = maxOf(0L, server.snapshot.revision - restored.revision)
+        val keys = BackupKeys(backupDigest(listOf(uid, ready.owner.id, server.source.sourceId)))
+        val payload = GameBackupPayload(server.source, server.snapshot)
+        journal.edit {
+            checkCurrent()
+            previousKeys?.clearPending(it)
+            it[sourceKey] = server.source.sourceId
+            it[wireOwnerKey] = server.source.localOwnerId
+            it[keys.revisionOffset] = offset
+            it[keys.serverVersion] = server.serverVersion
+            it[keys.confirmedCurrent] = backupDigest(payload.current)
+            it[keys.confirmedHistory] = payload.history.values.map(::backupDigest).toSet()
+        }
+    }
+
     /** Submit at most one request. A subsequent call scans the latest disk state after confirmation. */
     suspend fun syncOnce(expectedReady: AccountSaveState.Ready? = null): BackupSyncResult = mutex.withLock {
         val ready = saves.state.value as? AccountSaveState.Ready
@@ -88,7 +137,7 @@ internal class AccountGameBackup(
         val sourceKey = stringPreferencesKey("source_$identity")
         val journalBefore = journal.data.first()
         val sourceId = journalBefore[sourceKey] ?: UUID.randomUUID().toString()
-        val source = BackupSource(uid, ownerId, sourceId)
+        val source = BackupSource(uid, journalBefore[stringPreferencesKey("wire_owner_$identity")] ?: ownerId, sourceId)
         val keys = BackupKeys(backupDigest(listOf(uid, ownerId, sourceId)))
 
         val request = if (journalBefore[keys.requestId] != null) {
@@ -101,7 +150,9 @@ internal class AccountGameBackup(
                 checkNotNull(journalBefore[keys.historyIds]),
             ).also { check(it.digest == journalBefore[keys.requestDigest]) }
         } else {
-            val snapshot = ready.repository.readBackupSnapshot()
+            val local = ready.repository.readBackupSnapshot()
+            val snapshot = local.backupSnapshot(source.localOwnerId,
+                Math.addExact(local.revision, journalBefore[keys.revisionOffset] ?: 0L))
             if (!isCurrent()) return@withLock BackupSyncResult.INACTIVE
             val payload = GameBackupPayload(source, snapshot)
             val confirmedHistory = journalBefore[keys.confirmedHistory].orEmpty()
@@ -140,11 +191,7 @@ internal class AccountGameBackup(
                     it[keys.confirmedCurrent] = backupDigest(request.current)
                     it[keys.confirmedHistory] =
                         it[keys.confirmedHistory].orEmpty() + request.history.values.map(::backupDigest)
-                    it.remove(keys.requestId)
-                    it.remove(keys.requestDigest)
-                    it.remove(keys.snapshot)
-                    it.remove(keys.historyIds)
-                    it.remove(keys.schemaVersion)
+                    keys.clearPending(it)
                 }
                 if (isCurrent()) BackupSyncResult.CONFIRMED else BackupSyncResult.INACTIVE
             }
@@ -153,6 +200,7 @@ internal class AccountGameBackup(
 
     private class BackupKeys(namespace: String) {
         val serverVersion = longPreferencesKey("server_version_$namespace")
+        val revisionOffset = longPreferencesKey("wire_revision_offset_$namespace")
         val schemaVersion = longPreferencesKey("pending_schema_$namespace")
         val requestId = stringPreferencesKey("pending_id_$namespace")
         val requestDigest = stringPreferencesKey("pending_digest_$namespace")
@@ -160,5 +208,13 @@ internal class AccountGameBackup(
         val historyIds = stringSetPreferencesKey("pending_history_$namespace")
         val confirmedCurrent = stringPreferencesKey("confirmed_current_$namespace")
         val confirmedHistory = stringSetPreferencesKey("confirmed_history_$namespace")
+
+        fun clearPending(prefs: MutablePreferences) {
+            prefs.remove(requestId)
+            prefs.remove(requestDigest)
+            prefs.remove(snapshot)
+            prefs.remove(historyIds)
+            prefs.remove(schemaVersion)
+        }
     }
 }

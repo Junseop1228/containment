@@ -162,4 +162,20 @@ await commit(owner.token, 200, 'P4 history commits atomically under existing v7 
     current_run_id: 'run-p4', completed_run_id: 'run-p4' }),
   historyWrite('run-p4', { facts: { run_id: 'run-p4', p4_completed: true } }));
 await get(history('run-p4'), other.token, 403, 'P4 archive remains private');
+
+await commit(owner.token, 403, 'Legacy reinstall cannot replace server identity',
+  currentWrite(7, 7, 'active', { ...v7, account_evidence: p4Evidence,
+    source_id: 'fresh-installation', local_owner_id: 'fresh-owner' }));
+const recover = await get(current, owner.token, 200, 'Reinstalled account can read its server identity and version');
+assert.equal(recover.fields.server_version.integerValue, '6');
+assert.equal(recover.fields.source_id.stringValue, 'local-source');
+assert.equal(recover.fields.local_owner_id.stringValue, 'local-owner');
+await check(`/users/${owner.uid}/ending_history`, owner.token, 200, 'Reinstalled account can list its ending history');
+await check(`/users/${owner.uid}/ending_history`, other.token, 403, 'Another account cannot list recovered history');
+await commit(owner.token, 200, 'Adopted identity appends a new ending atomically',
+  currentWrite(7, 7, 'completed', { ...v7, account_evidence: p4Evidence,
+    current_run_id: 'run-recovered', completed_run_id: 'run-recovered' }), historyWrite('run-recovered'));
+await get(history('run-p4'), owner.token, 200, 'Existing ending persists after recovery and upload');
+await get(history('run-recovered'), owner.token, 200, 'New ending persists for the next reinstall');
+
 console.log(`Game backup and aggregate security rules: ${checks} checks passed.`);
