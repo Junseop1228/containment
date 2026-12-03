@@ -517,6 +517,27 @@ class ProgressRepository(
         return begin(command, revised(before, CurrentRun.Active(next)), PendingOperation.RUN_COMMAND)
     }
 
+    /** Only used during account preparation, before the repository is exposed as Ready. */
+    internal suspend fun installRecoveredBackup(
+        merged: RunProgress,
+        isCurrent: () -> Boolean,
+    ): RunProgress = serial {
+        val before = mutableRun.value ?: throw ProgressStorageConflictException()
+        if (!isCurrent() || !ready() || pending != null ||
+            merged.owner != before.owner || merged.revision != before.revision
+        ) throw ProgressStorageConflictException()
+        if (same(before, merged)) return@serial before
+        val recovered = revised(before, merged.current, merged.completedRuns, merged.lastStart, merged.accountEvidence)
+        if (!isCurrent()) throw ProgressStorageConflictException()
+        storage.writeData(recovered, before.revision)
+        if (isCurrent()) {
+            publish(recovered)
+            mutableSaveStatus.value = SaveStatus.Saved
+            mutableCommittedRevision.value = recovered.revision
+        }
+        recovered
+    }
+
     /** Reads the last durable snapshot even when a newer in-memory candidate is pending. */
     internal suspend fun readBackupSnapshot(): RunProgress = serial { storage.readCurrent() }
 

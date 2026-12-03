@@ -85,7 +85,10 @@
 #### TASK-B1-06 인증과 저장 접근 경계
 - Google 로그인은 Credential Manager → Firebase Auth 경로를 사용한다. picker는 화면 수명에, 토큰 교환과 복원은 ViewModel 수명에 귀속된다. OAuth 설정이 부족한 실제 로그인의 실패는 인증 우회로 처리하지 않는다.
 - Firebase UID와 `LocalRunOwner.id`는 별도다. 기존 비로그인 저장 이전에는 명시적 동의가 필요하다. UI는 받은 `AccountSaveState.ConsentRequired`를 전달하고 A군은 동의 요청 객체와 세션이 여전히 일치하는지 확인한다. 이전 세션의 요청과 기존 저장 충돌은 자동 적용하지 않는다.
-- 계정별 저장의 확정 스냅샷은 실제 계정 세션에서 자동 서버 백업에 사용할 수 있다. 원격 경로는 `users/{uid}/game_saves/current`와 `users/{uid}/ending_history/{run}`이다. 백업은 요청 ID와 서버 버전을 확인하며 로컬 revision만으로 여러 기기의 최신성을 결정하지 않는다. Continue의 원본은 로컬 저장이다. 자동 다운로드, 서버 복원 및 기기 간 이어하기는 구현되지 않았다. [계정별 저장·백업 인수인계](account-save-handoff.md)
+- 계정별 저장의 확정 스냅샷은 실제 계정 세션에서 자동 서버 백업에 사용할 수 있다. 원격 경로는 `users/{uid}/game_saves/current`와 `users/{uid}/ending_history/{run}`이다. 백업은 요청 ID와 서버 버전을 확인하며 Continue는 항상 확정 로컬 저장을 읽는다. 서버 저장 계보가 아직 확인되지 않은 설치의 복원은 다음 정책을 따른다. [계정별 저장·백업 인수인계](account-save-handoff.md)
+- 계정 저장을 `Ready`로 공개하기 전에 동일한 비익명 인증 UID로 서버 current와 이력을 읽는다. current가 조회 앞뒤에 바뀌면 재시도한다. 지원 v6/v7 문서의 UID·로컬 소유자·회차 참조·엔딩 재계산·필드 형태를 검증한 뒤 로컬 DataStore 한 트랜잭션에서 확정한다. 빈 신규 설치는 서버의 현재 회차와 이력을 복원한다. 이미 진행한 로컬 회차는 유지하며 완료 이력을 합친다. 같은 run ID의 동일 완료는 중복 제거하고, 다른 내용 또는 서로 다른 활성 회차는 `Conflict`로 처리해 양쪽 원본을 보존한다. 기기 간 활성 회차 선택·덮어쓰기는 후속 정책이다.
+- v7 영구 조건은 두 스냅샷의 확인된 근거를 합친다. 완료된 `RunFacts`는 그대로 보존한다. 새 로컬 소유자 ID는 유지하고 백업 저널에 서버의 `local_owner_id`, `source_id`, `server_version`, 로컬/서버 revision 차이를 기록한다. 이전 서버 이력은 이미 확인된 것으로 취급하고 다음 백업은 기존 서버 계보에 누락된 이력과 current를 원자적으로 커밋한다. 이미 확인된 백업 저널이 있는 평상시 로컬 로그인은 이 네트워크 복원에 의존하지 않는다.
+- 로비는 복원 중 `AccountSaveState.Preparing`과 기존 Loading UI를 사용한다. 네트워크·형식 실패는 `Error`로 표시하고 기존 저장 확인 Retry에서 `viewModel.prepareLocalSave(saveState)`를 호출한다. `Conflict`에서는 자동 선택이나 삭제를 수행하지 않는다. 인증 계정과 선택 세대가 바뀌면 늦은 결과를 버린다. 복원이 확정되기 전 자동 백업을 시작하지 않는다.
 
 #### TASK-B1-07 사용자 문서
 - 경로: `users/{Firebase UID}`. `user_id: String`은 문서 ID와 인증 UID에 일치하고 `display_name: String`은 선택 값이다. `permanent_facts: Map`은 후속 기능의 선택 필드로 예약하며 이번 클라이언트는 생성·수정하지 않는다. 이메일·토큰·게임 진행은 업로드하지 않는다.
