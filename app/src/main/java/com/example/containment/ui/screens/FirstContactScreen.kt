@@ -61,6 +61,7 @@ fun FirstContactScreen(
     onOpenFinalChoice: (() -> Unit)? = null,
     onOpenWeatherTask: (() -> Unit)? = null,
     onOpenLocationTask: (() -> Unit)? = null,
+    onOpenRecordLink: (() -> Unit)? = null,
 ) {
     BackHandler(enabled = showNotification, onBack = onDismissNotification)
 
@@ -76,6 +77,7 @@ fun FirstContactScreen(
             onRefreshWeather = onRefreshWeather,
             onOpenWeatherTask = onOpenWeatherTask,
             onOpenLocationTask = onOpenLocationTask,
+            onOpenRecordLink = onOpenRecordLink,
             onOpenMessages = onOpenMessages,
             onOpenRecorder = onOpenRecorder,
             onOpenGallery = onOpenGallery,

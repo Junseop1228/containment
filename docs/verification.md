@@ -22,6 +22,8 @@
 | TASK-A-FINAL-26 / 집계·백업 규칙 | 2026-12-01 | 7e62ad0 + 작업 트리 | 로컬 Firestore Emulator | 비익명 사용자 단건 읽기, 익명·쓰기·목록 거절, 잘못된 필드 및 타 계정 데이터 거절, v6→v7 | 집계만 읽기 허용, 기존 소유권 보존 | firebase.json으로 운영용 규칙을 로드한 demo 프로젝트에서 47개 검사 통과 | Emulator PASS / 운영 TODO(user) | 규칙 적용 후 별도 테스트 계정의 백업과 집계 읽기 확인 |
 | TASK-A-FINAL-30 / AC-A3-01·03 / AC-A3-WIP-02·03·04 | 2026-12-03 | 4d4c55d + A군 P4 작업 트리 | Windows JVM | 기록 확인 전·비검증·중복·이전 화면 및 회차·계정, 실패 후 재시도, v1~v8 복원·새 게임·이력·영구 근거 | 검증된 P4만 저장 성공 후 확정, 기존 진행·엔딩 보존 | 대상 183개, 전체 440개 통과. assembleDebug 성공 | JVM·빌드 PASS / 실기기 TODO(user) | B/C 연동 후 별도 테스트 저장으로 실제 음성 정답·오답, 재실행 및 회차 교체 확인 |
 | TASK-A-FINAL-30 / P4 백업 호환 | 2026-12-03 | 4d4c55d + A군 P4 작업 트리 | 로컬 Firebase Emulator | v6/v7 현재 회차 및 v7 P4 완료 이력, 다른 계정 접근 | 기존 규칙에서 백업 확정, 다른 계정 거절 | demo 프로젝트 규칙 검사 50개 통과 | Emulator PASS | 운영 Firebase 미접속 |
+| TASK-A-FINAL-31 / BUG-A-01·02 | 2026-12-03 | c2e70ce + 복원 작업 트리 | Windows JVM | 재설치 후 기존 이력 조회 및 새 엔딩 백업, 재설치 반복, 전환·재시도·충돌 | 두 엔딩 및 영구 단서 복원, 충돌 시 데이터 보존 | 대상 87개, 전체 445개 통과, 실패·건너뜀 0개. assembleDebug 성공 | JVM·빌드 PASS / 실기기 TODO(user) | 분리된 테스트 설치와 계정으로 Google 로그인 및 재설치 두 차례 확인 |
+| TASK-A-FINAL-31 / 서버 식별자·원자적 백업 | 2026-12-03 | c2e70ce + 복원 작업 트리 | 로컬 Firebase Emulator | 기존 문서에 새 식별자 전송, 다른 계정 목록 조회, 기존 식별자로 신규 완료 기록과 current 동시 커밋 | 식별자 교체와 타계정 접근 거절, 기존 이력 및 신규 이력 유지 | demo 프로젝트 규칙 검사 57개 통과 | Emulator PASS | 실기기 Firebase SDK 통합 재검증 TODO(user) |
 | TASK-A-FINAL-24 / 계약 14절 | 2026-12-01 | 3631715 + 로컬 통계 응답 어댑터 | Windows JVM | v1 정상·빈·잘못된 집계, 읽기 실패 후 재시도, 취소 | 고유 플레이어 수만 전달, 빈 집계와 실패 구분, 취소 전파 | EndingStatsFeedTest 5개 포함 대상 JVM 43개 통과 | JVM PASS / 운영 TODO(user) | 승인된 집계 URL 연결 후 결과·상세·재열람 화면에서 정상·빈 집계 및 오류 확인 |
 | TASK-B3-07 / 엔딩 통계 UI 연결 | 2026-12-01 | 317828b (origin/main) | Windows JVM | 정상 Success, NoDiscoveries, Unavailable, Failed & Retry, 동시 중복 탭, 계정 전환/화면 이탈 취소, 개발 세션 Unconnected | 실제 계정에서만 조회, 상태별 UI 및 재시도 제공, 로딩 실패가 메인 진행을 막지 않음 | EndingStatsViewModelTest 8개 포함 전체 JVM 435개 통과 및 assembleDebug 성공 | JVM·빌드 PASS / 실기기 TODO(user) | 실제 Firestore `public_stats/ending_summary` 게시 문서와 계정 로그인 후 통계 UI 실기기 확인 |
 
@@ -741,6 +743,40 @@ AC-C5-01 and AC-C5-04 were not re-verified in this review. UI touch handling and
 
 The device steps require the follow-up producer/UI integration; they have not been performed or marked passed. Record this work with the member's `agent-log` before submission.
 
+## 2026-12-03 — PR #63 QR 기록 연결 검증
+
+- 대상: PR #63 head `cecfe9037d2ae972d8d25e36f782d798e6cce243`. 로컬 HEAD와 원격 PR head 일치 확인. TASK-C6-01~04, DEC-08, 계약 11·13절을 검토했다.
+- 실행: `:app:testDebugUnitTest :app:assembleDebug --console=plain` 성공. 전체 JVM 489개, 실패/오류/건너뜀 0개. 최초 offline 시도는 신규 ZXing/code-scanner 캐시 부재로 실패했으며 온라인 의존성 해결 후 성공했다.
+- 임시 `Pr63LifecycleReviewTest.resumeAllowsRescanAfterLookupCompletesWhilePaused`: 실제 `AccountLocalSaves` 및 `AccountOptionalTaskEventSink`, 가짜 스캐너와 지연된 공개 조회를 사용했다. 조회 중 RESUMED guard를 false로 바꾸고 Found를 반환하면 NotAccepted가 된다. guard를 true로 복구한 뒤 retryRecord/startScan을 호출해도 스캔 횟수가 1에 머물러 기대값 2 검증이 실패했다(1개 실행, 1개 실패). 회차의 외부 기록 근거는 false로 보존됐다. 임시 테스트는 검증 후 제거했으며 제품 코드는 수정하지 않았다.
+- 결함: `RecordLinkStateHolder`가 일시적인 비활성 화면 거절까지 영구 NotAccepted로 처리하고 재시도·재스캔을 모두 막는다. `RecordLinkScreen`도 이 상태에서 버튼을 숨긴다. 조회 중 홈 버튼/잠금으로 백그라운드에 갔다가 복귀하면 화면을 나갔다 다시 들어오기 전까지 연결을 진행할 수 없다. 복귀 후 재검증 또는 재시도 가능한 상태 전환이 필요하다. 실제 카메라 Activity 결과 전달과 resume 시점의 순서는 기기에서 별도 확인해야 한다.
+- 문서/소유권: 신규 `task/record_link` 경로가 계약 1.1절 목록에 없고, 같은 절의 QR 미등록 설명도 남아 있다. 신규 ZXing/code-scanner는 DESIGN.md 외부 라이브러리 목록에 누락됐다. 기존 인증 및 홈 UI 변경은 B군 담당 리뷰가 필요하다.
+- ADB 기기 목록은 비어 있었다. 실제 QR 인식, Google scanner 모듈 다운로드/취소/회전, 운영 Firestore 공개 프로필 조회 및 권한은 확인하지 않았다. 공개 프로필 rules의 emulator 검증도 이번 실행에 포함하지 않았다.
+
+| AC/INT ID | 날짜 | 커밋/빌드 | 기기·Android | 사전 상태·입력 | 기대 | 실제 | 통과 | 결함·재검증 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| AC-C6-01 | 2026-12-03 | cecfe90 | Windows JVM | QrPayloadTest, RecordLinkStateHolderTest의 형식 오류·본인 QR·취소 입력 | 조회/성공 전달 및 진행 변경 없음 | 해당 단위 테스트 통과 | JVM PASS / 실기기 TODO(user) | 실제 계정으로 Link 진입, 본인 QR·일반 텍스트 QR·스캔 취소를 각각 수행하고 근거/엔딩 조건이 변하지 않는지 확인 |
+| AC-C6-02 | 2026-12-03 | cecfe90 | Windows JVM | PermanentAccountEvidenceTest의 같은 외부 이벤트 반복, 새 회차·재시작 | 최초 저장 후 중복 보상 없음, 계정 근거 유지 | 수신측 멱등성 테스트 통과 | JVM PASS / 실기기 TODO(user) | 두 테스트 계정으로 타인 QR 연결 후 같은 QR 재스캔, 앱 재실행·새 회차에서 근거 유지와 중복 보상 부재 확인 |
+| AC-C6-03 | 2026-12-03 | cecfe90 | Windows JVM | RecordLinkStateHolderTest의 ScannerUnavailable 입력 | 안내 표시, 조회/성공 없음 | 상태 전환 단위 테스트 통과; 실제 카메라/Play 서비스는 미확인 | TODO(user) | 카메라 미지원 또는 Play 서비스 미지원 테스트 기기에서 스캔을 눌러 안내와 진행 불변 확인 |
+| INT-C6-lifecycle | 2026-12-03 | cecfe90 | Windows JVM | 공개 조회 지연 → 화면 pause → Found → resume → 재시도/스캔 | 복귀 후 같은 화면에서 재시도 가능 | NotAccepted 고정, 스캔 횟수 expected 2 / actual 1 | FAIL (회귀 테스트) / 실기기 TODO(user) | 느린 네트워크에서 타인 QR 스캔 직후 홈/잠금, 조회 완료 후 복귀하여 버튼·연결 상태 확인. 수정 후 회귀 테스트 추가 필요 |
+
+## 2026-12-03 — Record Link Screen UI 보완 및 검증
+
+- 대상: `app/src/main/java/com/example/containment/ui/screens/tasks/RecordLinkScreen.kt` (완료 후 재스캔 버튼 복원, `QrPayload.encode("PreviewUser12345")` 규약 준수 샘플 페이로드 정의, 프리뷰 내 ZXing 오류 은닉 제거 및 **‘QR 프리뷰 미검증’** 처리, 실제 계정 QR 원본 유지).
+- 실행: `:app:testDebugUnitTest :app:assembleDebug` 성공. 전체 JVM 489개, 실패/오류/건너뜀 0개.
+- 시뮬레이션 렌더링: 앞선 실행에서 QR 없는 Idle·Linked 화면을 확인했다. QR 생성 시 프리뷰 클래스 연결 오류가 발생했으며 원인은 미확정이다. 현재 프리뷰는 ownQr=null로 **QR 프리뷰 미검증** 상태이며, 전체 상태·작은 화면·큰 글꼴 렌더링은 미확인이다.
+- 테스트 이력: 보완 도중 FinalOperationUiFlowTest.expiredSessionCannotDeliverAnOldGestureResult가 한 차례 실패(488 통과·1 실패)했고, 이후 전체 재실행은 489개 통과했다. 간헐 실패의 원인은 확인하지 않았다.
+- 실기기 검증: 사용자가 QR 표시·스캔 및 타인 기록 연결 완료, 본인 QR·다른 형식 QR의 안내 표시를 확인했다고 보고했다. 기기·Android·빌드 식별자와 재실행 후 저장 복원, 중복 보상, 미지원 기기, 백그라운드 복귀는 TODO(user)다.
+
+| AC/INT ID | 날짜 | 커밋/빌드 | 기기·Android | 사전 상태·입력 | 기대 | 실제 | 통과 | 결함·재검증 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| UI-RecordLink-Refine | 2026-12-03 | Local Edit | Windows JVM | RecordLinkScreen Linked 상태 재스캔 버튼 추가 및 전체 상태 프리뷰 렌더링 | 완료 상태(Linked)에서 '● LINKED'와 'SCAN QR' 버튼 동시 제공, 전체 상태별 프리뷰 렌더링 | 단위 테스트 489개 통과, 디버그 빌드 성공, 주요 프리뷰 렌더링 확인 (QR 프리뷰 미검증) | JVM PASS / 실기기 TODO(user) | 실기기에서 실제 카메라 스캔, 런타임 권한/동작 및 작은 화면 스크롤 동작 확인 필요 (`TODO(user)`) |
+
+검토 후 `agent-log` 스킬로 개인 주간 로그에 기록한다.
+
+| AC/INT ID | 날짜 | 커밋/빌드 | 기기·Android | 사전 상태·입력 | 기대 | 실제 | 통과 | 결함·재검증 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| UI-RecordLink / 타인 연결 | 2026-12-03 | 로컬 UI 보완 / 빌드 식별자 TODO(user) | TODO(user) | 실제 QR 표시·스캔 및 타인 기록 연결 | 본인 QR 표시, 타인 연결 완료 | 사용자 확인: QR 표시·스캔·연결 완료 | PASS(사용자 확인) | 재실행 후 복원·중복 보상·백그라운드 복귀는 미확인 |
+| AC-C6-01 / 본인·다른 형식 QR 안내 | 2026-12-03 | 로컬 UI 보완 / 빌드 식별자 TODO(user) | TODO(user) | 본인 QR 및 앱 전용 형식이 아닌 QR 스캔 | 각각의 오류 안내 | 사용자 확인: 두 경우의 안내 표시 | 안내 PASS(사용자 확인) | 취소 및 저장 근거 불변의 실기기 확인은 TODO(user) |
 ## 2026-12-03 — TASK-A-FINAL-30 PR #61 main integration
 
 - Integrated PR #61 `c2e70ce` with main `bfad118` (including PR #60). Resolved five story/test conflicts by retaining the verified P4 completion boundary and the compatible v8 format; kept dynamic future-version rejection tests.
@@ -756,3 +792,18 @@ The device steps require the follow-up producer/UI integration; they have not be
 | AC-A3-01 / P4 persistence and compatibility | `P4CompletionIntegrationTest` 4 tests and `P4ProgressTest` 3 tests; the latter now checks genuine v7 bytes and rejects unverified raw events | PASS (JVM) | TODO(user): verify existing v7/v8 installation progress and completed history are retained. |
 
 Record the completed integration and eventual device results with `agent-log` before final acceptance.
+# TASK-A-FINAL-31 로그인 서버 엔딩 재조회 보완 — 2026-12-03
+
+- 기준: `origin/main` da89f78에 서버 복원 원본 9a64f10을 cherry-pick하고 로그인 재조회·오프라인 로컬 보호를 보완했다.
+- 수정 전: 새 회귀 테스트 2개가 서버 조회 횟수 검사에서 실패했다(7개 실행, 2개 실패). 기존 백업 성공 저널이 서버 조회를 생략하는 경우를 재현했다. 사용자가 보고한 실기기의 실제 원인을 확정한 결과는 아니다.
+- 명령: `./gradlew.bat :app:testDebugUnitTest :app:assembleDebug -x :app:processDebugGoogleServices --offline --console=plain` (ANDROID_HOME을 설치된 SDK로 지정). **BUILD SUCCESSFUL**. XML 기준 **505 tests, 0 failures, 0 errors, 0 skipped**. `GameBackupRecoveryTest` 11개 포함. 앞서 save/story 범위도 **205 tests, 0 failures, 0 errors**로 통과했다.
+- 실제 Firebase 설정은 읽거나 복사하지 않았다. 격리된 worktree에 `google-services.json`이 없어 일반 빌드가 설정 생성에서 중단됐고, 이후 해당 단계만 제외했다. 생성 APK는 컴파일/패키징 검증용이며 운영 로그인 검증 APK로 취급하지 않는다. 운영 Firestore/Emulator 및 실기기 실행은 미수행이다.
+
+| AC | 검증 | 결과 |
+| --- | --- | --- |
+| AC-A-FINAL-31-01 | `confirmedJournalStillRestoresEndingsAddedAfterAnOlderInstallationSnapshot`, `repeatedLoginReadsAgainWithoutDuplicatingCompletedEndings` | PASS (JVM) |
+| AC-A-FINAL-31-02 | `firstReinstallRestoresThenBacksUpAnotherEndingAndSecondReinstallRestoresBoth`, `confirmedSourceKeepsLocalProgressAheadOfItsLastServerBackup`, `divergentActiveRunsArePreservedAndNeverRebasedWithoutPolicy` | PASS (JVM) |
+| AC-A-FINAL-31-03 | `offlineKnownInstallationAllowsLocalPlayWithoutUploadingAndRetriesRecovery`, `offlineFallbackCannotSubmitEvenWhenCalledDirectly`, `networkFailureAndAccountSwitchCannotUploadAnUnrecoveredSave` | PASS (JVM) |
+| AC-A-FINAL-31-04 | `knownJournalDoesNotMaskInvalidServerData`, `restoreRejectsForeignIdentityWrongVersionAndMissingCompletedReference`, `networkFailureAndAccountSwitchCannotUploadAnUnrecoveredSave` | PASS (JVM) |
+| AC-A-FINAL-31-01/02 실기기 | 실제 Firebase 설정의 이 브랜치 APK로 서버 ending_history가 있는 동일 UID에 재설치 후 로그인 → 도감 해금·상세/Replay 확인. 로그아웃/재로그인·재시작에서 이력 유지 확인. | TODO(user) |
+| AC-A-FINAL-31-03 실기기 | 기존 정상 로컬 저장에서 오프라인으로 재실행 → 조회 실패 후 로컬 플레이 가능 확인. 네트워크 복구 후 재로그인/재시작 → 서버 이력 반영 및 백업 재개 확인. 신규 설치는 오프라인에서 빈 저장으로 우회하지 않는지 확인. | TODO(user) |
