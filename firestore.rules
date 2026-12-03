@@ -23,6 +23,22 @@ service cloud.firestore {
         && validProfile();
     }
 
+    match /public_profiles/{uid} {
+      function validPublicProfile() {
+        return request.resource.data.keys().hasAll(['user_id'])
+          && request.resource.data.keys().hasOnly(['user_id', 'display_name'])
+          && request.resource.data.user_id == uid
+          && (!('display_name' in request.resource.data)
+            || (request.resource.data.display_name is string && request.resource.data.display_name.size() <= 40));
+      }
+
+      allow get: if request.auth != null
+        && request.auth.token.firebase.sign_in_provider != 'anonymous';
+      allow create, update: if request.auth != null
+        && request.auth.uid == uid
+        && validPublicProfile();
+    }
+
     function aggregateCount(value) {
       return value is int && value >= 0;
     }
