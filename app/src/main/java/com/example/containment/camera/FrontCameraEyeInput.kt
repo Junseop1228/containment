@@ -89,6 +89,7 @@ fun FrontCameraEyeInput(
             return@DisposableEffect onDispose {}
         }
 
+        var disposed = false
         val executor = Executors.newSingleThreadExecutor()
         val analyzer = MlKitEyeAnalyzer { sample ->
             currentOnSample(sample)
@@ -102,6 +103,7 @@ fun FrontCameraEyeInput(
         val mainExecutor = ContextCompat.getMainExecutor(context)
 
         cameraProviderFuture.addListener({
+            if (disposed) return@addListener
             try {
                 val provider = cameraProviderFuture.get()
                 cameraProvider = provider
@@ -149,6 +151,7 @@ fun FrontCameraEyeInput(
         }, mainExecutor)
 
         onDispose {
+            disposed = true
             val provider = cameraProvider
             val analysis = boundImageAnalysis
             val preview = boundPreview
