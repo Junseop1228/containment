@@ -79,13 +79,9 @@ class ProgressStore(
                         }
                         progress.copy(p3Completed = true)
                     }
-                    PuzzleId.P4_VOICE -> {
-                        if (progress.p4Completed) return ProgressEventResult.IgnoredDuplicate
-                        if (!WipAccessRules.canAccessPuzzle(progress, event.puzzleId)) {
-                            return ProgressEventResult.Rejected(ProgressEventResult.Prerequisite.THIRD_RECORD_VIEWED)
-                        }
-                        progress.copy(p4Completed = true)
-                    }
+                    PuzzleId.P4_VOICE -> return ProgressEventResult.Rejected(
+                        ProgressEventResult.Prerequisite.VERIFIED_ANSWER_REQUIRED,
+                    )
                 }
 
                 is ProgressEvent.RecordViewed -> when (event.recordId) {

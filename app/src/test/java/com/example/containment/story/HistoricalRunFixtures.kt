@@ -11,7 +11,7 @@ internal object HistoricalRunFixtures {
         ),
     ))
 
-    /** No P4 facts; v7 ends before the v8 P4 list. */
+    /** No P4 facts; v7 ends before the empty v8 P4 list. */
     fun v7(progress: RunProgress): ByteArray {
         require(!progress.currentFacts.wip.progress.p4Completed)
         require(progress.completedRuns.values.none { it.facts.wip.progress.p4Completed })

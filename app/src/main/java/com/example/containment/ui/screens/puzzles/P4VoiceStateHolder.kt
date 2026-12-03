@@ -21,7 +21,7 @@ sealed interface P4VoiceUiState {
     data class NoMatch(val heard: String) : P4VoiceUiState
     data object NoSpeech : P4VoiceUiState
     data class Failed(val message: String) : P4VoiceUiState
-    data class Solved(val heard: String) : P4VoiceUiState
+    data class Solved(val match: P4AnswerResult.Match) : P4VoiceUiState
 }
 
 class P4VoiceStateHolder(
@@ -62,7 +62,7 @@ class P4VoiceStateHolder(
         when (result) {
             is SpeechRecognitionResult.Hypotheses -> {
                 when (val eval = judge.evaluate(result.texts)) {
-                    is P4AnswerResult.Match -> _state.value = P4VoiceUiState.Solved(eval.hypothesis)
+                    is P4AnswerResult.Match -> _state.value = P4VoiceUiState.Solved(eval)
                     is P4AnswerResult.Close -> _state.value = P4VoiceUiState.Close(eval.hypothesis)
                     is P4AnswerResult.NoMatch -> _state.value = P4VoiceUiState.NoMatch(eval.hypothesis)
                     is P4AnswerResult.Empty -> _state.value = P4VoiceUiState.NoSpeech
@@ -89,11 +89,11 @@ class P4VoiceStateHolder(
         }
     }
 
-    fun cancel() {
+    fun cancel(preserveSolved: Boolean = true) {
         listeningJob?.cancel()
         listeningJob = null
         recognizer.cancel()
-        if (_state.value !is P4VoiceUiState.Solved) {
+        if (!preserveSolved || _state.value !is P4VoiceUiState.Solved) {
             _state.value = P4VoiceUiState.Idle
         }
     }

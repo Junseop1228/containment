@@ -97,8 +97,8 @@ object RunProgressMapping {
             (MessageId.SECOND_UNKNOWN_MESSAGE in pending && !data.secondRecordViewed) ||
             (data.p3Completed && !data.secondRecordViewed) ||
             (data.thirdRecordViewed && !data.p3Completed) ||
-            (MessageId.THIRD_UNKNOWN_MESSAGE in pending && !data.thirdRecordViewed) ||
             (data.p4Completed && !data.thirdRecordViewed) ||
+            (MessageId.THIRD_UNKNOWN_MESSAGE in pending && !data.thirdRecordViewed) ||
             (data.evidence.requiredProgressCompleted && !data.firstRecordViewed)
         ) invalid(RunDataError.INVALID_PROGRESS)
         val facts = RunFacts(
@@ -107,8 +107,7 @@ object RunProgressMapping {
                 ProgressState(
                     data.tutorialCompleted, data.p1Completed, data.firstRecordViewed,
                     data.p2Completed, data.secondRecordViewed,
-                    data.p3Completed, data.thirdRecordViewed,
-                    data.p4Completed,
+                    data.p3Completed, data.thirdRecordViewed, data.p4Completed,
                 ),
                 pending,
             ),

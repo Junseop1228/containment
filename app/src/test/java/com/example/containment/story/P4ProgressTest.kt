@@ -47,13 +47,13 @@ class P4ProgressTest {
         val domain = RunProgressMapping.restore(v7Data)
         assertFalse(domain.currentFacts.wip.progress.p4Completed)
 
-        val encoded = RunProgressCodec.encode(domain)
+        val encoded = HistoricalRunFixtures.v7(domain)
         val decoded = RunProgressCodec.decode(encoded)
         assertFalse(decoded.currentFacts.wip.progress.p4Completed)
     }
 
     @Test
-    fun progressStoreP4EventPrerequisitesAndDuplicates() {
+    fun progressStoreRejectsUnverifiedP4EventsBeforeAndAfterPrerequisites() {
         val store = ProgressStore()
 
         // P4 event before third record viewed -> Rejected
@@ -61,7 +61,7 @@ class P4ProgressTest {
         val resultBefore = store.dispatch(p4Event)
         assertTrue(resultBefore is ProgressEventResult.Rejected)
         assertEquals(
-            ProgressEventResult.Prerequisite.THIRD_RECORD_VIEWED,
+            ProgressEventResult.Prerequisite.VERIFIED_ANSWER_REQUIRED,
             (resultBefore as ProgressEventResult.Rejected).missingPrerequisite
         )
 
@@ -74,13 +74,13 @@ class P4ProgressTest {
         store.dispatch(ProgressEvent.PuzzleSucceeded(PuzzleId.P3_DARKROOM))
         store.dispatch(ProgressEvent.RecordViewed(RecordId.THIRD_WORKSHOP_RECORD))
 
-        // After third record is viewed -> accepted
+        // A raw event still cannot replace the verified answer boundary.
         val resultAfter = store.dispatch(p4Event)
-        assertEquals(ProgressEventResult.Applied, resultAfter)
-        assertTrue(store.state.value.progress.p4Completed)
+        assertEquals(resultBefore, resultAfter)
+        assertFalse(store.state.value.progress.p4Completed)
 
-        // Second P4 event -> IgnoredDuplicate
+        // Repeating an unverified event must not complete the puzzle either.
         val resultDuplicate = store.dispatch(p4Event)
-        assertEquals(ProgressEventResult.IgnoredDuplicate, resultDuplicate)
+        assertEquals(resultBefore, resultDuplicate)
     }
 }

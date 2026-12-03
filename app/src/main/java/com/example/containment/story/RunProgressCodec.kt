@@ -63,9 +63,8 @@ object RunProgressCodec {
             // v7 tail: verified account evidence, independent of archived run facts.
             out.writeBoolean(data.accountEvidence.weatherClueOwned)
             out.writeBoolean(data.accountEvidence.otherRecordLinked)
-            // v8 tail: IDs whose run facts have p4Completed.
-            val p4Runs = listOfNotNull(data.activeRun?.takeIf { it.p4Completed }?.runId) +
-                data.completedRuns.filter { it.facts.p4Completed }.map { it.facts.runId }
+            // v8 tail: run IDs with a confirmed P4 answer.
+            val p4Runs = p3Runs.filter { it.p4Completed }.map { it.runId }
             out.items(p4Runs.sorted()) { text(it) }
         }
         return bytes.toByteArray()
@@ -108,14 +107,15 @@ object RunProgressCodec {
                 val accountEvidence = if (version >= 7) AccountEndingConditions(input.flag(), input.flag())
                     else AccountEndingConditions()
                 val p4Runs = if (version >= 8) input.items { text() } else emptyList()
-                if (p4Runs.distinct().size != p4Runs.size || p4Runs.any { it !in knownRuns }) malformed()
+                val p4ById = p4Runs.toSet()
+                if (p4ById.size != p4Runs.size || p4ById.any { it !in knownRuns }) malformed()
                 fun restored(data: StoredRunFacts) = data.copy(
                     introMessageRead = data.runId in readRuns,
                     p2Completed = p2ById[data.runId]?.first ?: false,
                     secondRecordViewed = p2ById[data.runId]?.second ?: false,
                     p3Completed = p3ById[data.runId]?.first ?: false,
                     thirdRecordViewed = p3ById[data.runId]?.second ?: false,
-                    p4Completed = data.runId in p4Runs,
+                    p4Completed = data.runId in p4ById,
                 )
                 if (input.available() != 0) malformed()
                 return RunProgressMapping.restore(

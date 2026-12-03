@@ -26,6 +26,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -41,13 +44,11 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.currentStateAsState
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.example.containment.story.ProgressEvent
-import com.example.containment.story.ProgressRepository
-import com.example.containment.story.PuzzleId
+import com.example.containment.save.AccountLocalSaves
+import com.example.containment.save.AccountSaveState
 import com.example.containment.ui.components.PuzzleFrame
-import com.example.containment.ui.screens.ProgressSaveError
-import com.example.containment.ui.screens.rememberProgressAction
 import com.example.containment.ui.theme.AlertRed
 import com.example.containment.ui.theme.BorderDark
 import com.example.containment.ui.theme.ContainmentTheme
@@ -59,18 +60,27 @@ import com.example.containment.ui.theme.TextPrimary
 
 @Composable
 fun P4PuzzleScreen(
-    repository: ProgressRepository?,
+    saves: AccountLocalSaves,
+    ready: AccountSaveState.Ready,
+    runId: String,
     onAbort: () -> Unit,
     onPuzzleSuccess: () -> Unit,
     viewModel: P4VoiceViewModel = viewModel()
 ) {
     val context = LocalContext.current
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val progressAction = rememberProgressAction(
-        repository,
-        ProgressEvent.PuzzleSucceeded(PuzzleId.P4_VOICE),
-        onSaved = onPuzzleSuccess
-    )
+    val completion = remember(viewModel, saves, ready, runId) { viewModel.completionFor(saves, ready, runId) }
+    val completionState by completion.state.collectAsStateWithLifecycle()
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val lifecycleState by lifecycleOwner.lifecycle.currentStateAsState()
+    var delivered by remember(completion) { mutableStateOf(false) }
+    var startAfterPermission by remember(completion) { mutableStateOf(false) }
+
+    fun startListening() {
+        if (lifecycleOwner.lifecycle.currentState == Lifecycle.State.RESUMED && completion.beginAttempt()) {
+            viewModel.stateHolder.startListening(true)
+        }
+    }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -79,40 +89,78 @@ fun P4PuzzleScreen(
         val shouldShowRationale = activity?.let {
             ActivityCompat.shouldShowRequestPermissionRationale(it, Manifest.permission.RECORD_AUDIO)
         } ?: true
-        viewModel.stateHolder.onPermissionResult(isGranted, shouldShowRationale)
+        if (isGranted) startAfterPermission = true
+        else viewModel.stateHolder.onPermissionResult(false, shouldShowRationale)
+    }
+
+    LaunchedEffect(startAfterPermission, lifecycleState) {
+        if (startAfterPermission && lifecycleState == Lifecycle.State.RESUMED) {
+            startAfterPermission = false
+            startListening()
+        }
     }
 
     LaunchedEffect(state) {
         val currentState = state
         if (currentState is P4VoiceUiState.Solved) {
-            progressAction.submit()
+            completion.submit(currentState.match)
         }
     }
 
-    val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner) {
+    LaunchedEffect(completion, lifecycleState) {
+        if (lifecycleState == Lifecycle.State.RESUMED) completion.refreshSaved()
+    }
+    LaunchedEffect(completionState, lifecycleState) {
+        if (!delivered && completionState is P4CompletionUiState.Saved &&
+            lifecycleOwner.lifecycle.currentState == Lifecycle.State.RESUMED
+        ) {
+            delivered = true
+            onPuzzleSuccess()
+        }
+    }
+
+    DisposableEffect(lifecycleOwner, completion, viewModel) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_PAUSE) {
-                viewModel.stateHolder.cancel()
+                completion.pause()
+                viewModel.stateHolder.cancel(preserveSolved = false)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
+            completion.pause()
+            viewModel.stateHolder.cancel(preserveSolved = false)
             lifecycleOwner.lifecycle.removeObserver(observer)
         }
     }
 
     P4PuzzleContent(
         state = state,
-        saveError = { ProgressSaveError(progressAction) },
-        onAbort = onAbort,
+        saveError = {
+            when (val saving = completionState) {
+                P4CompletionUiState.Saving -> Text("Saving voice restoration…", color = TextMuted)
+                is P4CompletionUiState.Failed -> {
+                    Text(saving.message, color = AlertRed)
+                    if (completion.canRetrySave) {
+                        Button(onClick = completion::retry) { Text("Retry Save") }
+                    }
+                }
+                else -> Unit
+            }
+        },
+        canSpeak = completionState !is P4CompletionUiState.Saving && completionState !is P4CompletionUiState.Saved,
+        onAbort = {
+            completion.pause()
+            viewModel.stateHolder.cancel(preserveSolved = false)
+            onAbort()
+        },
         onSpeakClicked = {
             val hasPermission = ContextCompat.checkSelfPermission(
                 context, Manifest.permission.RECORD_AUDIO
             ) == PackageManager.PERMISSION_GRANTED
 
             if (hasPermission) {
-                viewModel.stateHolder.startListening(true)
+                startListening()
             } else {
                 permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
             }
@@ -135,7 +183,8 @@ private fun P4PuzzleContent(
     saveError: @Composable () -> Unit,
     onAbort: () -> Unit,
     onSpeakClicked: () -> Unit,
-    onOpenSettingsClicked: () -> Unit
+    onOpenSettingsClicked: () -> Unit,
+    canSpeak: Boolean = true,
 ) {
     PuzzleFrame(
         title = "VOICE RESTORATION",
@@ -204,7 +253,7 @@ private fun P4PuzzleContent(
                     Text("OPEN SETTINGS", fontWeight = FontWeight.Bold, color = DarkBackground)
                 }
             } else {
-                val isButtonEnabled = state !is P4VoiceUiState.Listening && state !is P4VoiceUiState.Solved
+                val isButtonEnabled = canSpeak && state !is P4VoiceUiState.Listening && state !is P4VoiceUiState.Solved
                 Button(
                     onClick = onSpeakClicked,
                     enabled = isButtonEnabled,

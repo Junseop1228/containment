@@ -6,8 +6,11 @@ import androidx.datastore.preferences.core.byteArrayPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.example.containment.judge.OptionalTaskEvent
+import com.example.containment.judge.P4AnswerJudge
+import com.example.containment.judge.P4AnswerResult
 import com.example.containment.story.AccountEndingConditions
 import com.example.containment.story.ConfirmAccountEvidence
+import com.example.containment.story.ConfirmP4Completion
 import com.example.containment.story.CurrentRun
 import com.example.containment.story.DataStoreProgressStorage
 import com.example.containment.story.DialogueAccess
@@ -20,12 +23,15 @@ import com.example.containment.story.LocalRunOwner
 import com.example.containment.story.MessageId
 import com.example.containment.story.ProgressRepository
 import com.example.containment.story.ProgressStorageConflictException
+import com.example.containment.story.PuzzleId
 import com.example.containment.story.RunCommand
 import com.example.containment.story.RunCommandRejection
 import com.example.containment.story.RunCommandResult
 import com.example.containment.story.RunProgressCodec
+import com.example.containment.story.SaveStatus
 import com.example.containment.story.SpecialChoice
 import com.example.containment.story.VerifiedRunCondition
+import com.example.containment.story.WipAccessRules
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
@@ -60,6 +66,13 @@ class OptionalRunTaskRequest internal constructor(
     internal val ready: AccountSaveState.Ready,
     internal val runId: String,
     internal val task: OptionalRunTask,
+)
+
+/** One listening attempt's account, run, and independently invalidated screen token. */
+class P4CompletionRequest internal constructor(
+    internal val ready: AccountSaveState.Ready,
+    internal val runId: String,
+    internal val entryActive: StateFlow<Boolean>,
 )
 
 /** Retain this request with the physical operation and any retry. */
@@ -242,6 +255,37 @@ class AccountLocalSaves(
         command: RunCommand.Special,
     ): RunCommandResult = mutex.withLock {
         executeForCurrentRun(ready, command)
+    }
+
+    /** Bind before listening, using an entry token which is permanently false after exit or pause. */
+    fun beginP4Completion(
+        ready: AccountSaveState.Ready,
+        runId: String,
+        entryActive: StateFlow<Boolean>,
+    ): P4CompletionRequest? {
+        if (!entryActive.value || !isCurrent(ready)) return null
+        val repository = ready.repository
+        val facts = (repository.runProgress.value?.current as? CurrentRun.Active)?.facts ?: return null
+        if (facts.runId != runId || repository.initializationState.value !is InitializationState.Ready ||
+            repository.pendingSave.value != null || repository.saveStatus.value !is SaveStatus.Saved ||
+            !WipAccessRules.canAccessPuzzle(facts.wip.progress, PuzzleId.P4_VOICE)
+        ) return null
+        return P4CompletionRequest(ready, runId, entryActive)
+    }
+
+    /** No transcript is persisted. Retry a failed write with the same request and match. */
+    suspend fun confirmP4Completion(
+        request: P4CompletionRequest,
+        result: P4AnswerResult,
+    ): RunCommandResult = mutex.withLock {
+        val inactive = RunCommandResult.Rejected(RunCommandRejection.NOT_INITIALIZED)
+        fun entryIsCurrent() = request.entryActive.value && isCurrent(request.ready)
+        if (!entryIsCurrent()) return@withLock inactive
+        if (result !is P4AnswerResult.Match ||
+            P4AnswerJudge().evaluate(listOf(result.hypothesis)) !is P4AnswerResult.Match
+        ) return@withLock RunCommandResult.Rejected(RunCommandRejection.INVALID_REQUEST)
+        val committed = executeForCurrentRun(request.ready, ConfirmP4Completion(request.runId), ::entryIsCurrent)
+        if (entryIsCurrent()) committed else inactive
     }
 
     /** Binds an optional task to the exact Ready session and active run that started it. */

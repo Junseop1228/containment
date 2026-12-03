@@ -1,6 +1,8 @@
 package com.example.containment.ui
 
 import com.example.containment.speech.SpeechRecognitionResult
+import com.example.containment.judge.P4AnswerJudge
+import com.example.containment.judge.P4AnswerResult
 import com.example.containment.speech.SpeechRecognizerPort
 import com.example.containment.ui.screens.puzzles.P4VoiceStateHolder
 import com.example.containment.ui.screens.puzzles.P4VoiceUiState
@@ -12,6 +14,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class P4VoiceStateHolderTest {
+
+    private fun solved() = P4VoiceUiState.Solved(
+        P4AnswerJudge().evaluate(listOf("remember our days")) as P4AnswerResult.Match,
+    )
 
     private class FakeSpeechRecognizer : SpeechRecognizerPort {
         var resultToReturn: SpeechRecognitionResult = SpeechRecognitionResult.NoSpeech
@@ -54,7 +60,7 @@ class P4VoiceStateHolderTest {
         stateHolder.startListening(hasPermission = true)
         yield()
 
-        assertEquals(P4VoiceUiState.Solved("remember our days"), stateHolder.state.value)
+        assertEquals(solved(), stateHolder.state.value)
         assertEquals(1, fakeRecognizer.callCount)
 
         // Second call while Solved should be ignored
@@ -62,7 +68,7 @@ class P4VoiceStateHolderTest {
         stateHolder.startListening(hasPermission = true)
         yield()
 
-        assertEquals(P4VoiceUiState.Solved("remember our days"), stateHolder.state.value)
+        assertEquals(solved(), stateHolder.state.value)
         assertEquals(1, fakeRecognizer.callCount)
     }
 
@@ -106,7 +112,7 @@ class P4VoiceStateHolderTest {
         fakeRecognizer.resultToReturn = SpeechRecognitionResult.Hypotheses(listOf("remember our days"))
         stateHolder.startListening(hasPermission = true)
         yield()
-        assertEquals(P4VoiceUiState.Solved("remember our days"), stateHolder.state.value)
+        assertEquals(solved(), stateHolder.state.value)
     }
 
     @Test
@@ -150,6 +156,6 @@ class P4VoiceStateHolderTest {
         // Granted
         stateHolder.onPermissionResult(granted = true, shouldShowRationale = false)
         yield()
-        assertEquals(P4VoiceUiState.Solved("remember our days"), stateHolder.state.value)
+        assertEquals(solved(), stateHolder.state.value)
     }
 }

@@ -948,7 +948,9 @@ private fun ActualNavHost(
                 WipAccessRules.canAccessPuzzle(snapshot.progress, PuzzleId.P4_VOICE)
             if (canAccess) {
                 P4PuzzleScreen(
-                    repository = repository,
+                    saves = saves,
+                    ready = ready,
+                    runId = screenRunId,
                     onAbort = {
                         safeNavigate {
                             navController.popBackStack()

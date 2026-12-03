@@ -21,5 +21,6 @@ sealed interface ProgressEventResult {
         RUN_COMPLETED,
         PENDING_SAVE,
         STORAGE_VALIDATION,
+        VERIFIED_ANSWER_REQUIRED,
     }
 }
