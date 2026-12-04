@@ -929,3 +929,17 @@ main의 저장 코드·코덱·writer는 유지한다. 진단/호환 수정은 �
 - 기기 실행: `:app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.example.containment.navigation.EndingResultNavigationTest --no-configuration-cache --console=plain` → **BUILD SUCCESSFUL**. 연결된 **SM-S908N / Android 16**의 XML 결과 **1 test / 0 failures / 0 errors / 0 skipped**. 테스트 한 개 안에서 모든 EndingId와 기존 로비 유무 두 경우를 순회했다. 계정/게임 세이브를 사용하거나 변경하지 않는 Navigation 통합 검증이다.
 - 첫 기기 실행 시도는 offline 캐시에 UTP gradle-work-action이 없어 테스트 시작 전에 실패했다. 실행 도구를 내려받고 configuration cache 없이 재실행한 결과가 위 PASS다. 프로젝트 의존성 선언이나 빌드 설정은 수정하지 않았다.
 - 실제 새 완료 화면에서의 버튼 터치, 통계 오류 화면에서의 버튼 터치 및 실제 게임 완주는 미수행이며 표의 TODO(user)를 유지한다. `git diff --check` 통과.
+
+## 2026-12-04 — TASK-B2-04/B2-05 P4 완료 Lottie 교체
+
+- 사용자 요청: 완료 화면의 Canvas 대신 Lottie 제작·교체. 기존 디자인 작업을 보존하고 파형 영역만 전용 p4_voice_restored.json으로 교체했다. 30fps/3초, 외부 이미지·폰트 없는 38개 벡터 레이어다. 36개 막대와 주사선이 정돈되며 63프레임부터 안정된다. 생성기는 scripts/generate-p4-restored-lottie.py다.
+- P4ResultScreen: RESUMED에서 1회 재생, 일시정지 후 이어 재생, 완료 후 최종 프레임 유지. 모션 비활성·Preview는 최종 프레임을 사용하고 에셋 로딩/실패 중에는 정적 SIGNAL RESTORED 표시. 기존 RETURN HOME 문구와 onClose는 유지하며 애니메이션 콜백으로 저장·이동·완료를 하지 않는다. Navigation·story·save 및 기존 다른 UI 변경은 수정하지 않았다.
+- 실행: `:app:testDebugUnitTest :app:assembleDebug --offline --console=plain` → BUILD SUCCESSFUL (33s). JVM 564 tests / 0 failures / 0 errors / 0 skipped. 신규 P4ResultAnimationTest는 실제 에셋의 3초 길이, 외부 에셋 부재, 36개 막대의 변화·최종 표시·안정 프레임을 검증한다. Android Lottie 렌더링의 시각 검증을 대신하지 않는다.
+- 실기기 TODO(user): P4 완료 화면에서 3초 1회 재생 후 마지막 파형 유지, 홈/잠금 후 복귀 시 재시작 없이 이어 재생, 모션 배율 0에서 정적 최종 파형, RETURN HOME 즉시 사용 및 기존 이동 확인. 실제 기기 설치·재생·청취는 이번 작업에서 수행하지 않았다. 검토 후 agent-log로 기록한다.
+
+## 2026-12-04 — TASK-B3-07 엔딩 통계 중심 표시
+
+- 사용자 요청: 서술은 Replay로 볼 수 있으므로 엔딩 화면은 통계 중심으로 구성하고 참고 이미지처럼 숫자를 강조. 최초 EndingResultScreen은 서술 진행 없이 통계·기존 이동 버튼을 표시한다. EndingDetailScreen의 중복 서술 카드를 제거하고 기존 REPLAY ENDING에서 서술 연출을 유지한다.
+- 공통 EndingStatsCard는 비율 숫자를 밝고 굵은 SansSerif로, % 단위와 설명을 작게 표시한다. 도달 인원은 두 번째 크기로 표시하며 엔딩 색상·비율 막대·전체 발견 수 설명을 사용한다. 좁은 화면에서 비율 헤드라인을 맞추고 큰 글꼴 Preview를 추가했다. 실제 통계 state·분모·조회·재시도·이동 콜백은 유지했다. 0명/0%로 오류·빈 상태를 대체하지 않는다.
+- 최종 실행: `:app:testDebugUnitTest :app:assembleDebug --offline --console=plain` → BUILD SUCCESSFUL (40s). JVM 564 tests / 0 failures / 0 errors / 0 skipped. `git diff --check` 통과. 이전 단위 테스트는 실제 화면의 글꼴·배치·터치를 검증하지 않는다.
+- 실기기 TODO(user): 모든 엔딩의 최초 결과·도감 상세에서 통계 강조, 좁은 화면·큰 글꼴의 숫자/단위 줄바꿈, Loading/빈 상태/오류 및 Retry, Replay 문단·Skip·상세 복귀, 도감/로비 이동 확인. 이번 작업에서 설치·화면 렌더링·버튼 터치는 수행하지 않았다. 기존 P4 Lottie 및 다른 화면의 미커밋 변경은 보존했다. 검토 후 agent-log로 기록한다.

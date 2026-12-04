@@ -21,16 +21,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -62,11 +59,10 @@ import com.example.containment.story.RunFacts
 import com.example.containment.ui.ending.EndingArtworkView
 import com.example.containment.ui.ending.EndingCatalog
 import com.example.containment.ui.ending.EndingStatsCalculator
+import com.example.containment.ui.ending.EndingStatsCard
 import com.example.containment.ui.ending.EndingStatsState
 import com.example.containment.ui.theme.BorderDark
 import com.example.containment.ui.theme.ContainmentTheme
-import com.example.containment.ui.theme.CyanAccent
-import com.example.containment.ui.theme.PanelBackground
 import com.example.containment.ui.theme.TextMuted
 import com.example.containment.ui.theme.TextPrimary
 import kotlinx.coroutines.launch
@@ -97,7 +93,7 @@ fun EndingResultScreen(
 
     val sessionKey = remember(endingId, isReplay) { "${endingId.name}_$isReplay" }
     var paragraphIndex by rememberSaveable(sessionKey) { mutableIntStateOf(0) }
-    var presentationFinished by rememberSaveable(sessionKey) { mutableStateOf(false) }
+    var presentationFinished by rememberSaveable(sessionKey) { mutableStateOf(!isReplay) }
     var isParagraphFading by remember { mutableStateOf(true) }
 
     val fadeAlpha = remember { Animatable(0f) }
@@ -234,81 +230,85 @@ fun EndingResultScreen(
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        // Central Interactive Narrative Card
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(theme.cardBackground, shape = RoundedCornerShape(16.dp))
-                .border(1.5.dp, theme.primaryColor.copy(alpha = 0.8f), shape = RoundedCornerShape(16.dp))
-                .padding(20.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Text(
-                text = "NARRATIVE OUTCOME",
-                color = theme.primaryColor,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Bold,
-                fontSize = 11.sp,
-                letterSpacing = 1.5.sp
-            )
-            Spacer(modifier = Modifier.height(12.dp))
-
-            if (!presentationFinished) {
-                // Interactive paragraph presentation mode
-                val currentText = paragraphs.getOrElse(paragraphIndex) { "" }
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .alpha(fadeAlpha.value)
-                        .semantics {
-                            contentDescription = "Paragraph ${paragraphIndex + 1} of ${paragraphs.size}: $currentText"
-                        }
-                ) {
-                    Text(
-                        text = currentText,
-                        color = TextPrimary,
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 14.sp,
-                        lineHeight = 20.sp,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                val tapPromptText = when {
-                    isParagraphFading -> "[ TAP TO REVEAL FULLY ]"
-                    paragraphIndex < paragraphs.lastIndex -> "[ TAP FOR NEXT PARAGRAPH ]"
-                    else -> "[ TAP TO COMPLETE ]"
-                }
-
+        // Narrative is reserved for the existing Replay presentation.
+        if (isReplay) {
+            // Central Interactive Narrative Card
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(theme.cardBackground, shape = RoundedCornerShape(16.dp))
+                    .border(1.5.dp, theme.primaryColor.copy(alpha = 0.8f), shape = RoundedCornerShape(16.dp))
+                    .padding(20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
                 Text(
-                    text = tapPromptText,
+                    text = "NARRATIVE OUTCOME",
                     color = theme.primaryColor,
                     fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
                     fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold
+                    letterSpacing = 1.5.sp
                 )
-            } else {
-                // Full narrative view when presentation is finished or skipped
-                Text(
-                    text = definition.fullNarrative,
-                    color = TextPrimary,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 13.sp,
-                    lineHeight = 19.sp,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.semantics {
-                        contentDescription = "Full narrative for ${definition.title}"
+                Spacer(modifier = Modifier.height(12.dp))
+
+                if (!presentationFinished) {
+                    // Interactive paragraph presentation mode
+                    val currentText = paragraphs.getOrElse(paragraphIndex) { "" }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .alpha(fadeAlpha.value)
+                            .semantics {
+                                contentDescription = "Paragraph ${paragraphIndex + 1} of ${paragraphs.size}: $currentText"
+                            }
+                    ) {
+                        Text(
+                            text = currentText,
+                            color = TextPrimary,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 14.sp,
+                            lineHeight = 20.sp,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
-                )
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    val tapPromptText = when {
+                        isParagraphFading -> "[ TAP TO REVEAL FULLY ]"
+                        paragraphIndex < paragraphs.lastIndex -> "[ TAP FOR NEXT PARAGRAPH ]"
+                        else -> "[ TAP TO COMPLETE ]"
+                    }
+
+                    Text(
+                        text = tapPromptText,
+                        color = theme.primaryColor,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                } else {
+                    // Full narrative view when presentation is finished or skipped
+                    Text(
+                        text = definition.fullNarrative,
+                        color = TextPrimary,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 13.sp,
+                        lineHeight = 19.sp,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.semantics {
+                            contentDescription = "Full narrative for ${definition.title}"
+                        }
+                    )
+                }
             }
+
+            Spacer(modifier = Modifier.height(20.dp))
+
         }
 
-        Spacer(modifier = Modifier.height(20.dp))
-
-        // Post-presentation Content (Stats & Action Buttons)
+        // First completion shows statistics immediately; Replay retains paragraph presentation.
         AnimatedVisibility(
             visible = presentationFinished,
             enter = fadeIn() + slideInVertically { it / 2 }
@@ -317,6 +317,14 @@ fun EndingResultScreen(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
+                EndingStatsCard(
+                    state = statsState,
+                    accent = theme.primaryColor,
+                    onRetry = onRetryStats,
+                )
+
+                Spacer(modifier = Modifier.height(20.dp))
+
                 completedRun?.let { run ->
                     Text(
                         text = "Trust ${run.score.trust}  ·  Control ${run.score.control}",
@@ -326,113 +334,6 @@ fun EndingResultScreen(
                     )
                     Spacer(modifier = Modifier.height(16.dp))
                 }
-
-                // Statistics Card
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(PanelBackground, shape = RoundedCornerShape(12.dp))
-                        .border(1.dp, BorderDark, shape = RoundedCornerShape(12.dp))
-                        .padding(16.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(
-                        text = "GLOBAL DISCOVERY STATS",
-                        color = TextMuted,
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.sp
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    when (statsState) {
-                        is EndingStatsState.Unconnected -> {
-                            Text(
-                                text = "Statistics offline (Development mode)",
-                                color = TextMuted,
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 12.sp,
-                                textAlign = TextAlign.Center
-                            )
-                        }
-                        is EndingStatsState.Loading -> {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                CircularProgressIndicator(
-                                    color = CyanAccent,
-                                    strokeWidth = 2.dp,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = "Retrieving statistics...",
-                                    color = TextMuted,
-                                    fontFamily = FontFamily.Monospace,
-                                    fontSize = 12.sp
-                                )
-                            }
-                        }
-                        is EndingStatsState.Success -> {
-                            Text(
-                                text = statsState.formattedPlayerCount(),
-                                color = TextPrimary,
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 14.sp
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = statsState.formattedPercentage(),
-                                color = theme.primaryColor,
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 12.sp
-                            )
-                        }
-                        is EndingStatsState.NoDiscoveries -> {
-                            Text(
-                                text = "No ending discovery statistics collected yet.",
-                                color = TextMuted,
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 12.sp,
-                                textAlign = TextAlign.Center
-                            )
-                        }
-                        is EndingStatsState.Unavailable -> {
-                            Text(
-                                text = "Ending statistics are not yet available.",
-                                color = TextMuted,
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 12.sp,
-                                textAlign = TextAlign.Center
-                            )
-                        }
-                        is EndingStatsState.Error -> {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(
-                                    text = "Unable to load statistics",
-                                    color = TextMuted,
-                                    fontFamily = FontFamily.Monospace,
-                                    fontSize = 12.sp,
-                                    textAlign = TextAlign.Center
-                                )
-                                if (onRetryStats != null) {
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    TextButton(onClick = onRetryStats) {
-                                        Text(
-                                            text = "[ RETRY ]",
-                                            color = theme.primaryColor,
-                                            fontFamily = FontFamily.Monospace,
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(20.dp))
 
                 // Action Buttons
                 Column(

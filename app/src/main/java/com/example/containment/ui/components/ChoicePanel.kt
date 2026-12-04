@@ -7,10 +7,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,7 +28,6 @@ import com.example.containment.ui.theme.ContainmentTheme
 import com.example.containment.ui.theme.CyanAccent
 import com.example.containment.ui.theme.DarkBackground
 import com.example.containment.ui.theme.PanelBackground
-import com.example.containment.ui.theme.TextMuted
 import com.example.containment.ui.theme.TextPrimary
 
 @Composable
@@ -68,18 +65,11 @@ fun ChoicePanel(
                 fontSize = 11.sp,
                 letterSpacing = 1.sp
             )
-            Text(
-                text = "IN-GAME INPUT",
-                color = TextMuted,
-                fontFamily = FontFamily.Monospace,
-                fontSize = 10.sp
-            )
         }
 
         ChoiceId.entries.forEach { choiceId ->
             val text = choices[choiceId].orEmpty()
             ChoiceOptionButton(
-                choiceId = choiceId,
                 text = text,
                 onClick = { onChoiceSelected(choiceId) },
                 enabled = enabled
@@ -90,7 +80,6 @@ fun ChoicePanel(
 
 @Composable
 private fun ChoiceOptionButton(
-    choiceId: ChoiceId,
     text: String,
     onClick: () -> Unit,
     enabled: Boolean
@@ -112,34 +101,19 @@ private fun ChoiceOptionButton(
             .clickable(enabled = enabled, onClick = onClick)
             .semantics {
                 role = Role.Button
-                contentDescription = "Option ${choiceId.name}: $text"
+                contentDescription = text
             }
             .padding(horizontal = 14.dp, vertical = 12.dp)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = "[${choiceId.name}]",
-                color = CyanAccent.copy(alpha = alpha),
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Bold,
-                fontSize = 14.sp
-            )
-
-            Spacer(modifier = Modifier.width(12.dp))
-
-            Text(
-                text = text,
-                color = TextPrimary.copy(alpha = alpha),
-                fontFamily = FontFamily.SansSerif,
-                fontSize = 14.sp,
-                lineHeight = 20.sp,
-                softWrap = true,
-                modifier = Modifier.weight(1f)
-            )
-        }
+        Text(
+            text = text,
+            color = TextPrimary.copy(alpha = alpha),
+            fontFamily = FontFamily.SansSerif,
+            fontSize = 14.sp,
+            lineHeight = 20.sp,
+            softWrap = true,
+            modifier = Modifier.fillMaxWidth()
+        )
     }
 }
 

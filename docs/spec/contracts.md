@@ -43,7 +43,7 @@
 - 정상 Lottie 로딩 중에는 행동 버튼을 표시하지 않는다. 연출 실패 또는 시스템 애니메이션 비활성 상태는 정적 최종 화면으로 대체하고 플레이어의 별도 행동 선택을 기다린다.
 
 - 경로 생성 헬퍼는 `Routes.messagesDetail(conversationId)`, `recorderDetail(recordingId)`, `galleryDetail(photoId)`, `recordDetail(recordId)`, `endingResult(runId)`, `endingDetail(endingId)`다. 결과 헬퍼는 run ID를 URI 인코딩한다. 작전의 방향은 요청 객체에 있다.
-- QR 스캔 경로는 현재 Navigation에 등록되지 않았다. P4는 `Routes.PUZZLE_P4`(`puzzle/p4`)로 등록되었고, `CR-9093-C` 기록 상세의 "Restore Voice Fragment" 버튼으로 진입한다. 접근 조건은 `WipAccessRules.canAccessP4(facts)`(세 번째 기록 열람 저장 및 D4 선택 확정)다. UNKNOWN 대화방에도 같은 진입 버튼을 제공한다. 위치 화면 진입점은 홈 화면 Maps 아이콘으로 확정되었으며, 저장이 준비·확정된 활성 회차에서 홈 화면이 RESUMED일 때 별도 퍼즐 해금 조건 없이 이동할 수 있다.
+- QR 스캔 경로는 현재 Navigation에 등록되지 않았다. P4는 `Routes.PUZZLE_P4`(`puzzle/p4`)로 등록되었고, UNKNOWN 대화방의 "RESTORE VOICE FRAGMENT" 버튼으로 진입한다. 접근 조건은 `WipAccessRules.canAccessP4(facts)`(세 번째 기록 열람 저장 및 D4 선택 확정)다. 기록 상세에는 P4 진입 버튼을 제공하지 않는다. 위치 화면 진입점은 홈 화면 Maps 아이콘으로 확정되었으며, 저장이 준비·확정된 활성 회차에서 홈 화면이 RESUMED일 때 별도 퍼즐 해금 조건 없이 이동할 수 있다.
 
 ### 1.2 뒤로가기, 진입 목적 구분 및 게임 속 홈 이동 규칙 (Backstack & App Entry Rules)
 - **메시지 앱 진입 목적 및 경로 구분**:
@@ -518,7 +518,7 @@ A군 Repository는 PR #33의 `2a87cce` 규칙을 사용한다. 아래 조건은 
 
 - B군은 확정 진행을 `DialogueAccessRules.status`로 표시한다. 운영 선택은 `MessagesScreen` → `ChatChoiceStateHolder.selectChoice` → `AccountLocalSaves.dialogueStatus` / `submitDialogueChoice(ready, RunCommand.Choose(runId, dialogueId, choiceId))`를 사용한다. 저장소는 현재 계정의 활성 회차, 선행 조건, 확정된 선택을 재검사한다. 동일 선택은 중복으로 처리하고 다른 선택으로 변경할 수 없다. 실패한 선택은 동일 명령으로 재시도한다. 확정된 선택과 후속 응답은 확정 저장에서 표시하며 Trust·Control은 `ChatChoiceRecord`와 `ChatScoreRules`에서 산출한다.
 - 튜토리얼 완료 저장 후 HOME으로 이동한다. 도입 UNKNOWN 읽음이 확정되면 P1을 열 수 있다. P1 성공 후 `CR-9092-B`, P2 성공 후 Recorder의 `rec_01`, P3 성공 후 `CR-9093-C`의 본문이 화면에 실제 표시되고 RESUMED 프레임을 지난 시점에 `AccountLocalSaves.confirmDisplayedRecord(ready, runId, RecordViewed(...), entryActive)`로 열람을 저장한다. 홈 복귀나 확인 버튼을 기다리지 않는다. 저장 실패에서는 알림을 생성하지 않고 동일 사건으로 재시도한다. 녹음의 재생 완료는 열람 조건이 아니다.
-- D4 선택 확정 뒤 `WipAccessRules.canAccessP4(facts)`로 P4를 연다. 세 번째 기록과 UNKNOWN 대화방의 Restore Voice Fragment 진입점은 같은 조건을 사용하며, `beginP4Completion` 및 Repository의 `ConfirmP4Completion`도 재검사한다. 기존 `P4AnswerResult.Match` 검증·음성 인식 기준은 변경하지 않는다.
+- D4 선택 확정 뒤 `WipAccessRules.canAccessP4(facts)`로 P4를 연다. UNKNOWN 대화방의 RESTORE VOICE FRAGMENT 버튼만 진입점으로 제공하며, `beginP4Completion` 및 Repository의 `ConfirmP4Completion`도 재검사한다. 기존 `P4AnswerResult.Match` 검증·음성 인식 기준은 변경하지 않는다.
 - P4 완료를 저장한 뒤 `puzzle/p4/result`로 이동한다. 결과 화면은 기존 `JudgeConfig.P4_ANSWER_PHRASE`를 복원 문구로 표시하며 새 음성·서사를 합성하지 않는다. 결과 화면 및 UNKNOWN의 복원 문구는 기존 P4 완료 상태에서 표시하며 결과 열람·추가 메시지 ID를 저장하지 않는다. D5는 D4와 P4 완료 저장으로 해금한다. 완료된 P4에 다시 진입하면 재인식 대신 결과를 연다.
 - 기존 닫기·홈 버튼은 화면 이동만 담당한다. 기록 열람 사실의 저장과 메시지 본문 읽음은 별개다. 원시 `PuzzleSucceeded(P4_VOICE)`나 애니메이션으로 P4를 완료할 수 없다.
 - 도입 본문 표시 확인은 `ConfirmIntroMessageRead`를 사용한다. 후속 본문 확인의 기존 `acknowledgeMessage`는 워커에서 현재 Ready 계정을 검사한다. 확정 ACK 호출부는 원래 Ready·run ID·표시한 큐 첫 메시지 ID를 `AccountLocalSaves.confirmDisplayedMessage(ready, runId, messageId, entryActive)`에 전달한다. `entryActive`는 UI가 갱신하는 `StateFlow<Boolean>`이며, 화면 이탈·일시정지 시 해당 표시 세대 값을 false로 무효화한다. 재진입 시 이전 토큰을 다시 활성화하지 않는다. 워커에서는 Navigation·Compose 상태를 직접 읽지 않는다.

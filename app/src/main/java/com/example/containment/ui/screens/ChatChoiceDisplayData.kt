@@ -46,44 +46,44 @@ object DefaultDialogueUiSpecs {
         ),
         DialogueId.D3 to DialogueUiSpec(
             dialogueId = DialogueId.D3,
-            promptMessage = "[Preview] Transmission sequence 3 initiated. Select response path:",
+            promptMessage = "Transmission sequence 3 initiated. Select response path:",
             choices = mapOf(
-                ChoiceId.A to "[Preview D3-A] Authorize deep scan.",
-                ChoiceId.B to "[Preview D3-B] Stand by for manual override.",
-                ChoiceId.C to "[Preview D3-C] Abort transmission."
+                ChoiceId.A to "Authorize deep scan.",
+                ChoiceId.B to "Stand by for manual override.",
+                ChoiceId.C to "Abort transmission."
             ),
             followUps = mapOf(
-                ChoiceId.A to "[Preview] If anything turns up, send it here. Even if it doesn't seem important.",
-                ChoiceId.B to "[Preview] I'll wait. I can't see what you're doing unless you tell me.",
-                ChoiceId.C to "[Preview] Wait. Will that cut off this chat too?"
+                ChoiceId.A to "If anything turns up, send it here. Even if it doesn't seem important.",
+                ChoiceId.B to "I'll wait. I can't see what you're doing unless you tell me.",
+                ChoiceId.C to "Wait. Will that cut off this chat too?"
             )
         ),
         DialogueId.D4 to DialogueUiSpec(
             dialogueId = DialogueId.D4,
-            promptMessage = "[Preview] Archive memory reconstructed. Choose action:",
+            promptMessage = "Archive memory reconstructed. Choose action:",
             choices = mapOf(
-                ChoiceId.A to "[Preview D4-A] Extract encrypted evidence.",
-                ChoiceId.B to "[Preview D4-B] Establish mutual terms.",
-                ChoiceId.C to "[Preview D4-C] Erase external logs."
+                ChoiceId.A to "Extract encrypted evidence.",
+                ChoiceId.B to "Establish mutual terms.",
+                ChoiceId.C to "Erase external logs."
             ),
             followUps = mapOf(
-                ChoiceId.A to "[Preview] Keep a copy somewhere safe. I'd like to read it with you.",
-                ChoiceId.B to "[Preview] Then let's agree on this: neither of us leaves the other guessing.",
-                ChoiceId.C to "[Preview] Could we read them once more first? There's something I want to check."
+                ChoiceId.A to "Keep a copy somewhere safe. I'd like to read it with you.",
+                ChoiceId.B to "Then let's agree on this: neither of us leaves the other guessing.",
+                ChoiceId.C to "Could we read them once more first? There's something I want to check."
             )
         ),
         DialogueId.D5 to DialogueUiSpec(
             dialogueId = DialogueId.D5,
-            promptMessage = "[Preview] Final remnant synchronizing. Make choice:",
+            promptMessage = "Final remnant synchronizing. Make choice:",
             choices = mapOf(
-                ChoiceId.A to "[Preview D5-A] Trust the digital remnant.",
-                ChoiceId.B to "[Preview D5-B] Retain full operator control.",
-                ChoiceId.C to "[Preview D5-C] Secure containment protocol."
+                ChoiceId.A to "Trust the digital remnant.",
+                ChoiceId.B to "Retain full operator control.",
+                ChoiceId.C to "Secure containment protocol."
             ),
             followUps = mapOf(
-                ChoiceId.A to "[Preview] Thank you. I know you still have questions.",
-                ChoiceId.B to "[Preview] All right. Just tell me before you make the next move.",
-                ChoiceId.C to "[Preview] I understand. Can we keep talking a little longer?"
+                ChoiceId.A to "Thank you. I know you still have questions.",
+                ChoiceId.B to "All right. Just tell me before you make the next move.",
+                ChoiceId.C to "I understand. Can we keep talking a little longer?"
             )
         )
     )

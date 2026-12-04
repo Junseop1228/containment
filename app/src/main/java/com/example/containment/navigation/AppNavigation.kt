@@ -1286,30 +1286,12 @@ private fun ActualNavHost(
             if (isCurrentGameplaySession(screenRunId) &&
                 canAccess && (recordId == "CR-9092-B" || recordId == "CR-9093-C")
             ) {
-                val onRestoreVoice: (() -> Unit)? = if (recordId == "CR-9093-C") {
-                    {
-                        val progress = committedGameplayRun(screenRunId)?.currentFacts?.wip?.progress
-                        val recordWasSaved = progress?.thirdRecordViewed == true
-                        val facts = committedGameplayRun(screenRunId)?.currentFacts
-                        if (isCurrentGameplayEntry(backStackEntry, screenRunId) && recordWasSaved &&
-                            facts?.let(WipAccessRules::canAccessP4) == true) {
-                            safeNavigate {
-                                navController.navigate(Routes.PUZZLE_P4) {
-                                    popUpTo(Routes.HOME) { inclusive = false }
-                                }
-                            }
-                        }
-                    }
-                } else null
-
                 RecordDetailScreen(
                     repository = repository,
                     recordId = recordId,
                     saves = saves,
                     ready = ready,
                     runId = screenRunId,
-                    canRestoreVoice = committedGameplayRun(screenRunId)?.currentFacts?.let(WipAccessRules::canAccessP4) == true,
-                    onRestoreVoice = onRestoreVoice,
                     onClose = {
                         val progress = committedGameplayRun(screenRunId)?.currentFacts?.wip?.progress
                         val recordWasSaved = if (recordId == "CR-9093-C") {

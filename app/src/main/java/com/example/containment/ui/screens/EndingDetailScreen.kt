@@ -2,10 +2,8 @@ package com.example.containment.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,19 +11,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,12 +39,10 @@ import com.example.containment.story.EndingId
 import com.example.containment.ui.ending.EndingArtworkView
 import com.example.containment.ui.ending.EndingCatalog
 import com.example.containment.ui.ending.EndingStatsCalculator
+import com.example.containment.ui.ending.EndingStatsCard
 import com.example.containment.ui.ending.EndingStatsState
 import com.example.containment.ui.theme.BorderDark
 import com.example.containment.ui.theme.ContainmentTheme
-import com.example.containment.ui.theme.CyanAccent
-import com.example.containment.ui.theme.DarkBackground
-import com.example.containment.ui.theme.PanelBackground
 import com.example.containment.ui.theme.TextMuted
 import com.example.containment.ui.theme.TextPrimary
 
@@ -144,140 +136,11 @@ fun EndingDetailScreen(
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        // Central Narrative Card
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(theme.cardBackground, shape = RoundedCornerShape(16.dp))
-                .border(1.5.dp, theme.primaryColor.copy(alpha = 0.8f), shape = RoundedCornerShape(16.dp))
-                .padding(20.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Text(
-                text = "NARRATIVE RECORD",
-                color = theme.primaryColor,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Bold,
-                fontSize = 11.sp,
-                letterSpacing = 1.5.sp
-            )
-            Spacer(modifier = Modifier.height(12.dp))
-            Text(
-                text = definition.fullNarrative,
-                color = TextPrimary,
-                fontFamily = FontFamily.Monospace,
-                fontSize = 13.sp,
-                lineHeight = 19.sp,
-                textAlign = TextAlign.Center
-            )
-        }
-
-        Spacer(modifier = Modifier.height(20.dp))
-
-        // Statistics Card
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(PanelBackground, shape = RoundedCornerShape(12.dp))
-                .border(1.dp, BorderDark, shape = RoundedCornerShape(12.dp))
-                .padding(16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Text(
-                text = "GLOBAL DISCOVERY STATS",
-                color = TextMuted,
-                fontFamily = FontFamily.Monospace,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.sp
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-
-            when (statsState) {
-                is EndingStatsState.Unconnected -> {
-                    Text(
-                        text = "Statistics offline (Development mode)",
-                        color = TextMuted,
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 12.sp,
-                        textAlign = TextAlign.Center
-                    )
-                }
-                is EndingStatsState.Loading -> {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        CircularProgressIndicator(
-                            color = CyanAccent,
-                            strokeWidth = 2.dp,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "Retrieving statistics...",
-                            color = TextMuted,
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 12.sp
-                        )
-                    }
-                }
-                is EndingStatsState.Success -> {
-                    Text(
-                        text = statsState.formattedPlayerCount(),
-                        color = TextPrimary,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = statsState.formattedPercentage(),
-                        color = theme.primaryColor,
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 12.sp
-                    )
-                }
-                is EndingStatsState.NoDiscoveries -> {
-                    Text(
-                        text = "No ending discovery statistics collected yet.",
-                        color = TextMuted,
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 12.sp,
-                        textAlign = TextAlign.Center
-                    )
-                }
-                is EndingStatsState.Unavailable -> {
-                    Text(
-                        text = "Ending statistics are not yet available.",
-                        color = TextMuted,
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 12.sp,
-                        textAlign = TextAlign.Center
-                    )
-                }
-                is EndingStatsState.Error -> {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = "Unable to load statistics",
-                            color = TextMuted,
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 12.sp,
-                            textAlign = TextAlign.Center
-                        )
-                        if (onRetryStats != null) {
-                            Spacer(modifier = Modifier.height(8.dp))
-                            TextButton(onClick = onRetryStats) {
-                                Text(
-                                    text = "[ RETRY ]",
-                                    color = theme.primaryColor,
-                                    fontFamily = FontFamily.Monospace,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
+        EndingStatsCard(
+            state = statsState,
+            accent = theme.primaryColor,
+            onRetry = onRetryStats,
+        )
 
         Spacer(modifier = Modifier.height(24.dp))
 
