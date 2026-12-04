@@ -929,3 +929,20 @@ main의 저장 코드·코덱·writer는 유지한다. 진단/호환 수정은 �
 - 기기 실행: `:app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.example.containment.navigation.EndingResultNavigationTest --no-configuration-cache --console=plain` → **BUILD SUCCESSFUL**. 연결된 **SM-S908N / Android 16**의 XML 결과 **1 test / 0 failures / 0 errors / 0 skipped**. 테스트 한 개 안에서 모든 EndingId와 기존 로비 유무 두 경우를 순회했다. 계정/게임 세이브를 사용하거나 변경하지 않는 Navigation 통합 검증이다.
 - 첫 기기 실행 시도는 offline 캐시에 UTP gradle-work-action이 없어 테스트 시작 전에 실패했다. 실행 도구를 내려받고 configuration cache 없이 재실행한 결과가 위 PASS다. 프로젝트 의존성 선언이나 빌드 설정은 수정하지 않았다.
 - 실제 새 완료 화면에서의 버튼 터치, 통계 오류 화면에서의 버튼 터치 및 실제 게임 완주는 미수행이며 표의 TODO(user)를 유지한다. `git diff --check` 통과.
+
+
+## 2026-12-04 — TASK-A-FINAL-31 오래된 활성 회차와 서버 완료 이력 충돌 수정
+
+- 증상: 로그인 직후 Continue 대신 Retry와 `This account already has a local save. Both saves were preserved.` 표시. 사용자 재설치 후에도 반복됐다.
+- 읽기 전용 진단: 로컬 계정 소유권 일치, 로컬 v8, 확인된 동일 백업 출처였다. 로컬 revision 21 / 완료 이력 0, 서버 revision 179 / 완료 이력 6으로 차이가 있었고 로컬 활성 회차가 서버 완료 이력에 이미 존재했다. 실제 서버 조회와 순수 merge 비교에서 `ProgressStorageConflictException`을 확인했다. 개인 식별자·인증 값은 출력하지 않았다. Android 자동 복원은 가능한 유입 경로이며 직접 확정한 원인은 아니다.
+- 수정: 동일 출처의 완료 기록이 로컬 선택·특별 선택·최종 방향·확정 진행을 포함하고 발견 이력·규칙 버전도 일치할 때만 서버의 현재 회차와 Start receipt를 함께 선택한다. 서버보다 앞선 로컬 진행 및 모순된 선택·진행은 계속 보존한다. 로컬 v8·백업 스키마·writer·digest는 변경하지 않았다.
+- 최종 재현 fixture에서 수정 전 `oldSnapshotAdvancesPastItsCompletedRunWithoutDuplicatingHistory`가 Conflict로 실패했고, 모순된 선택의 보존 테스트는 통과했다. 수정 후 `:app:testDebugUnitTest :app:assembleDebug --offline --console=plain` → **BUILD SUCCESSFUL**, **565 tests / 0 failures / 0 errors / 0 skipped**. 초기 fixture 보정 중 중복 Tutorial 이벤트 기대값 및 빈 저장 경로를 바로잡았다.
+- 임시 기기 진단은 원본 게임 저장·서버를 읽기만 했다. 수정 후 복사본 Ready 검증용 추가 실행은 Firebase 로그인 세션 부재로 시작 단계에서 실패해 복사본 검증 PASS로 기록하지 않는다. 이후 사용자가 수정 APK에서 같은 계정에 로그인해 완료된 회차 및 New Game 안내가 정상 표시됨을 확인했다. 임시 진단 테스트 소스는 제거했다. 게임 저장 파일 삭제·서버 필드 편집·새 저장 형식 추가는 수행하지 않았다.
+
+| AC | 검증 | 결과 |
+| --- | --- | --- |
+| AC-A-FINAL-31-02 오래된 완료 조상 복원 | oldSnapshotAdvancesPastItsCompletedRunWithoutDuplicatingHistory: 서버가 해당 회차 완료 상태인 경우와 이후 활성 회차인 경우, 재로그인·재시작 및 이력 보존 | PASS (JVM) |
+| AC-A-FINAL-31-02 충돌 데이터 보존 | oldSnapshotWithConflictingChoiceCannotDiscardItsLocalBranch 및 기존 divergentActiveRunsArePreservedAndNeverRebasedWithoutPolicy | PASS (JVM): 로컬의 다른 선택과 원격 원본 유지 |
+| AC-A-FINAL-31-02 실제 로그인 | 수정 APK로 같은 계정 로그인 | 사용자 확인 PASS: 완료된 회차로 인식하고 New Game 안내 표시 |
+| AC-A-FINAL-31-01/03/04 회귀 | 기존 GameBackupRecoveryTest·백업·codec 및 전체 565개 단위 테스트 | PASS (JVM). 이번 수정 후 실제 네트워크 장애·다른 계정 전환 검사는 미수행 |
+| 완료 복원 이후 도감·New Game | 도감의 기존 6개 회차 기반 발견 상태 확인 → New Game → 새 진행 저장 → 재로그인 | TODO(user): 아직 사용자 확인 없음 |

@@ -99,7 +99,13 @@ internal fun mergeRecoveredBackup(
         local.accountEvidence.weatherClueOwned || server.accountEvidence.weatherClueOwned,
         local.accountEvidence.otherRecordLinked || server.accountEvidence.otherRecordLinked,
     )
-    val selected = if (pristine) server.current else local.current
+    // Android can restore an old installation after this run was completed on the server.
+    // Keep genuinely newer local play, but do not reopen a verified completed ancestor.
+    val completedAncestor = retainLocalCurrent && localData.activeRun?.let { active ->
+        archivedRemote[active.runId]?.facts?.let(active::isPrefixOf) == true
+    } == true
+    val useServerCurrent = pristine || completedAncestor
+    val selected = if (useServerCurrent) server.current else local.current
     val current = if (selected is CurrentRun.Active) {
         val facts = selected.facts
         if (facts.runId in archive) throw ProgressStorageConflictException()
@@ -109,8 +115,24 @@ internal fun mergeRecoveredBackup(
         )))
     } else selected
     return RunProgress(local.owner, current, archive, local.revision,
-        if (pristine) server.lastStart else local.lastStart, evidence)
+        if (useServerCurrent) server.lastStart else local.lastStart, evidence)
 }
+
+/** Queue acknowledgements are presentation state; confirmed choices and progress cannot regress. */
+private fun StoredRunFacts.isPrefixOf(completed: StoredRunFacts): Boolean =
+    runId == completed.runId && scoreRulesVersion == completed.scoreRulesVersion &&
+        endingRulesVersion == completed.endingRulesVersion &&
+        discoveredAtStart.toSet() == completed.discoveredAtStart.toSet() &&
+        completed.choices.containsAll(choices) && completed.specialChoices.containsAll(specialChoices) &&
+        (finalChoice == null || finalChoice == completed.finalChoice) &&
+        confirmedFlags().zip(completed.confirmedFlags()).all { (before, after) -> !before || after }
+
+private fun StoredRunFacts.confirmedFlags(): List<Boolean> = listOf(
+    tutorialCompleted, introMessageRead, p1Completed, firstRecordViewed,
+    p2Completed, secondRecordViewed, p3Completed, thirdRecordViewed, p4Completed,
+    evidence.weatherClue, evidence.otherRecordLinked, evidence.locationTaskCompleted,
+    evidence.requiredProgressCompleted, evidence.finalOperationCompleted,
+)
 
 internal fun RunProgress.backupSnapshot(ownerId: String, revision: Long): RunProgress =
     RunProgress(LocalRunOwner(ownerId), current, completedRuns, revision, lastStart, accountEvidence)

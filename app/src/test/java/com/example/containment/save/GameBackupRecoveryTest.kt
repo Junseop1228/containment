@@ -311,6 +311,76 @@ class GameBackupRecoveryTest {
         }
     }
 
+    @Test
+    fun oldSnapshotAdvancesPastItsCompletedRunWithoutDuplicatingHistory() = runBlocking {
+        for (startNext in listOf(false, true)) {
+            val (stale, remote, completedId) = staleSnapshotWithLaterCompletion(startNext)
+            val expected = remote.data.getValue(account.uid)
+            withAccount(stale, remote) { saves, ready ->
+                val restored = ready.repository.restoreCommittedRun()
+                assertEquals(setOf(completedId), restored.completedRuns.keys)
+                assertEquals(!startNext, restored.current is CurrentRun.Completed)
+                if (startNext) assertTrue(restored.currentFacts.runId != completedId)
+                val revision = restored.revision
+                saves.select(account)
+                assertEquals(revision, ready.repository.restoreCommittedRun().revision)
+            }
+            withAccount(stale, remote) { _, ready ->
+                assertEquals(setOf(completedId), ready.repository.restoreCommittedRun().completedRuns.keys)
+            }
+            assertEquals(expected.history, remote.data.getValue(account.uid).history)
+        }
+    }
+
+    @Test
+    fun oldSnapshotWithConflictingChoiceCannotDiscardItsLocalBranch() = runBlocking {
+        val (stale, remote, completedId) = staleSnapshotWithLaterCompletion(true)
+        withManualBackup(stale, remote) { _, ready, _ ->
+            val repo = ready.repository
+            repo.dispatch(completedId, ProgressEvent.TutorialCompleted)
+            repo.execute(RunCommand.ConfirmIntroMessageRead(completedId))
+            assertTrue(repo.execute(RunCommand.Choose(completedId,
+                com.example.containment.story.DialogueId.D1, com.example.containment.story.ChoiceId.C)) is RunCommandResult.Committed)
+        }
+        val before = remote.data.getValue(account.uid)
+        val saves = AccountLocalSaves(stale, { account.uid }, remote)
+        try {
+            saves.select(account)
+            assertEquals(AccountSaveState.Conflict, saves.state.value)
+            assertEquals(before, remote.data.getValue(account.uid))
+        } finally { saves.close() }
+        withManualBackup(stale, remote) { _, ready, _ ->
+            assertEquals(com.example.containment.story.ChoiceId.C,
+                ready.repository.restoreCommittedRun().currentFacts.record.choices[com.example.containment.story.DialogueId.D1])
+        }
+    }
+
+    private suspend fun staleSnapshotWithLaterCompletion(startNext: Boolean): Triple<File, Server, String> {
+        val remote = Server()
+        val directory = folder.newFolder()
+        val stale = folder.newFolder()
+        val runId = withManualBackup(directory, remote) { _, ready, backup ->
+            val id = ready.repository.restoreCommittedRun().currentFacts.runId
+            assertEquals(BackupSyncResult.CONFIRMED, backup.syncOnce())
+            id
+        }
+        check(directory.copyRecursively(stale, overwrite = true))
+        withManualBackup(stale, remote) { _, ready, _ ->
+            assertEquals(com.example.containment.story.ProgressEventResult.Applied,
+                ready.repository.dispatch(runId, ProgressEvent.TutorialCompleted))
+        }
+        withManualBackup(directory, remote) { saves, ready, backup ->
+            assertEquals(runId, finish(saves, ready, FinalChoice.RESET))
+            assertEquals(BackupSyncResult.CONFIRMED, backup.syncOnce())
+            if (startNext) {
+                assertTrue(ready.repository.execute(RunCommand.Start("after-completion", runId, "next-run")) is RunCommandResult.Committed)
+                ready.repository.dispatch("next-run", ProgressEvent.TutorialCompleted)
+                assertEquals(BackupSyncResult.CONFIRMED, backup.syncOnce())
+            }
+        }
+        return Triple(stale, remote, runId)
+    }
+
     private suspend fun finish(saves: AccountLocalSaves, ready: AccountSaveState.Ready, choice: FinalChoice): String {
         val repo = ready.repository
         val runId = repo.restoreCommittedRun().currentFacts.runId
