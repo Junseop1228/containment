@@ -929,3 +929,11 @@ main의 저장 코드·코덱·writer는 유지한다. 진단/호환 수정은 �
 - 기기 실행: `:app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.example.containment.navigation.EndingResultNavigationTest --no-configuration-cache --console=plain` → **BUILD SUCCESSFUL**. 연결된 **SM-S908N / Android 16**의 XML 결과 **1 test / 0 failures / 0 errors / 0 skipped**. 테스트 한 개 안에서 모든 EndingId와 기존 로비 유무 두 경우를 순회했다. 계정/게임 세이브를 사용하거나 변경하지 않는 Navigation 통합 검증이다.
 - 첫 기기 실행 시도는 offline 캐시에 UTP gradle-work-action이 없어 테스트 시작 전에 실패했다. 실행 도구를 내려받고 configuration cache 없이 재실행한 결과가 위 PASS다. 프로젝트 의존성 선언이나 빌드 설정은 수정하지 않았다.
 - 실제 새 완료 화면에서의 버튼 터치, 통계 오류 화면에서의 버튼 터치 및 실제 게임 완주는 미수행이며 표의 TODO(user)를 유지한다. `git diff --check` 통과.
+
+## 2026-12-04 — TASK-B2-04/B2-05 P4 완료 Lottie 교체
+
+- 사용자 요청: 완료 화면의 Canvas 대신 Lottie 제작·교체. 기존 디자인 작업을 보존하고 파형 영역만 전용 p4_voice_restored.json으로 교체했다. 30fps/3초, 외부 이미지·폰트 없는 38개 벡터 레이어다. 36개 막대와 주사선이 정돈되며 63프레임부터 안정된다. 생성기는 scripts/generate-p4-restored-lottie.py다.
+- P4ResultScreen: RESUMED에서 1회 재생, 일시정지 후 이어 재생, 완료 후 최종 프레임 유지. 모션 비활성·Preview는 최종 프레임을 사용하고 에셋 로딩/실패 중에는 정적 SIGNAL RESTORED 표시. 기존 RETURN HOME 문구와 onClose는 유지하며 애니메이션 콜백으로 저장·이동·완료를 하지 않는다. Navigation·story·save 및 기존 다른 UI 변경은 수정하지 않았다.
+- 실행: `:app:testDebugUnitTest :app:assembleDebug --offline --console=plain` → BUILD SUCCESSFUL (33s). JVM 564 tests / 0 failures / 0 errors / 0 skipped. 신규 P4ResultAnimationTest는 실제 에셋의 3초 길이, 외부 에셋 부재, 36개 막대의 변화·최종 표시·안정 프레임을 검증한다. Android Lottie 렌더링의 시각 검증을 대신하지 않는다.
+- 실기기 TODO(user): P4 완료 화면에서 3초 1회 재생 후 마지막 파형 유지, 홈/잠금 후 복귀 시 재시작 없이 이어 재생, 모션 배율 0에서 정적 최종 파형, RETURN HOME 즉시 사용 및 기존 이동 확인. 실제 기기 설치·재생·청취는 이번 작업에서 수행하지 않았다. 검토 후 agent-log로 기록한다.
+
