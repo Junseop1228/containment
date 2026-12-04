@@ -269,9 +269,15 @@ class ProgressRepository(
         return dispatch(captured ?: "", event)
     }
 
-    suspend fun dispatch(expectedRunId: String, event: ProgressEvent): ProgressEventResult = serial {
+    suspend fun dispatch(expectedRunId: String, event: ProgressEvent): ProgressEventResult =
+        dispatchForCurrentRun(expectedRunId, event) { true }
+
+    internal suspend fun dispatchForCurrentRun(
+        expectedRunId: String, event: ProgressEvent, isCurrent: () -> Boolean,
+    ): ProgressEventResult = serial {
         fun rejected(reason: ProgressEventResult.Prerequisite) = ProgressEventResult.Rejected(reason)
-        if (!reconcile() || !ready()) return@serial rejected(ProgressEventResult.Prerequisite.NOT_INITIALIZED)
+        if (!isCurrent() || !reconcile() || !ready() || !isCurrent())
+            return@serial rejected(ProgressEventResult.Prerequisite.NOT_INITIALIZED)
         val before = mutableRun.value!!
         if (before.currentFacts.runId != expectedRunId) return@serial rejected(ProgressEventResult.Prerequisite.WRONG_RUN)
         val request = WipRequest(expectedRunId, event)
@@ -424,7 +430,7 @@ class ProgressRepository(
         when (command) {
             is ConfirmP4Completion -> {
                 val progress = facts.wip.progress
-                if (!WipAccessRules.canAccessPuzzle(progress, PuzzleId.P4_VOICE)) {
+                if (!WipAccessRules.canAccessP4(facts)) {
                     return reject(RunCommandRejection.PREREQUISITES)
                 }
                 if (progress.p4Completed) return RunCommandResult.Committed(before, duplicate = true)

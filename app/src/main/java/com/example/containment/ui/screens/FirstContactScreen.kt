@@ -85,70 +85,7 @@ fun FirstContactScreen(
             onOpenFinalChoice = onOpenFinalChoice,
         )
 
-        // Notification Overlay on top of actual Game Home
-        AnimatedVisibility(
-            visible = showNotification,
-            enter = slideInVertically(initialOffsetY = { -it }),
-            exit = slideOutVertically(targetOffsetY = { -it }),
-            modifier = Modifier
-                .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.statusBars)
-                .padding(horizontal = 16.dp, vertical = 8.dp)
-                .align(Alignment.TopCenter)
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(PanelBackground, shape = RoundedCornerShape(20.dp))
-                    .border(1.dp, BorderDark, shape = RoundedCornerShape(20.dp))
-                    .clickable { onOpenNotification() }
-                    .padding(16.dp)
-            ) {
-                // Notification Header Row
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .size(8.dp)
-                                .background(AlertRed, shape = CircleShape)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "Messages",
-                            color = CyanAccent,
-                            fontFamily = FontFamily.SansSerif,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 12.sp
-                        )
-                    }
-                    TextButton(onClick = onDismissNotification) {
-                        Text(text = "Dismiss", color = TextMuted, fontSize = 11.sp)
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                // Notification Sender & Preview
-                Text(
-                    text = "UNKNOWN",
-                    color = TextPrimary,
-                    fontFamily = FontFamily.SansSerif,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 14.sp
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = notificationPreview,
-                    color = TextMuted,
-                    fontFamily = FontFamily.SansSerif,
-                    fontSize = 13.sp
-                )
-            }
-        }
+        MessageNotificationBanner(showNotification, notificationPreview, onDismissNotification, onOpenNotification)
     }
 }
 

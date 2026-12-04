@@ -6,6 +6,7 @@ enum class DialogueLockReason {
     D2_UNCONFIRMED, P2_INCOMPLETE, SECOND_RECORD_UNCONFIRMED,
     D3_UNCONFIRMED, P3_INCOMPLETE, THIRD_RECORD_UNCONFIRMED,
     D4_UNCONFIRMED, RUN_COMPLETED,
+    P4_INCOMPLETE,
 }
 
 sealed interface DialogueAccess {
@@ -50,6 +51,7 @@ object DialogueAccessRules {
             }
             DialogueId.D5 -> when {
                 DialogueId.D4 !in facts.record.choices -> locked(DialogueLockReason.D4_UNCONFIRMED)
+                !wip.p4Completed -> locked(DialogueLockReason.P4_INCOMPLETE)
                 else -> DialogueAccess.Available
             }
         }

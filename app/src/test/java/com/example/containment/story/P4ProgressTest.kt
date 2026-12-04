@@ -33,7 +33,7 @@ class P4ProgressTest {
         val decoded = RunProgressCodec.decode(encoded)
 
         assertTrue(decoded.currentFacts.wip.progress.p4Completed)
-        assertEquals(storedData, RunProgressMapping.store(decoded))
+        assertEquals(storedData.copy(schemaVersion = RunProgressData.SCHEMA_VERSION), RunProgressMapping.store(decoded))
     }
 
     @Test

@@ -46,7 +46,7 @@ class P4CompletionIntegrationTest {
             val repo = ready.repository
             val runId = repo.restoreCommittedRun().currentFacts.runId
             assertNull(saves.beginP4Completion(ready, runId, MutableStateFlow(true)))
-            repo.playThroughRequiredRecordsAndChoices(runId)
+            repo.playThroughRequiredRecordsAndChoices(runId, stopBeforeP4 = true)
             val request = saves.request(ready, runId)
             val before = repo.restoreCommittedRun()
 
@@ -84,7 +84,7 @@ class P4CompletionIntegrationTest {
         try {
             val ready = saves.ready(alice)
             val runId = ready.repository.restoreCommittedRun().currentFacts.runId
-            ready.repository.playThroughRequiredRecordsAndChoices(runId)
+            ready.repository.playThroughRequiredRecordsAndChoices(runId, stopBeforeP4 = true)
             val entry = MutableStateFlow(true)
             val exited = checkNotNull(saves.beginP4Completion(ready, runId, entry))
             val oldRun = saves.request(ready, runId)
@@ -95,7 +95,7 @@ class P4CompletionIntegrationTest {
             assertTrue(ready.repository.execute(RunCommand.Start("start-p4", runId, "next")) is RunCommandResult.Committed)
             assertEquals(RunCommandResult.Rejected(RunCommandRejection.WRONG_RUN),
                 saves.confirmP4Completion(oldRun, correct))
-            ready.repository.playThroughRequiredRecordsAndChoices("next")
+            ready.repository.playThroughRequiredRecordsAndChoices("next", stopBeforeP4 = true)
             val previousAccount = saves.request(ready, "next")
             val other = saves.ready(bob)
             assertEquals(inactive, saves.confirmP4Completion(previousAccount, correct))
@@ -124,7 +124,7 @@ class P4CompletionIntegrationTest {
             val ready = saves.ready(alice)
             val repo = ready.repository
             val runId = repo.restoreCommittedRun().currentFacts.runId
-            repo.playThroughRequiredRecordsAndChoices(runId)
+            repo.playThroughRequiredRecordsAndChoices(runId, stopBeforeP4 = true)
             val request = saves.request(ready, runId)
             val before = repo.committedRevision.value
             failNext.set(true)
@@ -148,12 +148,11 @@ class P4CompletionIntegrationTest {
             val ready = saves.ready(alice)
             val repo = ready.repository
             runId = repo.restoreCommittedRun().currentFacts.runId
-            repo.playThroughRequiredRecordsAndChoices(runId)
+            repo.playThroughRequiredRecordsAndChoices(runId, stopBeforeP4 = true)
             val weather = checkNotNull(saves.beginOptionalTask(ready, OptionalRunTask.WEATHER))
             assertTrue(saves.confirmOptionalTask(weather) is RunCommandResult.Committed)
             val before = repo.restoreCommittedRun()
-            val wireV8WithoutP4 = RunProgressCodec.encode(before)
-            val wireV7 = wireV8WithoutP4.copyOf(wireV8WithoutP4.size - 4).also { it[7] = 7 }
+            val wireV7 = com.example.containment.story.HistoricalRunFixtures.v7(before)
             val legacy = RunProgressCodec.decode(wireV7)
             assertEquals(RunProgressMapping.store(before), RunProgressMapping.store(legacy))
             assertFalse(legacy.currentFacts.wip.progress.p4Completed)
@@ -167,6 +166,8 @@ class P4CompletionIntegrationTest {
             val current = GameBackupPayload(source, repo.restoreCommittedRun()).current
             assertEquals(7L, current["local_schema_version"])
             assertEquals(true, (current["active_facts"] as Map<*, *>)["p4_completed"])
+            assertTrue(repo.execute(RunCommand.Choose(runId, com.example.containment.story.DialogueId.D5,
+                com.example.containment.story.ChoiceId.A)) is RunCommandResult.Committed)
             assertTrue(repo.execute(RunCommand.ConfirmCondition(runId, VerifiedRunCondition.REQUIRED_PROGRESS))
                 is RunCommandResult.Committed)
             assertTrue(repo.execute(RunCommand.SelectFinal(runId, FinalChoice.RESET)) is RunCommandResult.Committed)

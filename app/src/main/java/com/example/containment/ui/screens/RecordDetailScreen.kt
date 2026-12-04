@@ -6,6 +6,10 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import com.example.containment.save.AccountLocalSaves
+import com.example.containment.save.AccountSaveState
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -21,6 +25,9 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import com.example.containment.ui.screens.recordBodyVisibility
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -52,16 +59,15 @@ fun RecordDetailScreen(
     repository: ProgressRepository?,
     recordId: String = "CR-9092-B",
     onRestoreVoice: (() -> Unit)? = null,
-    onClose: () -> Unit
+    onClose: () -> Unit,
+    saves: AccountLocalSaves? = null,
+    ready: AccountSaveState.Ready? = null,
+    runId: String = repository?.runProgress?.value?.currentFacts?.runId.orEmpty(),
+    canRestoreVoice: Boolean = false,
 ) {
-    val scope = rememberCoroutineScope()
-    var openVoiceAfterSave by rememberSaveable { mutableStateOf(false) }
+    val bodyVisible = remember { mutableStateOf(false) }
     val recordTarget = if (recordId == "CR-9093-C") RecordId.THIRD_WORKSHOP_RECORD else RecordId.FIRST_WORKSHOP_RECORD
-    val progressAction = rememberProgressAction(
-        repository,
-        ProgressEvent.RecordViewed(recordTarget),
-        onSaved = { if (openVoiceAfterSave) onRestoreVoice?.invoke() else onClose() }
-    )
+    val progressAction = rememberDisplayedRecord(repository, runId, ProgressEvent.RecordViewed(recordTarget), saves, ready, enabled = bodyVisible.value)
     val status by progressAction.status.collectAsState()
 
     Column(
@@ -70,6 +76,7 @@ fun RecordDetailScreen(
             .background(DarkBackground)
             .windowInsetsPadding(WindowInsets.statusBars)
             .navigationBarsPadding()
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.SpaceBetween
@@ -106,6 +113,7 @@ fun RecordDetailScreen(
                     .padding(20.dp)
             ) {
                 Text(
+                    modifier = recordBodyVisibility(bodyVisible),
                     text = if (recordId == "CR-9093-C") "Memory fragment synchronization complete in sector 07." else "Containment breach detected in secure sector 07.",
                     color = TextPrimary,
                     fontFamily = FontFamily.SansSerif,
@@ -173,13 +181,8 @@ fun RecordDetailScreen(
         ) {
             if (recordId == "CR-9093-C" && onRestoreVoice != null) {
                 OutlinedButton(
-                    onClick = {
-                        openVoiceAfterSave = true
-                        scope.launch {
-                            progressAction.submit()
-                        }
-                    },
-                    enabled = status !is ProgressActionStatus.Saving && progressAction.isCurrentRun(),
+                    onClick = { onRestoreVoice() },
+                    enabled = canRestoreVoice && status is ProgressActionStatus.Saved,
                     border = BorderStroke(1.dp, CyanAccent),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -197,13 +200,8 @@ fun RecordDetailScreen(
             }
 
             Button(
-                onClick = {
-                    openVoiceAfterSave = false
-                    scope.launch {
-                        progressAction.submit()
-                    }
-                },
-                enabled = status !is ProgressActionStatus.Saving && progressAction.isCurrentRun(),
+                onClick = onClose,
+                enabled = status is ProgressActionStatus.Saved,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(52.dp),
