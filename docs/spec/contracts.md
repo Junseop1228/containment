@@ -31,6 +31,14 @@
 | `ending_result/{runId}` | 엔딩 결과 (`EndingResultScreen`) | `runId` (String) | 현재 결과 회차와 일치하는 확정 `CompletedRun` 표시 |
 | `ending_collection` | 엔딩 도감 (`EndingCollectionScreen`) | 없음 | 로비 또는 결과 화면에서 진입. 방향별 목록, 발견 수, `???` 잠금 카드 |
 | `ending_detail/{endingId}` | 엔딩 상세 (`EndingDetailScreen`) | `endingId` (String, 예: `"CLEAN_SLATE"`) | 발견한 엔딩의 아트·서사와 읽기 전용 Replay Ending |
+| `special_choice/leave_trace` | 흔적 남기기 특수 선택 전용 연출 화면 (`LeaveTraceScreen`) | 없음 | UNKNOWN 대화 내 날씨 신호 메시지 탭 시 진입 |
+| `special_choice/agree_mutual_terms` | 상호 조건 합의 특수 선택 전용 연출 화면 (`AgreeMutualTermsScreen`) | 없음 | UNKNOWN 대화 내 위치/합의 메시지 탭 시 진입 |
+| `special_choice/leave_external_evidence` | 외부 증거 남기기 특수 선택 전용 연출 화면 (`LeaveExternalEvidenceScreen`) | 없음 | UNKNOWN 대화 내 증거 메시지 탭 시 진입 |
+
+- 세 `special_choice/*` 화면은 현재 계정의 활성 회차에서만 행동을 제출한다. 진입점은 UNKNOWN 대화의 선택별 강조색 메시지이며 메시지 탭·연출 완료·돌아가기는 `RunCommand.Special`을 실행하지 않는다.
+- 각 화면은 7초 Lottie를 처음 한 번 재생하고, 계정 로컬 owner ID·run ID·SpecialChoice로 구분한 UI 방문 기록에 따라 재진입 시 생략한다. 방문 기록은 게임 저장·서버 백업·선행 조건으로 사용하지 않는다.
+- 행동 확정은 기존 `AccountLocalSaves.submitSpecialChoice`의 일치하는 `Committed` 결과 또는 확정 저장 복원으로만 표시한다. 화면 회전에도 ViewModel이 원래 요청과 실패 재시도 상태를 유지하며, 저장 진행 중 화면·시스템 뒤로가기를 차단한다. 확정 취소 API는 추가하지 않는다.
+- 정상 Lottie 로딩 중에는 행동 버튼을 표시하지 않는다. 연출 실패 또는 시스템 애니메이션 비활성 상태는 정적 최종 화면으로 대체하고 플레이어의 별도 행동 선택을 기다린다.
 
 - 경로 생성 헬퍼는 `Routes.messagesDetail(conversationId)`, `recorderDetail(recordingId)`, `galleryDetail(photoId)`, `recordDetail(recordId)`, `endingResult(runId)`, `endingDetail(endingId)`다. 결과 헬퍼는 run ID를 URI 인코딩한다. 작전의 방향은 요청 객체에 있다.
 - QR 스캔 경로는 현재 Navigation에 등록되지 않았다. P4는 `Routes.PUZZLE_P4`(`puzzle/p4`)로 등록되었고, `CR-9093-C` 기록 상세의 "Restore Voice Fragment" 버튼으로 진입한다. 접근 조건은 `WipAccessRules.canAccessPuzzle(state, PuzzleId.P4_VOICE)`(세 번째 기록 열람 저장 완료)다. 위치 화면 진입점은 홈 화면 Maps 아이콘으로 확정되었으며, 저장이 준비·확정된 활성 회차에서 홈 화면이 RESUMED일 때 별도 퍼즐 해금 조건 없이 이동할 수 있다.
