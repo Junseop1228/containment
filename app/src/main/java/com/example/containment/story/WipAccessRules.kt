@@ -34,7 +34,5 @@ object WipAccessRules {
                 canAccessRecord(state, RecordId.SECOND_WORKSHOP_RECORD) && state.secondRecordViewed
             MessageId.THIRD_UNKNOWN_MESSAGE ->
                 canAccessRecord(state, RecordId.THIRD_WORKSHOP_RECORD) && state.thirdRecordViewed
-            MessageId.FOURTH_UNKNOWN_MESSAGE ->
-                state.p4Completed && state.p4ResultViewed
         }
 }

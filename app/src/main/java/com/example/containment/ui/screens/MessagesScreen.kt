@@ -135,7 +135,7 @@ fun MessagesScreen(
         sdf.format(Date(arrivalTimeMillis))
     }
 
-    val hasPostP4Message = runProgress?.currentFacts?.wip?.progress?.p4ResultViewed == true
+    val hasPostP4Message = runProgress?.currentFacts?.wip?.progress?.p4Completed == true
     val latestUnknownMessage = when {
         hasPostP4Message -> com.example.containment.judge.JudgeConfig.P4_ANSWER_PHRASE
         hasPostP3Message -> "The photos in the gallery... they hold the remembrance of what happened before isolation."
@@ -425,7 +425,7 @@ private fun ChatDetailView(
     }
 
     LaunchedEffect(isPanelVisible, pendingChoiceState, hasPostP1Message, hasPostP2Message, hasPostP3Message,
-        runProgress?.currentFacts?.wip?.progress?.p4ResultViewed) {
+        runProgress?.currentFacts?.wip?.progress?.p4Completed) {
         val totalItems = listState.layoutInfo.totalItemsCount
         if (totalItems > 0 && (isNearBottom.value || pendingChoiceState != null)) {
             listState.animateScrollToItem(totalItems - 1)
@@ -592,8 +592,8 @@ private fun ChatDetailView(
                         Button(onClick = onRestoreVoice) { Text("RESTORE VOICE FRAGMENT") }
                     }
                 }
-                if (runProgress?.currentFacts?.wip?.progress?.p4ResultViewed == true) {
-                    item(key = MessageId.FOURTH_UNKNOWN_MESSAGE.name) {
+                if (runProgress?.currentFacts?.wip?.progress?.p4Completed == true) {
+                    item(key = "restored-voice-phrase") {
                         ReceivedMessageRow(message = com.example.containment.judge.JudgeConfig.P4_ANSWER_PHRASE,
                             timestamp = arrivalTimeStr)
                     }

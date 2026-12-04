@@ -36,7 +36,6 @@ internal suspend fun ProgressRepository.playThroughRequiredRecordsAndChoices(
     }
     if (!stopBeforeP4) {
         assertTrue(execute(ConfirmP4Completion(runId)) is RunCommandResult.Committed)
-        assertEquals(ProgressEventResult.Applied, dispatch(runId, ProgressEvent.P4ResultViewed))
         choose(DialogueId.D5)
     }
 }

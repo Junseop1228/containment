@@ -166,7 +166,6 @@ class P4CompletionIntegrationTest {
             val current = GameBackupPayload(source, repo.restoreCommittedRun()).current
             assertEquals(7L, current["local_schema_version"])
             assertEquals(true, (current["active_facts"] as Map<*, *>)["p4_completed"])
-            assertEquals(ProgressEventResult.Applied, repo.dispatch(runId, ProgressEvent.P4ResultViewed))
             assertTrue(repo.execute(RunCommand.Choose(runId, com.example.containment.story.DialogueId.D5,
                 com.example.containment.story.ChoiceId.A)) is RunCommandResult.Committed)
             assertTrue(repo.execute(RunCommand.ConfirmCondition(runId, VerifiedRunCondition.REQUIRED_PROGRESS))

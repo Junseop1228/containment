@@ -260,7 +260,6 @@ class ProgressRepository(
                 RecordId.SECOND_WORKSHOP_RECORD -> progress.secondRecordViewed
                 RecordId.THIRD_WORKSHOP_RECORD -> progress.thirdRecordViewed
             }
-            ProgressEvent.P4ResultViewed -> progress.p4ResultViewed
         }
     }
 
@@ -291,9 +290,6 @@ class ProgressRepository(
         }
         val facts = (before.current as? CurrentRun.Active)?.facts
             ?: return@serial rejected(ProgressEventResult.Prerequisite.RUN_COMPLETED)
-        if (event == ProgressEvent.P4ResultViewed && DialogueId.D4 !in facts.record.choices) {
-            return@serial rejected(ProgressEventResult.Prerequisite.D4_CONFIRMED)
-        }
         // Ephemeral transition calculation only; no ProgressStore is retained as an operating owner.
         val transition = ProgressStore(facts.wip)
         val result = transition.dispatch(event)
@@ -444,14 +440,6 @@ class ProgressRepository(
                 if (!facts.wip.progress.tutorialCompleted) return reject(RunCommandRejection.PREREQUISITES)
                 if (facts.introMessageRead) return RunCommandResult.Committed(before, true)
                 next = facts.copy(introMessageRead = true)
-            }
-            is RunCommand.NotificationShown -> {
-                if (!WipAccessRules.canAccessMessage(facts.wip.progress, command.messageId)) {
-                    return reject(RunCommandRejection.PREREQUISITES)
-                }
-                val bit = 1 shl command.messageId.ordinal
-                if (facts.notificationMask and bit != 0) return RunCommandResult.Committed(before, true)
-                next = facts.copy(notificationMask = facts.notificationMask or bit)
             }
             is RunCommand.Choose -> {
                 when (val access = DialogueAccessRules.status(before, command.dialogue)) {

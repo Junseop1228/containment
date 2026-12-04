@@ -69,7 +69,7 @@
   - **최종 선택 (`final_choice`)**: 현재 Ready 계정, 활성 회차, 저장 확정 상태 및 `FinalProgressRules.status == FinalProgressAccess.Available`을 확인한다. 방향 확정과 요청 생성은 12절을 따른다.
   - **조작 안내 (`final_operation`)**: 같은 요청의 실제 검증 성공만 완료 저장으로 연결한다. 현재 운영 진입의 observer는 미연결이며 화면은 판정 불가를 표시한다.
   - **엔딩 결과 (`ending_result/{runId}`)**: 해당 계정의 현재 완료 회차와 경로 ID가 일치할 때 확정 `CompletedRun`을 표시한다. 문단별 페이드인, Skip, 저장된 Trust·Control 점수, `View My Endings` / `Back to Lobby`를 사용한다. 통계 상태는 14절을 따른다. 시스템 뒤로가기는 로비로 이동한다.
-  - **View My Endings 탭 시**: `ending_collection` 이동 후 해당 `ending_detail/{endingId}`를 차례로 열어 상세에서 뒤로가기 시 전체 도감으로 복귀하는 경로를 구성한다.
+  - **View My Endings 탭 시**: 완료 플레이 화면을 스택에서 제거하고 로비 위에 `ending_collection` 목록을 연다. 상세는 자동으로 열지 않으며 목록에서 발견한 항목을 선택해 진입한다. 도감의 뒤로가기는 로비로 이어진다.
   - **엔딩 도감 (`ending_collection` / `ending_detail`)**: 발견한 엔딩만 상세 열람과 `Replay Ending` 연출 재생을 허용한다. 미발견 항목은 `???` 잠금 카드로 표시하며 상세 진입을 차단한다. 도감 열람과 연출 재상영은 진행 저장이나 완료 이력을 변경하지 않는다.
 
 ### 1.3 메시지 수신 시각 및 데이터 계약 (Message Arrival Timestamp)
@@ -514,15 +514,15 @@ A군 Repository는 PR #33의 `2a87cce` 규칙을 사용한다. 아래 조건은 
 | D2 | D1 선택 확정, P1 완료, 첫 기록 `CR-9092-B` 확인 |
 | D3 | D2 선택 확정, P2 완료, 두 번째 기록 `rec_01` 확인 |
 | D4 | D3 선택 확정, P3 완료, 세 번째 기록 `CR-9093-C` 확인 |
-| D5 | D4 선택 확정, P4 완료, 복원 결과 본문 열람 저장 |
+| D5 | D4 선택 확정, P4 완료 저장 |
 
 - B군은 확정 진행을 `DialogueAccessRules.status`로 표시한다. 운영 선택은 `MessagesScreen` → `ChatChoiceStateHolder.selectChoice` → `AccountLocalSaves.dialogueStatus` / `submitDialogueChoice(ready, RunCommand.Choose(runId, dialogueId, choiceId))`를 사용한다. 저장소는 현재 계정의 활성 회차, 선행 조건, 확정된 선택을 재검사한다. 동일 선택은 중복으로 처리하고 다른 선택으로 변경할 수 없다. 실패한 선택은 동일 명령으로 재시도한다. 확정된 선택과 후속 응답은 확정 저장에서 표시하며 Trust·Control은 `ChatChoiceRecord`와 `ChatScoreRules`에서 산출한다.
 - 튜토리얼 완료 저장 후 HOME으로 이동한다. 도입 UNKNOWN 읽음이 확정되면 P1을 열 수 있다. P1 성공 후 `CR-9092-B`, P2 성공 후 Recorder의 `rec_01`, P3 성공 후 `CR-9093-C`의 본문이 화면에 실제 표시되고 RESUMED 프레임을 지난 시점에 `AccountLocalSaves.confirmDisplayedRecord(ready, runId, RecordViewed(...), entryActive)`로 열람을 저장한다. 홈 복귀나 확인 버튼을 기다리지 않는다. 저장 실패에서는 알림을 생성하지 않고 동일 사건으로 재시도한다. 녹음의 재생 완료는 열람 조건이 아니다.
 - D4 선택 확정 뒤 `WipAccessRules.canAccessP4(facts)`로 P4를 연다. 세 번째 기록과 UNKNOWN 대화방의 Restore Voice Fragment 진입점은 같은 조건을 사용하며, `beginP4Completion` 및 Repository의 `ConfirmP4Completion`도 재검사한다. 기존 `P4AnswerResult.Match` 검증·음성 인식 기준은 변경하지 않는다.
-- P4 완료를 저장한 뒤 `puzzle/p4/result`로 이동한다. 결과 화면은 기존 `JudgeConfig.P4_ANSWER_PHRASE`를 복원 문구로 표시하며 새 음성·서사를 합성하지 않는다. 본문이 실제 보인 RESUMED 프레임 이후 `P4ResultViewed`를 계정·회차·화면에 묶어 저장한다. 처음 저장할 때만 `FOURTH_UNKNOWN_MESSAGE`를 대기열에 추가해 D5 도착을 알린다. P4만 완료하고 결과를 열람하지 않으면 새 D5 선택은 거절한다. 완료된 P4에 다시 진입하면 재인식 대신 결과를 연다.
+- P4 완료를 저장한 뒤 `puzzle/p4/result`로 이동한다. 결과 화면은 기존 `JudgeConfig.P4_ANSWER_PHRASE`를 복원 문구로 표시하며 새 음성·서사를 합성하지 않는다. 결과 화면 및 UNKNOWN의 복원 문구는 기존 P4 완료 상태에서 표시하며 결과 열람·추가 메시지 ID를 저장하지 않는다. D5는 D4와 P4 완료 저장으로 해금한다. 완료된 P4에 다시 진입하면 재인식 대신 결과를 연다.
 - 기존 닫기·홈 버튼은 화면 이동만 담당한다. 기록 열람 사실의 저장과 메시지 본문 읽음은 별개다. 원시 `PuzzleSucceeded(P4_VOICE)`나 애니메이션으로 P4를 완료할 수 없다.
 - 도입 본문 표시 확인은 `ConfirmIntroMessageRead`를 사용한다. 후속 본문 확인의 기존 `acknowledgeMessage`는 워커에서 현재 Ready 계정을 검사한다. 확정 ACK 호출부는 원래 Ready·run ID·표시한 큐 첫 메시지 ID를 `AccountLocalSaves.confirmDisplayedMessage(ready, runId, messageId, entryActive)`에 전달한다. `entryActive`는 UI가 갱신하는 `StateFlow<Boolean>`이며, 화면 이탈·일시정지 시 해당 표시 세대 값을 false로 무효화한다. 재진입 시 이전 토큰을 다시 활성화하지 않는다. 워커에서는 Navigation·Compose 상태를 직접 읽지 않는다.
-- `FinalProgressRules.status`는 활성 회차 스냅샷의 튜토리얼, P1~P3와 각 기록 확인, D1~D5 선택을 평가한다. HOME 및 최종 선택 화면은 현재 계정·회차의 확정 저장을 확인한 뒤 `Available`을 요구한다. 신규 D5 선택은 P4 완료·결과 열람 이후에만 가능하므로 새 회차는 P4를 우회해 최종 선택에 진입할 수 없다. 이미 확정된 과거 D5·완료 엔딩에는 새 선행 조건을 소급하지 않는다. QR은 최종 진입 필수 조건이 아니다.
+- `FinalProgressRules.status`는 활성 회차 스냅샷의 튜토리얼, P1~P3와 각 기록 확인, D1~D5 선택을 평가한다. HOME 및 최종 선택 화면은 현재 계정·회차의 확정 저장을 확인한 뒤 `Available`을 요구한다. 신규 D5 선택은 P4 완료 저장 이후에만 가능하므로 새 회차는 P4를 우회해 최종 선택에 진입할 수 없다. 이미 확정된 과거 D5·완료 엔딩에는 새 선행 조건을 소급하지 않는다. QR은 최종 진입 필수 조건이 아니다.
 
 #### P4 검증·저장 연결 (TASK-A-FINAL-30 / TASK-A2-06 후속)
 
@@ -560,15 +560,15 @@ suspend fun submitMatch(match: P4AnswerResult.Match) {
 
 #### P4 저장 중 화면 유지
 
-- P4 및 복원 결과 화면의 유지 여부는 현재 계정·활성 회차와 `lastCommittedGameplayRun`의 확정된 선행 조건을 `P4ScreenAccessRules`로 검사한다. 완료/열람/배너 표시 저장이 Saving 또는 SaveFailed로 바뀌어도 기존 화면과 저장 재시도를 유지한다. 최초 확정 스냅샷이 준비되기 전에는 Waiting이며 권한 거절로 처리해 HOME으로 이동하지 않는다.
+- P4 및 복원 결과 화면의 유지 여부는 현재 계정·활성 회차와 `lastCommittedGameplayRun`의 확정된 선행 조건을 `P4ScreenAccessRules`로 검사한다. P4 완료 저장이 Saving 또는 SaveFailed로 바뀌어도 기존 화면과 저장 재시도를 유지한다. 최초 확정 스냅샷이 준비되기 전에는 Waiting이며 권한 거절로 처리해 HOME으로 이동하지 않는다.
 - P4 결과로 새로 이동할 때는 여전히 `committedGameplayRun`으로 저장 성공을 확인한다. 확정되지 않은 P4 완료를 화면 유지용 스냅샷으로 사용하지 않는다. 계정·run ID가 달라지면 이전 화면 유지 권한도 거절한다.
 
-#### 기록 알림의 단일 표시와 v9 저장 (2026-12-03)
+#### 기록 알림의 단일 표시와 기존 저장 형식 유지 (2026-12-04)
 
-- `RunMessageNotifications`가 HOME·기록 상세·녹음 상세·P4 결과 위에서 후속 배너를 한 곳에서 표시한다. 큐 첫 항목 중 아직 알리지 않은 메시지를 순서대로 표시한다. 첫 도입 배너는 기존 FirstMessageUiState 경로를 유지한다. 실제 Android 시스템 알림은 추가하지 않는다.
-- 배너가 렌더링된 프레임 뒤 `RunCommand.NotificationShown(runId, messageId)`를 계정 API로 저장한다. 회차별 `notificationMask`의 MessageId ordinal 비트를 사용한다(FIRST=1, SECOND=2, THIRD=4, FOURTH=8). 닫기·배너 탭은 표시 상태만 변경하며 pendingMessages를 소비하지 않는다. Messages의 실제 본문 표시 확인만 기존 읽음 ACK를 수행한다. 표시 저장 실패 시 같은 배너의 저장 재시도 버튼을 제공한다.
-- 활성 로컬 형식은 v9다. v8 P4 목록 뒤에 결과 열람 run ID 목록, 알림 mask가 0이 아닌 (run ID, int mask) 목록을 추가한다. v1~v8은 새 사실을 추론하지 않고 기본 false/0으로 보존한다. 과거 선택·완료 이력은 새 해금 조건으로 무효화하지 않는다.
-- 기존 백업 wire v6/v7과 대기 요청 digest를 유지한다. facts의 `p4_result_viewed`는 true일 때, `notification_mask`는 0이 아닐 때만 추가한다. 복원기는 두 선택 필드를 검증하고 로컬 v9로 복원한다. false/0에서는 필드를 생략하여 기존 문서의 정규형과 digest를 유지한다. 운영 규칙 배포·서버 데이터 직접 변경은 수행하지 않는다.
+- `RunMessageNotifications`가 HOME·기록 상세·녹음 상세·P4 결과 위에서 후속 배너를 한 곳에서 표시한다. 첫 도입 배너는 기존 FirstMessageUiState 경로를 유지한다. 실제 Android 시스템 알림은 추가하지 않는다.
+- 표시 대상은 기존 `pendingMessages`에서 고르며 대응하는 D2/D3/D4 답변이 확정됐으면 제외한다. 이미 표시한 메시지는 현재 계정·회차의 메모리에서만 제외한다. 닫기·탭은 읽음 큐를 소비하지 않으며 Messages 본문 확인만 기존 읽음 ACK를 수행한다. 앱 재실행 후 미읽음 배너 재표시는 허용한다.
+- 로컬 v8 및 기존 백업 스키마 1·wire v6/v7을 유지한다. `notification_mask`, `p4_result_viewed`, FOURTH 메시지 ID와 로컬 v9 확장은 제거한다. Map key의 타입 표식을 포함하는 기존 digest 인코딩도 유지한다. 운영 서버 데이터 직접 변경은 수행하지 않는다.
+- P4 완료는 기존 `p4Completed`만 저장한다. 검증된 완료 저장 직후 복원 결과 화면으로 이동하며, 결과 문구·대화방의 복원 문구는 이 완료 상태에서 표시한다. D5는 D4와 P4 완료로 해금하고 결과 열람 여부를 영구 조건으로 추가하지 않는다. 과거 확정 D5·완료 이력은 그대로 보존한다.
 
 ## 13. 위치·날씨·타인 기록 검증 성공의 회차 저장
 

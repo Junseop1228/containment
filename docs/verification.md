@@ -876,3 +876,56 @@ Record the completed integration and eventual device results with `agent-log` be
 | AC-B3-02-S3 | 2026-12-04 | 로컬 debug | JVM / 실기기 미확인 | 지연 Committed·저장 실패·같은 명령 재시도·동일 ViewModel 재진입·실제 A군 API 저장 | Committed 전 미확정, 중복 제출 1회, 실패 후 동일 명령, 저장 확정 복원 | SpecialChoiceStateHolderTest·SpecialChoiceViewModelTest 통과 | 자동 PASS / 뒤로가기 TODO(user) | 기기에서 저장 중 상단 Back/하단 돌아가기/시스템 뒤로가기와 회전 확인. 디스크 실패는 네트워크 끊김으로 대체하지 않음 |
 | AC-B3-02-S4 | 2026-12-04 | 로컬 debug | JVM / 실기기 미확인 | 세션 무효화·다른 회차 Committed·선택 누락 Committed 입력 | 이전 결과 미확정, 잘못된 결과 오류, unavailable 제출 0회 | SpecialChoiceStateHolderTest 및 기존 회귀 테스트 통과 | 자동 PASS / 실제 계정 전환 TODO(user) | 기기에서 계정·회차 변경 후 이전 화면 콜백이 새 세션에 반영되지 않는지 확인. SEAL 진입 제한 유지 확인 |
 | AC-B3-02-S5 | 2026-12-04 | 로컬 debug | 실기기 미확인 | 글자 크기 최대·작은 화면에서 세 장면 표시, 저장 실패 후 Retry | 모든 대사·버튼 스크롤 접근, 색상/문구 일치, 엔딩 이름·경고 없음 | 상태별 Compose Preview 코드 추가; 기기 조작 미실행 | TODO(user) | 실제 렌더링·영어 줄바꿈·탐색바 여백·TalkBack 읽기 순서 확인 필요 |
+
+
+
+## 특별 선택 화면 점검 재개 전 계정 복원 확인 (2026-12-04)
+
+| 확인 항목 | 환경 | 입력/조건 | 실제 결과 | 판정 |
+| --- | --- | --- | --- | --- |
+| 문제 계정 로그인/저장 준비 | 사용자 실기기, main e5208ed | current의 active_facts.notification_mask와 문제 이력 facts의 notification_mask/p4_result_viewed를 사용자가 제거한 뒤 재실행 | 사용자: “아 이제 안 뜬다” | 사용자 확인 PASS |
+| Continue | 같은 계정·기기 | 로비 Continue | 사용자: 기존에 새로 진행하던 상태여서 진행 문제 없는 것으로 확인 | 사용자 확인 PASS (과거 모든 상태와의 정밀 비교는 미실행) |
+| 엔딩 도감 | 같은 계정·기기 | 도감 열람 | 사용자: “도감도 정상적으로 열려” | 사용자 확인 PASS |
+| 특별 선택 화면 재점검 | feature/task-b3-02-special-choice-scenes + main e5208ed | 특별 메시지 → 연출 → 행동 확정 → 최종 조작 → 도감 | 아직 미실행 | TODO(user) |
+
+main의 저장 코드·코덱·writer는 유지한다. 진단/호환 수정은 구현 브랜치에 적용하지 않는다. 추가 서버 편집은 수행하지 않았다.
+
+- 구현 브랜치 main 반영: merge commit `c28d6bf`. 최신 main e5208ed 반영 후 기본 단위 테스트 543개, 실패/오류/스킵 0 및 assembleDebug 성공. save/·story/ 소스는 origin/main과 차이 없음. 특별 엔딩 화면의 실기기 확인은 아직 TODO(user).
+
+
+## 2026-12-04 — TASK-A2-06 / TASK-B1-08 기존 저장 형식 복원
+
+- 대상: `feature/record-message-p4-flow`. origin/main `7cf294c`를 병합하고 특별 선택 화면 연결과 P4 진입 연결을 함께 보존했다. 아래 기록은 위 2026-12-03 통합의 v9·배너 영구 저장·결과 열람 저장 정책을 대체한다.
+- main과 동일한 11개 저장 모델·이벤트·코덱·백업 소스 파일을 비교 확인했다. 로컬 v8, 백업 스키마 1·wire v6/v7, Map key 타입 표식을 포함한 digest를 복원했다. `notification_mask`, `p4_result_viewed`, FOURTH 메시지 및 v9 확장을 제거했다. 배너 표시·닫기·탭에는 저장 호출이 없다.
+- 배너는 기존 미읽음 큐 및 D2/D3/D4 답변으로 계산하고 실행 중 메모리에서 중복을 막는다. 계정·회차 변경 시 초기화하며 앱 재실행 후 미읽음 재표시는 허용한다. P4는 D4 뒤에만 검증 완료할 수 있고 기존 p4Completed 저장 성공 직후 결과 화면을 표시한다. D5는 완료 저장으로 해금한다.
+- 명령: `:app:testDebugUnitTest :app:assembleDebug --offline --console=plain` → **BUILD SUCCESSFUL**, XML 집계 **554 tests / 0 failures / 0 errors / 0 skipped**. 수정 중 첫 실행은 제거한 이벤트를 참조하던 테스트의 문법 오류로 실패했고 수정 후 전체 실행이 통과했다. `git diff --check` 통과.
+- 운영 서버 편집 및 실기기·Compose 렌더링 검증은 수행하지 않았다. 실험 브랜치에서 이미 기록된 v9/추가 서버 필드의 자동 변환은 추가하지 않았다. 기존 v1~v8 데이터와 main의 엄격한 검증 정책을 유지한다. 사용자 요청대로 JUNU agent log는 로컬에 보존하고 Git 추적에서 제외했다.
+
+| AC | 검증 근거 | 결과 / 실기기 확인 |
+| --- | --- | --- |
+| AC-A2-FLOW-01 | RecordMessageFlowTest.d4ThenVerifiedP4AreRequiredForNewD5, DialogueAccessTest, P4CompletionIntegrationTest | PASS (JVM). TODO(user): D4 전 P4 진입 차단 → D4 답변 → 실제 정답 발화 → 결과 화면 → 홈/UNKNOWN에서 D5 확인 |
+| AC-A2-FLOW-02 | RecordMessageFlowTest의 저장 실패 재시도·이전 화면 토큰·계정/회차 전환 테스트 | PASS (JVM). TODO(user): 첫 기록·rec_01·세 번째 기록의 본문 표시 뒤 홈 복귀 없이 배너 확인 |
+| AC-A2-FLOW-03 | bannerDismissalLeavesUnreadQueueAndSaveBytesUnchangedAcrossRestartAndBackup, confirmedDialogueSuppressesUnreadBannerWithoutChangingQueue | PASS (JVM). TODO(user): 배너 닫기 후 같은 실행에서 재표시 없음, Messages 미읽음 유지, 재실행 후 미읽음 재표시 허용 확인 |
+| AC-A2-FLOW-04 | BackupDigestCompatibilityTest 3개, legacyV8D5StaysConfirmedWithoutInventingVoiceCompletion 및 기존 codec/recovery/backup 회귀 | PASS (JVM). TODO(user): 정상 main v8 저장으로 로그인·Continue·도감 확인. 테스트는 실험 v9 데이터의 자동 변환을 보장하지 않음 |
+| AC-B1-FLOW-01 | 실제 기록 가시성 경로 및 위 계정 경계 테스트, debug 빌드 | 자동 PASS / TODO(user): 작은 화면·큰 글꼴·회전·잠금 후 복귀에서 실제 본문 표시 및 배너 터치 확인 |
+| AC-B1-FLOW-02 | P4ScreenAccessTest 2개: 지연/실패 완료 저장 중 화면 유지, 동일 요청 재시도 후 결과 허용, 구세션/회차 거절 | PASS (JVM). TODO(user): 실제 발화 후 결과 화면이 유지되는지와 배너 탭 시 UNKNOWN 이동 및 기존 녹음 정지 확인 |
+
+
+## 2026-12-04 — TASK-B3-02 최초 엔딩 결과에서 도감 목록 이동
+
+- 대상: `feature/record-message-p4-flow`. 기존 저장 호환성 수정은 보존했으며 최신 origin/main `bd4245f`를 병합 커밋 `b8545f1`로 반영했다. main의 SEAL 카메라/최종 조작 구현은 수정 없이 유지한다.
+- 정적 확인: 기존 View My Endings 콜백은 도감으로 이동한 직후 같은 엔딩의 상세 화면을 연달아 열어 도감 목록을 건너뛰었다. 이는 사용자 기대와 다른 연결이며, 실제 무반응 현상을 기기에서 재현한 결과는 아니다.
+- 수정: 공통 `openEndingCollectionFromResult` 경로가 완료 플레이 스택을 제거하고 로비 위에 도감 목록을 연다. 상세는 목록에서 선택할 때만 연다. 현재 계정·완료 저장·현재 결과 화면에 대한 기존 이동 가드는 유지한다. 게임 저장은 변경하지 않는다.
+- Android 회귀 테스트 `EndingResultNavigationTest.everyEndingOpensCollectionAndBackReturnsToLobby`를 추가했다. 모든 EndingId에 대해 로비가 기존 스택에 있는 경우와 없는 경우를 실제 NavHostController/ComposeNavigator로 구성해 도감 목록 → 뒤로가기 → 로비를 검증한다. 실제 화면 버튼 터치를 자동화한 테스트는 아니다.
+
+| AC | 검증 | 결과 |
+| --- | --- | --- |
+| AC-B3-02-NAV 자동 | EndingResultNavigationTest: 모든 엔딩·로비 유무에 따른 이동 및 이전 플레이 스택 제거 | PASS (기기 Navigation 통합): Galaxy SM-S908N / Android 16, 1 test / 0 failures / 0 errors / 0 skipped. 실제 버튼 터치는 아래 실기기 항목 |
+| AC-B3-02-NAV 실기기 | 정상 새 완료 결과에서 View My Endings 탭 → 도감 목록 확인 → 발견 항목 상세 진입 → 도감 복귀 → 시스템 뒤로가기/Back to Lobby 각각 로비 확인. 완료 결과/기록/퍼즐 화면으로 되돌아가지 않는지 확인 | TODO(user) |
+| AC-B3-07-04 회귀 | 통계 로딩·오류 중에도 View My Endings 이동 및 로비 복귀 확인 | JVM 통계 테스트와 별도로 실제 화면은 TODO(user) |
+
+
+- main 병합 후 최종 실행: `:app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest --offline --console=plain` → **BUILD SUCCESSFUL**. JVM **563 tests / 0 failures / 0 errors / 0 skipped**, debug 앱 및 테스트 APK 빌드 성공. 저장 형식 관련 11개 소스 파일은 최신 origin/main과 동일함을 재확인했다.
+- 기기 실행: `:app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.example.containment.navigation.EndingResultNavigationTest --no-configuration-cache --console=plain` → **BUILD SUCCESSFUL**. 연결된 **SM-S908N / Android 16**의 XML 결과 **1 test / 0 failures / 0 errors / 0 skipped**. 테스트 한 개 안에서 모든 EndingId와 기존 로비 유무 두 경우를 순회했다. 계정/게임 세이브를 사용하거나 변경하지 않는 Navigation 통합 검증이다.
+- 첫 기기 실행 시도는 offline 캐시에 UTP gradle-work-action이 없어 테스트 시작 전에 실패했다. 실행 도구를 내려받고 configuration cache 없이 재실행한 결과가 위 PASS다. 프로젝트 의존성 선언이나 빌드 설정은 수정하지 않았다.
+- 실제 새 완료 화면에서의 버튼 터치, 통계 오류 화면에서의 버튼 터치 및 실제 게임 완주는 미수행이며 표의 TODO(user)를 유지한다. `git diff --check` 통과.

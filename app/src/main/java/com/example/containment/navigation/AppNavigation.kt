@@ -1156,10 +1156,6 @@ private fun ActualNavHost(
             )
             if (access is P4ScreenAccess.Allowed) {
                 P4ResultScreen(
-                    repository = repository,
-                    runId = screenRunId,
-                    saves = saves,
-                    ready = ready,
                     onClose = {
                         if (isCurrentGameplayEntry(entry, screenRunId)) returnHome()
                     },
@@ -1650,12 +1646,9 @@ private fun ActualNavHost(
                 onRetryStats = if (statsState is EndingStatsState.Error) {
                     { statsViewModel.retryStats(statsProvider, uid, isDev) }
                 } else null,
-                onViewMyEndings = { endingId ->
+                onViewMyEndings = {
                     if (isCurrentResultEntry()) safeNavigate {
-                        navController.navigate(Routes.ENDING_COLLECTION) {
-                            popUpTo(Routes.ENDING_RESULT) { inclusive = true }
-                        }
-                        navController.navigate(Routes.endingDetail(endingId))
+                        navController.openEndingCollectionFromResult()
                     }
                 },
                 onBackToLobby = { if (isCurrentResultEntry()) returnToLobby() },
@@ -1758,7 +1751,7 @@ private fun ActualNavHost(
     val notificationRoute = currentBackStackEntry?.destination?.route
     val notificationEnabled = navigationIsResumed() && ready?.let(viewModel::isCurrent) == true &&
         notificationRoute in setOf(Routes.HOME, Routes.RECORD_DETAIL, Routes.RECORDER_DETAIL, Routes.PUZZLE_P4_RESULT)
-    RunMessageNotifications(saves, ready, lastCommittedGameplayRun, notificationEnabled) {
+    RunMessageNotifications(ready, lastCommittedGameplayRun, notificationEnabled) {
         safeNavigate {
             navController.navigate(Routes.messagesDetail("UNKNOWN")) { launchSingleTop = true }
         }

@@ -9,9 +9,6 @@ sealed interface RunCommand {
     /** Sent only after the existing introduction body was actually displayed this run. */
     data class ConfirmIntroMessageRead(override val expectedRunId: String) : RunCommand
 
-    /** Records banner presentation independently from reading its message body. */
-    data class NotificationShown(override val expectedRunId: String, val messageId: MessageId) : RunCommand
-
     data class Choose(
         override val expectedRunId: String, val dialogue: DialogueId, val choice: ChoiceId,
     ) : RunCommand

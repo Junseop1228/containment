@@ -83,9 +83,7 @@ class DialogueAccessTest {
         val d4Confirmed = facts().copy(record = ChatChoiceRecord(mapOf(DialogueId.D4 to ChoiceId.B)))
         assertEquals(DialogueAccess.Locked(DialogueLockReason.P4_INCOMPLETE), DialogueAccessRules.status(d4Confirmed, DialogueId.D5))
         val restoredVoice = d4Confirmed.copy(wip = ProgressSnapshot(ProgressState(p4Completed = true)))
-        assertEquals(DialogueAccess.Locked(DialogueLockReason.P4_RESULT_UNCONFIRMED), DialogueAccessRules.status(restoredVoice, DialogueId.D5))
-        assertEquals(DialogueAccess.Available, DialogueAccessRules.status(restoredVoice.copy(
-            wip = ProgressSnapshot(ProgressState(p4Completed = true, p4ResultViewed = true))), DialogueId.D5))
+        assertEquals(DialogueAccess.Available, DialogueAccessRules.status(restoredVoice, DialogueId.D5))
     }
 
     @Test fun historicalChoicesStayConfirmedWithoutReapplyingNewLocks() {
@@ -189,7 +187,6 @@ class DialogueAccessTest {
             assertEquals(prerequisites, repository.execute(selectFinal))
 
             assertTrue(repository.execute(ConfirmP4Completion(id)) is RunCommandResult.Committed)
-            apply(ProgressEvent.P4ResultViewed)
             choose(DialogueId.D5)
             assertEquals(FinalProgressAccess.Available, FinalProgressRules.status(repository.runProgress.value!!))
             storage.fail = true

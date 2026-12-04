@@ -12,6 +12,4 @@ sealed interface ProgressEvent {
     data class PuzzleSucceeded(val puzzleId: PuzzleId) : ProgressEvent
 
     data class RecordViewed(val recordId: RecordId) : ProgressEvent
-
-    data object P4ResultViewed : ProgressEvent
 }

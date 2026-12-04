@@ -22,8 +22,6 @@ data class StoredRunFacts(
     val p3Completed: Boolean = false,
     val thirdRecordViewed: Boolean = false,
     val p4Completed: Boolean = false,
-    val p4ResultViewed: Boolean = false,
-    val notificationMask: Int = 0,
 )
 
 data class StoredCompletedRun(
@@ -46,7 +44,7 @@ data class RunProgressData(
 ) {
     companion object {
         /** Active binary format; v2 preparation payloads remain readable. */
-        const val SCHEMA_VERSION = 9
+        const val SCHEMA_VERSION = 8
     }
 }
 
@@ -101,20 +99,15 @@ object RunProgressMapping {
             (data.thirdRecordViewed && !data.p3Completed) ||
             (data.p4Completed && !data.thirdRecordViewed) ||
             (MessageId.THIRD_UNKNOWN_MESSAGE in pending && !data.thirdRecordViewed) ||
-            (data.p4ResultViewed && !data.p4Completed) ||
-            (MessageId.FOURTH_UNKNOWN_MESSAGE in pending && !data.p4ResultViewed) ||
             (data.evidence.requiredProgressCompleted && !data.firstRecordViewed)
         ) invalid(RunDataError.INVALID_PROGRESS)
-        if (data.notificationMask < 0 || data.notificationMask ushr MessageId.entries.size != 0) {
-            invalid(RunDataError.INVALID_PROGRESS)
-        }
         val facts = RunFacts(
             data.runId,
             ProgressSnapshot(
                 ProgressState(
                     data.tutorialCompleted, data.p1Completed, data.firstRecordViewed,
                     data.p2Completed, data.secondRecordViewed,
-                    data.p3Completed, data.thirdRecordViewed, data.p4Completed, data.p4ResultViewed,
+                    data.p3Completed, data.thirdRecordViewed, data.p4Completed,
                 ),
                 pending,
             ),
@@ -125,12 +118,7 @@ object RunProgressMapping {
             data.scoreRulesVersion,
             data.endingRulesVersion,
             data.introMessageRead,
-            data.notificationMask,
         )
-        if (MessageId.entries.any { (data.notificationMask and (1 shl it.ordinal)) != 0 &&
-                !WipAccessRules.canAccessMessage(facts.wip.progress, it) }) {
-            invalid(RunDataError.INVALID_PROGRESS)
-        }
         if (special.any { !EndingRules.specialAllowed(it, facts.record, facts.endingConditions()) }) {
             invalid(RunDataError.INVALID_SPECIAL)
         }
@@ -160,11 +148,6 @@ object RunProgressMapping {
         if (data.schemaVersion < 8 && (data.activeRun?.p4Completed == true ||
                 data.completedRuns.any { it.facts.p4Completed })
         ) invalid(RunDataError.INVALID_PROGRESS)
-        if (data.schemaVersion < 9 && (data.activeRun?.p4ResultViewed == true ||
-                data.completedRuns.any { it.facts.p4ResultViewed })
-        ) invalid(RunDataError.INVALID_PROGRESS)
-        if (data.schemaVersion < 9 && (data.activeRun?.notificationMask?.let { it != 0 } == true ||
-                data.completedRuns.any { it.facts.notificationMask != 0 })) invalid(RunDataError.INVALID_PROGRESS)
         id(data.localOwnerId)
         if ((data.activeRun == null) == (data.completedRunReference == null)) {
             invalid(RunDataError.INVALID_REFERENCE)
@@ -234,8 +217,6 @@ object RunProgressMapping {
         p3Completed = facts.wip.progress.p3Completed,
         thirdRecordViewed = facts.wip.progress.thirdRecordViewed,
         p4Completed = facts.wip.progress.p4Completed,
-        p4ResultViewed = facts.wip.progress.p4ResultViewed,
-        notificationMask = facts.notificationMask,
     )
 
     fun store(progress: RunProgress): RunProgressData {

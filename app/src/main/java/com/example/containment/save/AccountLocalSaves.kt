@@ -238,19 +238,11 @@ class AccountLocalSaves(
     ): ProgressEventResult = mutex.withLock {
         fun current() = isCurrent(ready) && entryActive.value
         if (!current()) return@withLock ProgressEventResult.Rejected(ProgressEventResult.Prerequisite.NOT_INITIALIZED)
-        if (event !is ProgressEvent.RecordViewed &&
-            event != ProgressEvent.P4ResultViewed) {
+        if (event !is ProgressEvent.RecordViewed) {
             return@withLock ProgressEventResult.Rejected(
                 ProgressEventResult.Prerequisite.STORAGE_VALIDATION)
         }
         ready.repository.dispatchForCurrentRun(runId, event, ::current)
-    }
-
-    suspend fun confirmNotificationShown(
-        ready: AccountSaveState.Ready, runId: String, messageId: MessageId,
-        entryActive: StateFlow<Boolean>,
-    ): RunCommandResult = mutex.withLock {
-        executeForCurrentRun(ready, RunCommand.NotificationShown(runId, messageId)) { entryActive.value }
     }
 
     /** Returns null when the conversation screen's session or run is no longer current. */

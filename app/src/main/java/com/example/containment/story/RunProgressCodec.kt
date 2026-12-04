@@ -66,13 +66,6 @@ object RunProgressCodec {
             // v8 tail: run IDs with a confirmed P4 answer.
             val p4Runs = p3Runs.filter { it.p4Completed }.map { it.runId }
             out.items(p4Runs.sorted()) { text(it) }
-            // v9 tail: run IDs with confirmed P4 result viewed.
-            val p4ResultRuns = p3Runs.filter { it.p4ResultViewed }.map { it.runId }
-            out.items(p4ResultRuns.sorted()) { text(it) }
-            out.items(p3Runs.filter { it.notificationMask != 0 }.sortedBy { it.runId }) {
-                text(it.runId)
-                writeInt(it.notificationMask)
-            }
         }
         return bytes.toByteArray()
     }
@@ -116,13 +109,6 @@ object RunProgressCodec {
                 val p4Runs = if (version >= 8) input.items { text() } else emptyList()
                 val p4ById = p4Runs.toSet()
                 if (p4ById.size != p4Runs.size || p4ById.any { it !in knownRuns }) malformed()
-                val p4ResultRuns = if (version >= 9) input.items { text() } else emptyList()
-                val p4ResultById = p4ResultRuns.toSet()
-                if (p4ResultById.size != p4ResultRuns.size || p4ResultById.any { it !in knownRuns }) malformed()
-                val notifications = if (version >= 9) input.items { text() to readInt() } else emptyList()
-                if (notifications.map { it.first }.distinct().size != notifications.size ||
-                    notifications.any { it.first !in knownRuns }) malformed()
-                val notificationById = notifications.toMap()
                 fun restored(data: StoredRunFacts) = data.copy(
                     introMessageRead = data.runId in readRuns,
                     p2Completed = p2ById[data.runId]?.first ?: false,
@@ -130,8 +116,6 @@ object RunProgressCodec {
                     p3Completed = p3ById[data.runId]?.first ?: false,
                     thirdRecordViewed = p3ById[data.runId]?.second ?: false,
                     p4Completed = data.runId in p4ById,
-                    p4ResultViewed = data.runId in p4ResultById,
-                    notificationMask = notificationById[data.runId] ?: 0,
                 )
                 if (input.available() != 0) malformed()
                 return RunProgressMapping.restore(
