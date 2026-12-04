@@ -109,7 +109,16 @@ fun MessagesScreen(
     onMessageDisplayed: (MessageId?) -> Unit = {},
     runProgress: RunProgress? = null,
     chatChoiceStateHolder: ChatChoiceStateHolder? = null,
-    dialogueSpecs: Map<DialogueId, DialogueUiSpec> = DefaultDialogueUiSpecs.specs
+    dialogueSpecs: Map<DialogueId, DialogueUiSpec> = DefaultDialogueUiSpecs.specs,
+    isLeaveTraceAvailable: Boolean = false,
+    isLeaveTraceConfirmed: Boolean = false,
+    onLeaveTraceClicked: () -> Unit = {},
+    isAgreeMutualTermsAvailable: Boolean = false,
+    isAgreeMutualTermsConfirmed: Boolean = false,
+    onAgreeMutualTermsClicked: () -> Unit = {},
+    isLeaveExternalEvidenceAvailable: Boolean = false,
+    isLeaveExternalEvidenceConfirmed: Boolean = false,
+    onLeaveExternalEvidenceClicked: () -> Unit = {}
 ) {
     var selectedConversationId by rememberSaveable { mutableStateOf<String?>(initialConversationId) }
 
@@ -231,6 +240,15 @@ fun MessagesScreen(
                 chatChoiceStateHolder = chatChoiceStateHolder,
                 dialogueSpecs = dialogueSpecs,
                 onRestoreVoice = onRestoreVoice,
+                isLeaveTraceAvailable = isLeaveTraceAvailable,
+                isLeaveTraceConfirmed = isLeaveTraceConfirmed,
+                onLeaveTraceClicked = onLeaveTraceClicked,
+                isAgreeMutualTermsAvailable = isAgreeMutualTermsAvailable,
+                isAgreeMutualTermsConfirmed = isAgreeMutualTermsConfirmed,
+                onAgreeMutualTermsClicked = onAgreeMutualTermsClicked,
+                isLeaveExternalEvidenceAvailable = isLeaveExternalEvidenceAvailable,
+                isLeaveExternalEvidenceConfirmed = isLeaveExternalEvidenceConfirmed,
+                onLeaveExternalEvidenceClicked = onLeaveExternalEvidenceClicked
             )
         }
     }
@@ -336,6 +354,15 @@ private fun ChatDetailView(
     chatChoiceStateHolder: ChatChoiceStateHolder?,
     dialogueSpecs: Map<DialogueId, DialogueUiSpec>,
     onRestoreVoice: (() -> Unit)?,
+    isLeaveTraceAvailable: Boolean = false,
+    isLeaveTraceConfirmed: Boolean = false,
+    onLeaveTraceClicked: () -> Unit = {},
+    isAgreeMutualTermsAvailable: Boolean = false,
+    isAgreeMutualTermsConfirmed: Boolean = false,
+    onAgreeMutualTermsClicked: () -> Unit = {},
+    isLeaveExternalEvidenceAvailable: Boolean = false,
+    isLeaveExternalEvidenceConfirmed: Boolean = false,
+    onLeaveExternalEvidenceClicked: () -> Unit = {}
 ) {
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
@@ -582,6 +609,42 @@ private fun ChatDetailView(
                     onRetryChoice = { scope.launch { chatChoiceStateHolder?.retry() } }
                 )
 
+                if (isLeaveTraceAvailable) {
+                    item(key = "special_choice_leave_trace") {
+                        SpecialMessageCard(
+                            message = "There’s something in the weather signal. A way to leave a trace. Will you look?",
+                            isConfirmed = isLeaveTraceConfirmed,
+                            spec = checkNotNull(specialChoiceScenes[com.example.containment.story.SpecialChoice.LEAVE_TRACE]),
+                            onClick = onLeaveTraceClicked,
+                            timestamp = arrivalTimeStr
+                        )
+                    }
+                }
+
+                if (isAgreeMutualTermsAvailable) {
+                    item(key = "special_choice_agree_mutual_terms") {
+                        SpecialMessageCard(
+                            message = "You found the place. Before we go any further, there’s something I want us to agree on.",
+                            isConfirmed = isAgreeMutualTermsConfirmed,
+                            spec = checkNotNull(specialChoiceScenes[com.example.containment.story.SpecialChoice.AGREE_MUTUAL_TERMS]),
+                            onClick = onAgreeMutualTermsClicked,
+                            timestamp = arrivalTimeStr
+                        )
+                    }
+                }
+
+                if (isLeaveExternalEvidenceAvailable) {
+                    item(key = "special_choice_leave_external_evidence") {
+                        SpecialMessageCard(
+                            message = "Their record matches mine. Before you close the archive, will you help me leave the evidence outside?",
+                            isConfirmed = isLeaveExternalEvidenceConfirmed,
+                            spec = checkNotNull(specialChoiceScenes[com.example.containment.story.SpecialChoice.LEAVE_EXTERNAL_EVIDENCE]),
+                            onClick = onLeaveExternalEvidenceClicked,
+                            timestamp = arrivalTimeStr
+                        )
+                    }
+                }
+
             } else {
                 item {
                     ReceivedMessageRow(
@@ -714,6 +777,66 @@ private fun ReceivedMessageRow(
                 fontSize = 14.sp,
                 lineHeight = 20.sp
             )
+        }
+
+        Spacer(modifier = Modifier.width(6.dp))
+
+        Text(
+            text = timestamp,
+            color = TextMuted,
+            fontFamily = FontFamily.SansSerif,
+            fontSize = 11.sp,
+            maxLines = 1,
+            softWrap = false
+        )
+    }
+}
+
+@Composable
+private fun SpecialMessageCard(
+    message: String,
+    spec: SpecialChoiceSceneSpec,
+    isConfirmed: Boolean,
+    onClick: () -> Unit,
+    timestamp: String
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick() },
+        horizontalArrangement = Arrangement.Start,
+        verticalAlignment = Alignment.Bottom
+    ) {
+        Box(
+            modifier = Modifier
+                .widthIn(max = 280.dp)
+                .background(PanelBackground, shape = RoundedCornerShape(16.dp))
+                .padding(14.dp)
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = message,
+                    color = spec.accent,
+                    fontFamily = FontFamily.SansSerif,
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp,
+                    fontWeight = FontWeight.Medium
+                )
+                if (isConfirmed) {
+                    Text(
+                        text = spec.confirmation,
+                        color = TextMuted,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                } else {
+                    Text(
+                        text = "Tap to open →",
+                        color = TextMuted,
+                        fontSize = 11.sp
+                    )
+                }
+            }
         }
 
         Spacer(modifier = Modifier.width(6.dp))

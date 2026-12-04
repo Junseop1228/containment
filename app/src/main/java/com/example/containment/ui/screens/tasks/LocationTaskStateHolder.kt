@@ -1,5 +1,7 @@
 package com.example.containment.ui.screens.tasks
 
+import com.example.containment.judge.JudgeConfig
+import com.example.containment.judge.LocationReading
 import com.example.containment.judge.LocationTaskEvaluation
 import com.example.containment.judge.LocationTaskJudge
 import com.example.containment.judge.LocationTaskOutcome
@@ -14,6 +16,15 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+
+/** Last successful one-shot location reading, for map display only. */
+data class LocationMapReading(
+    val latitude: Double,
+    val longitude: Double,
+    val accuracyMeters: Float,
+    val checkedAtMillis: Long,
+    val distanceMeters: Double
+)
 
 /**
  * UI State representation for Location Task screen.
@@ -52,12 +63,16 @@ class LocationTaskStateHolder(
     private val judge: LocationTaskJudge = LocationTaskJudge(),
     private val sink: OptionalTaskEventSink,
     alreadyCompleted: Boolean,
-    private val scope: CoroutineScope
+    private val scope: CoroutineScope,
+    private val currentTimeMillis: () -> Long = System::currentTimeMillis
 ) {
     private val _state = MutableStateFlow<LocationTaskUiState>(
         if (alreadyCompleted) LocationTaskUiState.Completed else LocationTaskUiState.Idle
     )
     val state: StateFlow<LocationTaskUiState> = _state.asStateFlow()
+
+    private val _mapReading = MutableStateFlow<LocationMapReading?>(null)
+    val mapReading: StateFlow<LocationMapReading?> = _mapReading.asStateFlow()
 
     private var pendingEvent: OptionalTaskEvent? = null
     private var deliverySucceeded: Boolean = alreadyCompleted
@@ -116,6 +131,19 @@ class LocationTaskStateHolder(
             }
             is LocationFetchResult.Success -> {
                 val eval = judge.evaluate(result.reading)
+                if (eval.outcome !is LocationTaskOutcome.InvalidInput) {
+                    val reading = result.reading
+                    _mapReading.value = LocationMapReading(
+                        latitude = reading.latitude,
+                        longitude = reading.longitude,
+                        accuracyMeters = reading.accuracyMeters,
+                        checkedAtMillis = currentTimeMillis(),
+                        distanceMeters = LocationTaskJudge.calculateHaversineDistanceMeters(
+                            reading.latitude, reading.longitude,
+                            JudgeConfig.LOCATION_TARGET_LATITUDE, JudgeConfig.LOCATION_TARGET_LONGITUDE
+                        )
+                    )
+                }
                 if (eval.event != null) {
                     pendingEvent = eval.event
                 }

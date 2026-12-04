@@ -63,9 +63,15 @@ import com.example.containment.story.ProgressSnapshot
 import com.example.containment.story.PuzzleId
 import com.example.containment.story.RecordId
 import com.example.containment.story.RunProgress
+import com.example.containment.story.SpecialChoice
 import com.example.containment.story.WipAccessRules
 import androidx.lifecycle.ViewModelProvider
+import com.example.containment.ui.screens.AgreeMutualTermsScreen
 import com.example.containment.ui.screens.FirstContactScreen
+import com.example.containment.ui.screens.LeaveExternalEvidenceScreen
+import com.example.containment.ui.screens.LeaveTraceScreen
+import com.example.containment.ui.screens.SpecialChoiceViewModel
+import com.example.containment.ui.screens.SpecialChoiceVisits
 import com.example.containment.ui.screens.FirstMessageUiState
 import com.example.containment.ui.screens.HomeWeatherViewModel
 import com.example.containment.ui.screens.IntroScreen
@@ -205,6 +211,9 @@ object Routes {
     const val ENDING_RESULT = "ending_result/{runId}"
     const val ENDING_COLLECTION = "ending_collection"
     const val ENDING_DETAIL = "ending_detail/{endingId}"
+    const val SPECIAL_CHOICE_LEAVE_TRACE = "special_choice/leave_trace"
+    const val SPECIAL_CHOICE_AGREE_MUTUAL_TERMS = "special_choice/agree_mutual_terms"
+    const val SPECIAL_CHOICE_LEAVE_EXTERNAL_EVIDENCE = "special_choice/leave_external_evidence"
 
     fun endingResult(runId: String): String {
         val encodedRunId = URLEncoder.encode(runId, Charsets.UTF_8.name()).replace("+", "%20")
@@ -303,6 +312,10 @@ private fun ActualNavHost(
     statsProvider: FirestoreEndingStatsProvider?,
 ) {
     val context = LocalContext.current
+    val specialChoiceOwner: SpecialChoiceViewModel = viewModel()
+    val specialVisits = remember(context.applicationContext) {
+        SpecialChoiceVisits(java.io.File(context.applicationContext.filesDir, "special-choice-visits"))
+    }
     val statsViewModel: EndingStatsViewModel = viewModel()
     val galleryViewModel: GalleryViewModel = viewModel()
     val galleryState by galleryViewModel.state.collectAsState()
@@ -720,6 +733,30 @@ private fun ActualNavHost(
             val hasPostP2Message = messageSnapshot.progress.secondRecordViewed
             val hasPostP3Message = messageSnapshot.progress.thirdRecordViewed
 
+            val specialAvailability = run {
+                if (pendingSave == null && saveStatus is SaveStatus.Saved) saves.specialChoices(ready, screenRunId) else null
+            }
+            val isLeaveTraceAvailable = specialAvailability?.let {
+                SpecialChoice.LEAVE_TRACE in it.available || SpecialChoice.LEAVE_TRACE in it.confirmed
+            } == true
+            val isLeaveTraceConfirmed = specialAvailability?.let {
+                SpecialChoice.LEAVE_TRACE in it.confirmed
+            } == true
+
+            val isAgreeMutualTermsAvailable = specialAvailability?.let {
+                SpecialChoice.AGREE_MUTUAL_TERMS in it.available || SpecialChoice.AGREE_MUTUAL_TERMS in it.confirmed
+            } == true
+            val isAgreeMutualTermsConfirmed = specialAvailability?.let {
+                SpecialChoice.AGREE_MUTUAL_TERMS in it.confirmed
+            } == true
+
+            val isLeaveExternalEvidenceAvailable = specialAvailability?.let {
+                SpecialChoice.LEAVE_EXTERNAL_EVIDENCE in it.available || SpecialChoice.LEAVE_EXTERNAL_EVIDENCE in it.confirmed
+            } == true
+            val isLeaveExternalEvidenceConfirmed = specialAvailability?.let {
+                SpecialChoice.LEAVE_EXTERNAL_EVIDENCE in it.confirmed
+            } == true
+
             MessagesScreen(
                 initialConversationId = conversationId,
                 onRestoreVoice = {
@@ -743,7 +780,97 @@ private fun ActualNavHost(
                 onFirstMessageRead = {},
                 onNavigateToHome = { if (canConfirmInEntry()) returnHome() },
                 runProgress = messageRun,
-                chatChoiceStateHolder = choiceStateHolder
+                chatChoiceStateHolder = choiceStateHolder,
+                isLeaveTraceAvailable = isLeaveTraceAvailable,
+                isLeaveTraceConfirmed = isLeaveTraceConfirmed,
+                onLeaveTraceClicked = {
+                    if (canConfirmInEntry()) {
+                        safeNavigate { navController.navigate(Routes.SPECIAL_CHOICE_LEAVE_TRACE) { launchSingleTop = true } }
+                    }
+                },
+                isAgreeMutualTermsAvailable = isAgreeMutualTermsAvailable,
+                isAgreeMutualTermsConfirmed = isAgreeMutualTermsConfirmed,
+                onAgreeMutualTermsClicked = {
+                    if (canConfirmInEntry()) {
+                        safeNavigate { navController.navigate(Routes.SPECIAL_CHOICE_AGREE_MUTUAL_TERMS) { launchSingleTop = true } }
+                    }
+                },
+                isLeaveExternalEvidenceAvailable = isLeaveExternalEvidenceAvailable,
+                isLeaveExternalEvidenceConfirmed = isLeaveExternalEvidenceConfirmed,
+                onLeaveExternalEvidenceClicked = {
+                    if (canConfirmInEntry()) {
+                        safeNavigate { navController.navigate(Routes.SPECIAL_CHOICE_LEAVE_EXTERNAL_EVIDENCE) { launchSingleTop = true } }
+                    }
+                }
+            )
+        }
+
+        composable(Routes.SPECIAL_CHOICE_LEAVE_TRACE) { backStackEntry ->
+            if (repository == null || ready == null || !viewModel.isCurrent(ready)) return@composable
+            val screenRunId = rememberSaveable { runId.orEmpty() }
+            fun canConfirmInEntry() = isCurrentGameplayEntry(backStackEntry, screenRunId)
+            val stateHolder = remember(ready, screenRunId, backStackEntry) {
+                specialChoiceOwner.holder(saves, ready, screenRunId, SpecialChoice.LEAVE_TRACE, specialVisits)
+            }
+            LaunchedEffect(runProgress, saveStatus, pendingSave, entryLifecycleState) {
+                if (canConfirmInEntry() && pendingSave == null && saveStatus is SaveStatus.Saved) stateHolder.refresh()
+                if (!isCurrentGameplaySession(screenRunId)) safeNavigate { navController.popBackStack() }
+            }
+            val state by stateHolder.state.collectAsState()
+
+            LeaveTraceScreen(
+                state = state,
+                onLeaveTrace = { if (canConfirmInEntry()) stateHolder.submit() },
+                onRetry = { if (canConfirmInEntry()) stateHolder.retry() },
+                onBack = { if (!state.saving && canConfirmInEntry()) safeNavigate { navController.popBackStack() } },
+                onSkipAnimation = { stateHolder.skipAnimation() },
+                onUpdateProgress = { stateHolder.updateAnimationProgress(it) }
+            )
+        }
+
+        composable(Routes.SPECIAL_CHOICE_AGREE_MUTUAL_TERMS) { backStackEntry ->
+            if (repository == null || ready == null || !viewModel.isCurrent(ready)) return@composable
+            val screenRunId = rememberSaveable { runId.orEmpty() }
+            fun canConfirmInEntry() = isCurrentGameplayEntry(backStackEntry, screenRunId)
+            val stateHolder = remember(ready, screenRunId, backStackEntry) {
+                specialChoiceOwner.holder(saves, ready, screenRunId, SpecialChoice.AGREE_MUTUAL_TERMS, specialVisits)
+            }
+            LaunchedEffect(runProgress, saveStatus, pendingSave, entryLifecycleState) {
+                if (canConfirmInEntry() && pendingSave == null && saveStatus is SaveStatus.Saved) stateHolder.refresh()
+                if (!isCurrentGameplaySession(screenRunId)) safeNavigate { navController.popBackStack() }
+            }
+            val state by stateHolder.state.collectAsState()
+
+            AgreeMutualTermsScreen(
+                state = state,
+                onAgree = { if (canConfirmInEntry()) stateHolder.submit() },
+                onRetry = { if (canConfirmInEntry()) stateHolder.retry() },
+                onBack = { if (!state.saving && canConfirmInEntry()) safeNavigate { navController.popBackStack() } },
+                onSkipAnimation = { stateHolder.skipAnimation() },
+                onUpdateProgress = { stateHolder.updateAnimationProgress(it) }
+            )
+        }
+
+        composable(Routes.SPECIAL_CHOICE_LEAVE_EXTERNAL_EVIDENCE) { backStackEntry ->
+            if (repository == null || ready == null || !viewModel.isCurrent(ready)) return@composable
+            val screenRunId = rememberSaveable { runId.orEmpty() }
+            fun canConfirmInEntry() = isCurrentGameplayEntry(backStackEntry, screenRunId)
+            val stateHolder = remember(ready, screenRunId, backStackEntry) {
+                specialChoiceOwner.holder(saves, ready, screenRunId, SpecialChoice.LEAVE_EXTERNAL_EVIDENCE, specialVisits)
+            }
+            LaunchedEffect(runProgress, saveStatus, pendingSave, entryLifecycleState) {
+                if (canConfirmInEntry() && pendingSave == null && saveStatus is SaveStatus.Saved) stateHolder.refresh()
+                if (!isCurrentGameplaySession(screenRunId)) safeNavigate { navController.popBackStack() }
+            }
+            val state by stateHolder.state.collectAsState()
+
+            LeaveExternalEvidenceScreen(
+                state = state,
+                onLeaveEvidence = { if (canConfirmInEntry()) stateHolder.submit() },
+                onRetry = { if (canConfirmInEntry()) stateHolder.retry() },
+                onBack = { if (!state.saving && canConfirmInEntry()) safeNavigate { navController.popBackStack() } },
+                onSkipAnimation = { stateHolder.skipAnimation() },
+                onUpdateProgress = { stateHolder.updateAnimationProgress(it) }
             )
         }
 
@@ -1202,10 +1329,12 @@ private fun ActualNavHost(
                 factory = LocationTaskViewModel.factory(application, repository, screenRunId, sink)
             )
             val state by taskViewModel.state.collectAsState()
+            val mapReading by taskViewModel.mapReading.collectAsState()
             val task = taskViewModel.stateHolder
 
             LocationTaskScreen(
                 state = state,
+                mapReading = mapReading,
                 onCheckClicked = {
                     if (isCurrentGameplayEntry(entry, screenRunId)) task.check()
                 },

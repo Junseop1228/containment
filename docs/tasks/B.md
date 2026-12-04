@@ -88,6 +88,15 @@
 - AC-B3-02 엔딩 재실행 후 저장 상태와 일치
 - AC-B3-03 발표 자료와 제출 빌드 동작 일치
 
+### TASK-B3-02 후속 — UNKNOWN 특수 선택 전용 화면
+- 범위: B군 `ui/screens/`, `navigation/`, 전용 Lottie 에셋, 관련 테스트·계약. A군 선택 API와 C군 선택 과제는 재사용한다.
+- AC-B3-02-S1: UNKNOWN의 청록/호박/보라 메시지에서 각각 날씨 신호/지도 연결/외부 증거 전용 화면으로 이동한다. 7초 Lottie 1회 자동 재생과 순차 대사 후 버튼을 표시한다. 정상 로딩 중에는 선택 불가, 실패·모션 비활성 시 정적 최종 화면을 사용한다.
+- AC-B3-02-S2: 계정·회차·선택별 첫 진입을 UI 전용 로컬 기록으로 보관한다. 도중 이탈·회전·앱 재실행 후 재진입하면 연출을 생략하며, 다른 계정·회차·선택과 섞이지 않는다. 돌아가기·연출 완료는 게임 진행을 저장하지 않는다.
+- AC-B3-02-S3: 행동 저장은 Activity 소유 ViewModel에서 원래 요청으로 유지한다. 저장 중 세 종류의 뒤로가기를 막고 중복 제출을 차단한다. 실패는 같은 명령으로 재시도하며 확정은 일치하는 Committed 결과 또는 복원된 확정 저장에서만 표시한다.
+- AC-B3-02-S4: 현재 화면·RESUMED·계정·회차를 제출 시 확인한다. 오래된 계정·회차의 결과를 무시하고, 조건은 A군 available/confirmed를 사용한다. SEAL 미지원 제한을 변경하지 않는다.
+- AC-B3-02-S5: 영어 대사·행동 버튼과 Go back for now를 사용하며 엔딩 이름·결과·취소 불가 경고를 표시하지 않는다. 작은 화면·글자 확대·시스템 여백을 지원한다.
+- 검증: SpecialChoiceStateHolderTest, SpecialChoiceViewModelTest, SpecialChoiceAnimationTest 및 기존 엔딩·Navigation 회귀 테스트. 실제 Lottie 표시·뒤로가기·회전·모션 설정·접근성은 docs/verification.md의 수동 확인을 따른다.
+
 ### TASK-B3-07 엔딩 통계 UI 및 Firestore 공급자 연결
 - 범위: `ui/ending/EndingStatsState.kt`, `ui/ending/EndingStatsViewModel.kt`, `ui/screens/EndingResultScreen.kt`, `ui/screens/EndingDetailScreen.kt`, `navigation/AppNavigation.kt`, `docs/tasks/B.md`, `docs/spec/contracts.md`, `docs/verification.md`.
 - 내용: `FirestoreEndingStatsProvider`에서 가져온 엔딩별 도달 통계를 `EndingResultScreen` 및 `EndingDetailScreen`(도감 상세/Replay)에 연결하고, 구체적인 상태별(Loading / Success / NoDiscoveries / Unavailable / Failed) UI 표현 및 재시도(Retry) 동작을 제공한다.

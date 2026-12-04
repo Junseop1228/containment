@@ -24,6 +24,9 @@
 | TASK-A-FINAL-30 / P4 백업 호환 | 2026-12-03 | 4d4c55d + A군 P4 작업 트리 | 로컬 Firebase Emulator | v6/v7 현재 회차 및 v7 P4 완료 이력, 다른 계정 접근 | 기존 규칙에서 백업 확정, 다른 계정 거절 | demo 프로젝트 규칙 검사 50개 통과 | Emulator PASS | 운영 Firebase 미접속 |
 | TASK-A-FINAL-31 / BUG-A-01·02 | 2026-12-03 | c2e70ce + 복원 작업 트리 | Windows JVM | 재설치 후 기존 이력 조회 및 새 엔딩 백업, 재설치 반복, 전환·재시도·충돌 | 두 엔딩 및 영구 단서 복원, 충돌 시 데이터 보존 | 대상 87개, 전체 445개 통과, 실패·건너뜀 0개. assembleDebug 성공 | JVM·빌드 PASS / 실기기 TODO(user) | 분리된 테스트 설치와 계정으로 Google 로그인 및 재설치 두 차례 확인 |
 | TASK-A-FINAL-31 / 서버 식별자·원자적 백업 | 2026-12-03 | c2e70ce + 복원 작업 트리 | 로컬 Firebase Emulator | 기존 문서에 새 식별자 전송, 다른 계정 목록 조회, 기존 식별자로 신규 완료 기록과 current 동시 커밋 | 식별자 교체와 타계정 접근 거절, 기존 이력 및 신규 이력 유지 | demo 프로젝트 규칙 검사 57개 통과 | Emulator PASS | 실기기 Firebase SDK 통합 재검증 TODO(user) |
+| TASK-A-FINAL-34 / AC-A2-01~04·AC-A3-01·03 | 2026-12-03 | c43ef66 | Windows JVM | 회차·계정 바인딩, P1~P4·D1~D5 저장, v1~v8 복원 | 커밋된 결과만 공개, 중복·늦은 결과 차단 | 전체 JVM 527개, 실패·건너뜀 0개. P4CompletionIntegrationTest, P4CompletionUiFlowTest, RunStorageIntegrationTest 포함. assembleDebug 성공 | JVM·빌드 PASS | 로그인·센서·음성은 분리 테스트 계정에서 실기기 TODO(user) |
+| TASK-A-FINAL-34 / AC-A-FINAL-31-01~04·엔딩 | 2026-12-03 | c43ef66 | Windows JVM | 두 차례 신규 설치의 이력 복원·신규 백업, 오프라인 재선택, 세션 전환, 9개 엔딩 도달성 | 서버 식별자 계승, 완료 이력과 영구 단서 보존 | GameBackupRecoveryTest, EndingReachabilityTest, FinalOperationSaveTest를 전체 JVM에서 통과 | JVM PASS | 실기기 Firebase SDK 통합 TODO(user). SEAL 카메라·히든 선택 UI 미연결 |
+| TASK-A-FINAL-34 / Firestore·글로벌 통계·QR | 2026-12-03 | c43ef66 | 로컬 Firebase Emulator·Node | 프로필·백업·집계 권한, QR 공개 단건 조회·목록 거절·타인 백업 차단, 집계 파싱 | 최소 권한과 기존 격리 유지 | 프로필 19개, 백업·집계 57개, QR 9개 통과. Node 11개 및 demo 집계 시나리오 성공 | Emulator·Node PASS | 운영 및 Android instrumentation 미실행. 실제 상대 QR과 게시 통계 실기기 TODO(user) |
 | TASK-A-FINAL-24 / 계약 14절 | 2026-12-01 | 3631715 + 로컬 통계 응답 어댑터 | Windows JVM | v1 정상·빈·잘못된 집계, 읽기 실패 후 재시도, 취소 | 고유 플레이어 수만 전달, 빈 집계와 실패 구분, 취소 전파 | EndingStatsFeedTest 5개 포함 대상 JVM 43개 통과 | JVM PASS / 운영 TODO(user) | 승인된 집계 URL 연결 후 결과·상세·재열람 화면에서 정상·빈 집계 및 오류 확인 |
 | TASK-B3-07 / 엔딩 통계 UI 연결 | 2026-12-01 | 317828b (origin/main) | Windows JVM | 정상 Success, NoDiscoveries, Unavailable, Failed & Retry, 동시 중복 탭, 계정 전환/화면 이탈 취소, 개발 세션 Unconnected | 실제 계정에서만 조회, 상태별 UI 및 재시도 제공, 로딩 실패가 메인 진행을 막지 않음 | EndingStatsViewModelTest 8개 포함 전체 JVM 435개 통과 및 assembleDebug 성공 | JVM·빌드 PASS / 실기기 TODO(user) | 실제 Firestore `public_stats/ending_summary` 게시 문서와 계정 로그인 후 통계 UI 실기기 확인 |
 
@@ -860,3 +863,16 @@ Record the completed integration and eventual device results with `agent-log` be
 - 기존 자동 스크롤은 이미 하단에 가까울 때만 실행하고 최초 배치 전에는 항목 수가 0이라 이동을 건너뛸 수 있었다. 대화방 진입·RESUMED 복귀 시 항목 배치를 기다린 뒤 마지막 항목으로 즉시 이동하도록 보완했다. 해당 진입 효과는 사용자의 일반 스크롤로 다시 실행되지 않는다.
 - `:app:testDebugUnitTest :app:assembleDebug --offline --console=plain` 성공: 535 tests / 0 failures / 0 errors / 0 skipped. `git diff --check` 통과. JVM 테스트는 실제 스크롤 위치를 검증하지 않는다.
 - 실기기 TODO(user): 긴 대화방을 목록·홈·P4에서 다시 열면 하단이 보이는지, 열린 상태에서 위로 스크롤해 이전 메시지를 읽을 수 있는지 확인. 실기기 확인 후 `agent-log` 스킬로 기록한다.
+
+## TASK-B3-02 특수 선택 화면 보강 (2026-12-04)
+
+검증 명령: `gradlew.bat :app:testDebugUnitTest :app:assembleDebug --offline --console=plain`.
+단위 테스트는 실제 Android 화면의 터치·렌더링 검증을 대신하지 않는다.
+
+| AC/INT ID | 날짜 | 커밋/빌드 | 기기·Android | 사전 상태·입력 | 기대 | 실제 | 통과 | 결함·재검증 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| AC-B3-02-S1 | 2026-12-04 | 로컬 debug | JVM / 실기기 미확인 | SpecialChoiceAnimationTest 및 StateHolderTest 실행 | 서로 다른 7초 에셋, 로딩·99.9% 진행 중 제출 0회 | 관련 단위 테스트 통과 | 자동 PASS / 화면 TODO(user) | 실제 기기에서 각 특별 메시지 탭 → 로딩 중 버튼 없음 → 순차 대사 → 약 7초 뒤 선택 버튼 확인. 애니메이션 배율 0에서는 정적 화면 확인 |
+| AC-B3-02-S2 | 2026-12-04 | 로컬 debug | JVM / 실기기 미확인 | 연출 20%에서 재진입, 새 ViewModel·방문 저장소 생성, 다른 계정·회차·선택 키 확인 | 재진입 연출 생략, 진행 저장 없음, 키 격리 | SpecialChoiceStateHolderTest·SpecialChoiceViewModelTest 통과 | 자동 PASS / 화면 TODO(user) | 기기에서 연출 중 Back → 재진입, Activity 회전, 앱 종료·재실행 후 즉시 대사/버튼 확인. Archive 기록 열람·일반 엔딩 경로 유지 확인 |
+| AC-B3-02-S3 | 2026-12-04 | 로컬 debug | JVM / 실기기 미확인 | 지연 Committed·저장 실패·같은 명령 재시도·동일 ViewModel 재진입·실제 A군 API 저장 | Committed 전 미확정, 중복 제출 1회, 실패 후 동일 명령, 저장 확정 복원 | SpecialChoiceStateHolderTest·SpecialChoiceViewModelTest 통과 | 자동 PASS / 뒤로가기 TODO(user) | 기기에서 저장 중 상단 Back/하단 돌아가기/시스템 뒤로가기와 회전 확인. 디스크 실패는 네트워크 끊김으로 대체하지 않음 |
+| AC-B3-02-S4 | 2026-12-04 | 로컬 debug | JVM / 실기기 미확인 | 세션 무효화·다른 회차 Committed·선택 누락 Committed 입력 | 이전 결과 미확정, 잘못된 결과 오류, unavailable 제출 0회 | SpecialChoiceStateHolderTest 및 기존 회귀 테스트 통과 | 자동 PASS / 실제 계정 전환 TODO(user) | 기기에서 계정·회차 변경 후 이전 화면 콜백이 새 세션에 반영되지 않는지 확인. SEAL 진입 제한 유지 확인 |
+| AC-B3-02-S5 | 2026-12-04 | 로컬 debug | 실기기 미확인 | 글자 크기 최대·작은 화면에서 세 장면 표시, 저장 실패 후 Retry | 모든 대사·버튼 스크롤 접근, 색상/문구 일치, 엔딩 이름·경고 없음 | 상태별 Compose Preview 코드 추가; 기기 조작 미실행 | TODO(user) | 실제 렌더링·영어 줄바꿈·탐색바 여백·TalkBack 읽기 순서 확인 필요 |
