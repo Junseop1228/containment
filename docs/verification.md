@@ -810,3 +810,17 @@ Record the completed integration and eventual device results with `agent-log` be
 | AC-A-FINAL-31-04 | `knownJournalDoesNotMaskInvalidServerData`, `restoreRejectsForeignIdentityWrongVersionAndMissingCompletedReference`, `networkFailureAndAccountSwitchCannotUploadAnUnrecoveredSave` | PASS (JVM) |
 | AC-A-FINAL-31-01/02 실기기 | 실제 Firebase 설정의 이 브랜치 APK로 서버 ending_history가 있는 동일 UID에 재설치 후 로그인 → 도감 해금·상세/Replay 확인. 로그아웃/재로그인·재시작에서 이력 유지 확인. | TODO(user) |
 | AC-A-FINAL-31-03 실기기 | 기존 정상 로컬 저장에서 오프라인으로 재실행 → 조회 실패 후 로컬 플레이 가능 확인. 네트워크 복구 후 재로그인/재시작 → 서버 이력 반영 및 백업 재개 확인. 신규 설치는 오프라인에서 빈 저장으로 우회하지 않는지 확인. | TODO(user) |
+
+
+## TASK-B3-02 특수 선택 화면 보강 (2026-12-04)
+
+검증 명령: `gradlew.bat :app:testDebugUnitTest :app:assembleDebug --offline --console=plain`.
+단위 테스트는 실제 Android 화면의 터치·렌더링 검증을 대신하지 않는다.
+
+| AC/INT ID | 날짜 | 커밋/빌드 | 기기·Android | 사전 상태·입력 | 기대 | 실제 | 통과 | 결함·재검증 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| AC-B3-02-S1 | 2026-12-04 | 로컬 debug | JVM / 실기기 미확인 | SpecialChoiceAnimationTest 및 StateHolderTest 실행 | 서로 다른 7초 에셋, 로딩·99.9% 진행 중 제출 0회 | 관련 단위 테스트 통과 | 자동 PASS / 화면 TODO(user) | 실제 기기에서 각 특별 메시지 탭 → 로딩 중 버튼 없음 → 순차 대사 → 약 7초 뒤 선택 버튼 확인. 애니메이션 배율 0에서는 정적 화면 확인 |
+| AC-B3-02-S2 | 2026-12-04 | 로컬 debug | JVM / 실기기 미확인 | 연출 20%에서 재진입, 새 ViewModel·방문 저장소 생성, 다른 계정·회차·선택 키 확인 | 재진입 연출 생략, 진행 저장 없음, 키 격리 | SpecialChoiceStateHolderTest·SpecialChoiceViewModelTest 통과 | 자동 PASS / 화면 TODO(user) | 기기에서 연출 중 Back → 재진입, Activity 회전, 앱 종료·재실행 후 즉시 대사/버튼 확인. Archive 기록 열람·일반 엔딩 경로 유지 확인 |
+| AC-B3-02-S3 | 2026-12-04 | 로컬 debug | JVM / 실기기 미확인 | 지연 Committed·저장 실패·같은 명령 재시도·동일 ViewModel 재진입·실제 A군 API 저장 | Committed 전 미확정, 중복 제출 1회, 실패 후 동일 명령, 저장 확정 복원 | SpecialChoiceStateHolderTest·SpecialChoiceViewModelTest 통과 | 자동 PASS / 뒤로가기 TODO(user) | 기기에서 저장 중 상단 Back/하단 돌아가기/시스템 뒤로가기와 회전 확인. 디스크 실패는 네트워크 끊김으로 대체하지 않음 |
+| AC-B3-02-S4 | 2026-12-04 | 로컬 debug | JVM / 실기기 미확인 | 세션 무효화·다른 회차 Committed·선택 누락 Committed 입력 | 이전 결과 미확정, 잘못된 결과 오류, unavailable 제출 0회 | SpecialChoiceStateHolderTest 및 기존 회귀 테스트 통과 | 자동 PASS / 실제 계정 전환 TODO(user) | 기기에서 계정·회차 변경 후 이전 화면 콜백이 새 세션에 반영되지 않는지 확인. SEAL 진입 제한 유지 확인 |
+| AC-B3-02-S5 | 2026-12-04 | 로컬 debug | 실기기 미확인 | 글자 크기 최대·작은 화면에서 세 장면 표시, 저장 실패 후 Retry | 모든 대사·버튼 스크롤 접근, 색상/문구 일치, 엔딩 이름·경고 없음 | 상태별 Compose Preview 코드 추가; 기기 조작 미실행 | TODO(user) | 실제 렌더링·영어 줄바꿈·탐색바 여백·TalkBack 읽기 순서 확인 필요 |
