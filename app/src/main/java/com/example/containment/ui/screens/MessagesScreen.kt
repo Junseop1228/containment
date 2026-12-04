@@ -722,7 +722,7 @@ private fun LazyListScope.renderDialogueSection(
         }
 
         if (access is DialogueAccess.Confirmed) {
-            val userText = spec.choices[access.choice] ?: "Selected [${access.choice.name}]"
+            val userText = spec.choices[access.choice] ?: "Response selected."
             item(key = "choice_${dialogueId.name}") {
                 SentMessageRow(
                     message = userText,
@@ -741,7 +741,7 @@ private fun LazyListScope.renderDialogueSection(
                 }
             }
         } else if (pendingForThis != null) {
-            val userText = spec.choices[pendingForThis.choiceId] ?: "Selected [${pendingForThis.choiceId.name}]"
+            val userText = spec.choices[pendingForThis.choiceId] ?: "Response selected."
             item(key = "pending_choice_${dialogueId.name}") {
                 SentMessageRow(
                     message = userText,
