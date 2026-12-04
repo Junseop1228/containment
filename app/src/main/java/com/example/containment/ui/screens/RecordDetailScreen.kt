@@ -1,6 +1,5 @@
 package com.example.containment.ui.screens
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -22,7 +21,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -58,12 +56,10 @@ import kotlinx.coroutines.launch
 fun RecordDetailScreen(
     repository: ProgressRepository?,
     recordId: String = "CR-9092-B",
-    onRestoreVoice: (() -> Unit)? = null,
     onClose: () -> Unit,
     saves: AccountLocalSaves? = null,
     ready: AccountSaveState.Ready? = null,
     runId: String = repository?.runProgress?.value?.currentFacts?.runId.orEmpty(),
-    canRestoreVoice: Boolean = false,
 ) {
     val bodyVisible = remember { mutableStateOf(false) }
     val recordTarget = if (recordId == "CR-9093-C") RecordId.THIRD_WORKSHOP_RECORD else RecordId.FIRST_WORKSHOP_RECORD
@@ -179,26 +175,6 @@ fun RecordDetailScreen(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            if (recordId == "CR-9093-C" && onRestoreVoice != null) {
-                OutlinedButton(
-                    onClick = { onRestoreVoice() },
-                    enabled = canRestoreVoice && status is ProgressActionStatus.Saved,
-                    border = BorderStroke(1.dp, CyanAccent),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(52.dp),
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Text(
-                        text = "Restore Voice Fragment",
-                        color = CyanAccent,
-                        fontFamily = FontFamily.SansSerif,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp
-                    )
-                }
-            }
-
             Button(
                 onClick = onClose,
                 enabled = status is ProgressActionStatus.Saved,
