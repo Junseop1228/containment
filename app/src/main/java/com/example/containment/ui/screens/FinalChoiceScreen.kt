@@ -49,6 +49,7 @@ fun FinalChoiceScreen(
     isAlreadyCompleted: Boolean = false,
     committedDirection: FinalChoice? = null,
     supportedChoices: Set<FinalChoice> = FinalChoice.entries.toSet(),
+    notice: String? = null,
     onSelectDirection: (FinalChoice) -> Unit,
     onNavigateBack: () -> Unit,
 ) {
@@ -171,6 +172,14 @@ fun FinalChoiceScreen(
             Text(
                 text = "SEAL eye verification is unavailable in this build.",
                 color = TextMuted,
+                fontSize = 12.sp,
+                modifier = Modifier.padding(bottom = 16.dp),
+            )
+        }
+        if (notice != null) {
+            Text(
+                text = notice,
+                color = AlertRed,
                 fontSize = 12.sp,
                 modifier = Modifier.padding(bottom = 16.dp),
             )

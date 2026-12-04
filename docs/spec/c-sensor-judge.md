@@ -54,7 +54,7 @@
 - RESET: Uses the sensor layer's `faceDown` flag (gz ≤ −5 m/s², about 59° from horizontal). Note: this threshold is looser than the earlier "about 35°" wording and will be checked on device.
 - RELEASE: Screen upright and rotated 90° ±10° clockwise in the screen plane (`rotationDeg` in [80°, 100°], `!faceDown`). Note: clockwise sign is provisional and will be confirmed on device.
 - SEAL: Both eyes closed (ML Kit face detected, `leftEyeOpenProb` ≤ 0.2 and `rightEyeOpenProb` ≤ 0.2).
-- Input/output contract: `docs/spec/contracts.md` sections 3.1 and 4.1. Camera/ML Kit production, lifecycle/UI/feedback wiring and delivery to the existing final-operation observer remain follow-up work. The judge accepts samples; it does not register sensors or cameras.
+- Input/output contract: `docs/spec/contracts.md` sections 3.1 and 4.1. The judge accepts samples; it does not register sensors or cameras. SEAL input (TASK-C3-05): `camera/FrontCameraEyeInput` binds the front camera with CameraX (`ImageAnalysis`, keep-only-latest, ~640x480) and `camera/MlKitEyeAnalyzer` runs ML Kit face detection (classification mode, bundled model); `EyeSampleMapper` uses the largest face. ML Kit is isolated in `MlKitEyeAnalyzer` so another detector can replace it. Frames are processed on-device and never stored. Camera permission is requested on the final choice screen **before** `SEAL` is saved, because the saved direction cannot change; SEAL is offered only on devices with a front camera. The 0.2 eye-open threshold is to be confirmed on device (debug builds show live L/R values).
 - AC: AC-C3-03
 
 ## DEC-06 미지원·복귀

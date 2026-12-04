@@ -1,5 +1,7 @@
 package com.example.containment.ui
 
+import com.example.containment.camera.CameraUnavailableReason
+import com.example.containment.judge.EyeSample
 import com.example.containment.judge.FinalGestureStatus
 import com.example.containment.judge.SensorSample
 import com.example.containment.story.FinalChoice
@@ -14,6 +16,13 @@ class FinalOperationInputStateHolderTest {
         rotation: Float? = null,
         validity: SensorSample.Validity = SensorSample.Validity.OK,
     ) = SensorSample(timestamp, 0f, rotation, faceDown, 0f, validity)
+
+    private fun eye(
+        timestamp: Long,
+        face: Boolean = true,
+        left: Float? = 0.1f,
+        right: Float? = 0.1f
+    ) = EyeSample(timestamp, face, left, right)
 
     @Test fun samplesBeforeStartAndQueuedOldSamplesNeverProgress() {
         val holder = FinalOperationInputStateHolder(FinalChoice.RESET)
@@ -96,12 +105,47 @@ class FinalOperationInputStateHolderTest {
         assertTrue(holder.onSample(sample(5000, faceDown = false, rotation = 90f)))
     }
 
-    @Test fun sealCannotCompleteWithoutEyeInputProducer() {
+    @Test fun sealCompletesOnce() {
         val holder = FinalOperationInputStateHolder(FinalChoice.SEAL)
-        assertFalse(holder.state.value.supported)
+        assertTrue(holder.state.value.supported)
         holder.start(1000)
-        assertFalse(holder.onSample(sample(1000)))
-        assertFalse(holder.onSample(sample(4000)))
+        assertFalse(holder.onEyeSample(eye(1000)))
+        assertFalse(holder.onEyeSample(eye(3999)))
+        assertTrue(holder.onEyeSample(eye(4000)))
+        assertFalse(holder.onEyeSample(eye(5000)))
+    }
+
+    @Test fun sealOpeningResetsHold() {
+        val holder = FinalOperationInputStateHolder(FinalChoice.SEAL)
+        holder.start(1000)
+        holder.onEyeSample(eye(1000))
+        holder.onEyeSample(eye(2000))
+        holder.onEyeSample(eye(3000, left = 0.9f))
+        assertEquals(0f, holder.state.value.gesture.progress, 0f)
+        assertFalse(holder.onEyeSample(eye(4000)))
+    }
+
+    @Test fun inputsAreKeptToTheirOwnJudge() {
+        val sealHolder = FinalOperationInputStateHolder(FinalChoice.SEAL)
+        sealHolder.start(1000)
+        assertFalse(sealHolder.onSample(sample(1000)))
+        assertFalse(sealHolder.onSample(sample(4000)))
+        assertEquals(FinalGestureStatus.WAITING, sealHolder.state.value.gesture.status)
+
+        val resetHolder = FinalOperationInputStateHolder(FinalChoice.RESET)
+        resetHolder.start(1000)
+        assertFalse(resetHolder.onEyeSample(eye(1000)))
+        assertFalse(resetHolder.onEyeSample(eye(4000)))
+        assertEquals(FinalGestureStatus.WAITING, resetHolder.state.value.gesture.status)
+    }
+
+    @Test fun cameraUnavailableStopsInput() {
+        val holder = FinalOperationInputStateHolder(FinalChoice.SEAL)
+        holder.onCameraUnavailable(CameraUnavailableReason.NO_PERMISSION)
+        assertFalse(holder.state.value.supported)
+        assertEquals(CameraUnavailableReason.NO_PERMISSION, holder.state.value.cameraUnavailable)
+        holder.start(1000)
         assertFalse(holder.state.value.started)
+        assertFalse(holder.onEyeSample(eye(4000)))
     }
 }

@@ -1,7 +1,12 @@
 package com.example.containment.navigation
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -221,9 +226,16 @@ object Routes {
 
 @Composable
 fun AppNavigation(navController: NavHostController? = null) {
+    val context = LocalContext.current
+    val hasFrontCamera = remember(context) {
+        context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_FRONT)
+    }
+    val supportedFinalChoices = remember(hasFrontCamera) {
+        if (hasFrontCamera) FinalChoice.entries.toSet() else setOf(FinalChoice.RESET, FinalChoice.RELEASE)
+    }
     AppNavigationWithFinalOperation(
         navController,
-        supportedFinalChoices = setOf(FinalChoice.RESET, FinalChoice.RELEASE),
+        supportedFinalChoices = supportedFinalChoices,
     ) { request, onOutcome ->
         FinalOperationInteraction(request.choice) { onOutcome(FinalOperationOutcome.VerifiedSuccess) }
     }
@@ -1364,6 +1376,8 @@ private fun ActualNavHost(
             val flow = finalFlow ?: return@composable
             val screenRunId = rememberSaveable { runId.orEmpty() }
             var admitted by remember(entry, flow) { mutableStateOf(false) }
+            var cameraNotice by remember(entry) { mutableStateOf<String?>(null) }
+            val context = LocalContext.current
 
             fun canEnterChoice(): Boolean =
                 committedGameplayRun(screenRunId)?.let(FinalProgressRules::status) == FinalProgressAccess.Available
@@ -1386,6 +1400,29 @@ private fun ActualNavHost(
                 }
             }
 
+            fun proceed(choice: FinalChoice) {
+                if (choice in supportedFinalChoices && isCurrentGameplayEntry(entry, screenRunId) &&
+                    (admitted || canEnterChoice())
+                ) {
+                    admitted = true
+                    scope.launch {
+                        if (choice in supportedFinalChoices && isCurrentGameplayEntry(entry, screenRunId)) {
+                            flow.prepare(choice)
+                        }
+                    }
+                }
+            }
+
+            val cameraPermissionLauncher = rememberLauncherForActivityResult(
+                ActivityResultContracts.RequestPermission()
+            ) { isGranted ->
+                if (isGranted) {
+                    proceed(FinalChoice.SEAL)
+                } else {
+                    cameraNotice = "Camera permission is required for SEAL. Allow it to continue, or choose another directive."
+                }
+            }
+
             BackHandler(onBack = ::leaveChoice)
             FinalChoiceScreen(
                 status = flow.status,
@@ -1393,16 +1430,17 @@ private fun ActualNavHost(
                 isAlreadyCompleted = false,
                 committedDirection = runProgress?.currentFacts?.finalChoice,
                 supportedChoices = supportedFinalChoices,
+                notice = cameraNotice,
                 onSelectDirection = { choice ->
-                    if (choice in supportedFinalChoices && isCurrentGameplayEntry(entry, screenRunId) &&
-                        (admitted || canEnterChoice())
-                    ) {
-                        admitted = true
-                        scope.launch {
-                            if (choice in supportedFinalChoices && isCurrentGameplayEntry(entry, screenRunId)) {
-                                flow.prepare(choice)
-                            }
-                        }
+                    cameraNotice = null
+                    val hasCameraPermission = ContextCompat.checkSelfPermission(
+                        context,
+                        Manifest.permission.CAMERA
+                    ) == PackageManager.PERMISSION_GRANTED
+                    if (choice == FinalChoice.SEAL && !hasCameraPermission) {
+                        cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                    } else {
+                        proceed(choice)
                     }
                 },
                 onNavigateBack = ::leaveChoice,
