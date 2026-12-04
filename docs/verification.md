@@ -937,3 +937,9 @@ main의 저장 코드·코덱·writer는 유지한다. 진단/호환 수정은 �
 - 실행: `:app:testDebugUnitTest :app:assembleDebug --offline --console=plain` → BUILD SUCCESSFUL (33s). JVM 564 tests / 0 failures / 0 errors / 0 skipped. 신규 P4ResultAnimationTest는 실제 에셋의 3초 길이, 외부 에셋 부재, 36개 막대의 변화·최종 표시·안정 프레임을 검증한다. Android Lottie 렌더링의 시각 검증을 대신하지 않는다.
 - 실기기 TODO(user): P4 완료 화면에서 3초 1회 재생 후 마지막 파형 유지, 홈/잠금 후 복귀 시 재시작 없이 이어 재생, 모션 배율 0에서 정적 최종 파형, RETURN HOME 즉시 사용 및 기존 이동 확인. 실제 기기 설치·재생·청취는 이번 작업에서 수행하지 않았다. 검토 후 agent-log로 기록한다.
 
+## 2026-12-04 — TASK-B3-07 엔딩 통계 중심 표시
+
+- 사용자 요청: 서술은 Replay로 볼 수 있으므로 엔딩 화면은 통계 중심으로 구성하고 참고 이미지처럼 숫자를 강조. 최초 EndingResultScreen은 서술 진행 없이 통계·기존 이동 버튼을 표시한다. EndingDetailScreen의 중복 서술 카드를 제거하고 기존 REPLAY ENDING에서 서술 연출을 유지한다.
+- 공통 EndingStatsCard는 비율 숫자를 밝고 굵은 SansSerif로, % 단위와 설명을 작게 표시한다. 도달 인원은 두 번째 크기로 표시하며 엔딩 색상·비율 막대·전체 발견 수 설명을 사용한다. 좁은 화면에서 비율 헤드라인을 맞추고 큰 글꼴 Preview를 추가했다. 실제 통계 state·분모·조회·재시도·이동 콜백은 유지했다. 0명/0%로 오류·빈 상태를 대체하지 않는다.
+- 최종 실행: `:app:testDebugUnitTest :app:assembleDebug --offline --console=plain` → BUILD SUCCESSFUL (40s). JVM 564 tests / 0 failures / 0 errors / 0 skipped. `git diff --check` 통과. 이전 단위 테스트는 실제 화면의 글꼴·배치·터치를 검증하지 않는다.
+- 실기기 TODO(user): 모든 엔딩의 최초 결과·도감 상세에서 통계 강조, 좁은 화면·큰 글꼴의 숫자/단위 줄바꿈, Loading/빈 상태/오류 및 Retry, Replay 문단·Skip·상세 복귀, 도감/로비 이동 확인. 이번 작업에서 설치·화면 렌더링·버튼 터치는 수행하지 않았다. 기존 P4 Lottie 및 다른 화면의 미커밋 변경은 보존했다. 검토 후 agent-log로 기록한다.
