@@ -260,18 +260,6 @@ fun TitleSignInScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // Integration Notice
-            Text(
-                text = stringResource(R.string.google_auth_notice),
-                color = TextMuted,
-                fontFamily = FontFamily.SansSerif,
-                fontSize = 11.sp,
-                textAlign = TextAlign.Center,
-                lineHeight = 16.sp
-            )
-
             // Debug Bypass Button (Gated to BuildConfig.DEBUG)
             if (BuildConfig.DEBUG) {
                 Spacer(modifier = Modifier.height(12.dp))
